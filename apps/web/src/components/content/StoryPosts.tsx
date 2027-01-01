@@ -1,5 +1,6 @@
 import type { ContentPostSummaryDto, NewsStoryDto } from "@huglead/shared/dtos";
 import { Button, cn } from "@huglead/ui";
+import { useKeepPlaceFocus } from "../../hooks/useKeepPlaceFocus";
 import { useFormatNow } from "../../hooks/useNowTick";
 import { dayAndTime } from "../../lib/content-calendar";
 import { isBeingWritten, postStart, type StoryProgress } from "../../lib/content-posts";
@@ -35,6 +36,7 @@ export function StoryPosts({
   story,
 }: Readonly<StoryPostsProps>) {
   const now = useFormatNow();
+  const { elementRef, placeRef } = useKeepPlaceFocus<HTMLButtonElement>();
   const isListed = posts.some(({ id }) => id !== postId);
 
   return (
@@ -74,12 +76,17 @@ export function StoryPosts({
           })}
         </ul>
       ) : null}
-      <GeneratePostButton
-        disabled={!mayGenerate}
-        onGenerate={onGenerate}
-        progress={progress}
-        story={story}
-      />
+      <div className="flex h-9 outline-none" ref={placeRef} tabIndex={-1}>
+        {progress === "writing" ? null : (
+          <GeneratePostButton
+            disabled={!mayGenerate}
+            onGenerate={onGenerate}
+            progress={progress}
+            ref={elementRef}
+            story={story}
+          />
+        )}
+      </div>
     </section>
   );
 }

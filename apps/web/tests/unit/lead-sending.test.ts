@@ -13,6 +13,7 @@ import { describe, expect, it } from "vitest";
 import { ApiError } from "../../src/lib/api-response";
 import {
   conversationPollMs,
+  emailEndsOf,
   hasMoved,
   type LeadSendingFacts,
   leadSendingView,
@@ -140,11 +141,10 @@ describe("the email of a lead before any press", () => {
   it("offers to connect a mailbox", () => {
     const linkedInOnly: SendingDto = { accepted: [], accounts: [], status: "on" };
 
-    expect(viewOf({ sending: sendingWith("not_connected") })).toEqual({
-      ...TODAY,
-      offersConnect: true,
-    });
-    expect(viewOf({ sending: linkedInOnly })).toEqual({ ...TODAY, offersConnect: true });
+    const connects = { ...TODAY, offersConnect: true, openAt: null };
+
+    expect(viewOf({ sending: sendingWith("not_connected") })).toEqual(connects);
+    expect(viewOf({ sending: linkedInOnly })).toEqual(connects);
   });
 
   it("offers to log in again once the mailbox is signed out", () => {
@@ -357,10 +357,62 @@ describe("the email of a lead after a press", () => {
           );
 
           expect(["sending", undefined]).toContain(view.action?.type);
-          expect(view).toMatchObject({ offersMarkSent: false, openAt: null });
+          expect(view).toMatchObject({
+            offersConnect: false,
+            offersMarkSent: false,
+            openAt: null,
+          });
         },
       ),
     );
+  });
+});
+
+describe("emailEndsOf", () => {
+  const FROM = "ada@acme.example";
+  const named = (state: SendingAccountState): SendingDto => ({
+    accepted: [],
+    accounts: [{ id: null, isSlow: false, kind: "email", name: FROM, state }],
+    status: "on",
+  });
+  const none = conversationFixture([]);
+  const address = MESSAGE.sendTo;
+
+  it("names the member's mailbox only while it is connected", () => {
+    expect(
+      emailEndsOf({ conversation: none, sending: named("connected") }, MESSAGE, false),
+    ).toEqual({ from: FROM, to: address });
+
+    for (const sending of [
+      named("signed_out"),
+      named("not_connected"),
+      { status: "off" } as const,
+      undefined,
+    ]) {
+      expect(emailEndsOf({ conversation: none, sending }, MESSAGE, false)).toEqual({
+        from: null,
+        to: address,
+      });
+    }
+  });
+
+  it("names nobody for a lead without an address", () => {
+    expect(
+      emailEndsOf({ conversation: undefined, sending: undefined }, { sendTo: null }, false),
+    ).toEqual({ from: null, to: null });
+  });
+
+  it("names the address a sent email went to, not the lead's newer one", () => {
+    const sending = named("connected");
+    const newer = { sendTo: "new@orbit.example" };
+
+    expect(
+      emailEndsOf({ conversation: conversationWith({ state: "sent" }), sending }, newer, true),
+    ).toEqual({ from: null, to: address });
+    expect(emailEndsOf({ conversation: none, sending }, newer, true)).toEqual({
+      from: null,
+      to: "new@orbit.example",
+    });
   });
 });
 

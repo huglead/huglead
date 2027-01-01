@@ -216,9 +216,49 @@ describe("env lead engine secrets", () => {
   });
 });
 
+describe("env SOCIAL_POSTS_MODEL", () => {
+  it.each([
+    [undefined, undefined],
+    ["  ", undefined],
+    ["mistralai/mistral-5-flash", "mistralai/mistral-5-flash"],
+    [" ~anthropic/claude-sonnet-latest\n", "~anthropic/claude-sonnet-latest"],
+    ["z-ai/glm-5.3:free", "z-ai/glm-5.3:free"],
+  ])("reads %j as %j", async (raw, expected) => {
+    vi.stubEnv("SOCIAL_POSTS_MODEL", raw);
+
+    const { env } = await import("../../src/env.js");
+
+    expect(env.SOCIAL_POSTS_MODEL).toBe(expected);
+  });
+
+  it.each([
+    "mistral-5-flash",
+    "Mistral 5 Flash",
+    "https://openrouter.ai/mistralai/mistral-5-flash",
+    "openrouter/mistralai/mistral-5-flash",
+  ])("refuses to boot with %j, naming the variable and what it takes", async (raw) => {
+    vi.stubEnv("SOCIAL_POSTS_MODEL", raw);
+    const consoleErrorSpy = vi.spyOn(console, "error").mockImplementation(() => undefined);
+
+    await expect(import("../../src/env.js")).rejects.toThrow("Invalid environment variables");
+
+    expect(consoleErrorSpy).toHaveBeenCalledExactlyOnceWith("Invalid environment variables:", {
+      errors: [],
+      properties: {
+        SOCIAL_POSTS_MODEL: {
+          errors: [
+            "SOCIAL_POSTS_MODEL must be the ID of a model on OpenRouter, like mistralai/mistral-5-flash",
+          ],
+        },
+      },
+    });
+    consoleErrorSpy.mockRestore();
+  });
+});
+
 describe("env settings for tests and local work", () => {
   it.each([
-    { name: "ADAPTLYPOST_BASE_URL", value: "http://localhost:33440/post/api/v1" },
+    { name: "ADAPTLYPOST_BASE_URL", value: "http://localhost:24440/post/api/v1" },
     { name: "FEATURE_FLAGS_ON", value: "send-from-huglead" },
     { name: "UNIPILE_BASE_URL", value: "http://localhost:31440/v2" },
   ])("refuses $name in production, and boots there while it is blank", async ({ name, value }) => {

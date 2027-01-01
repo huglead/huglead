@@ -47,6 +47,8 @@ export const campaignService = new CampaignService({
 export const companySearchService = new CompanySearchService({
   lookUpCompanyDetails: async (company, productId) =>
     (await import("../engine/profile/competitors.js")).lookUpCompanyDetails(company, productId),
+  lookUpCompanyLogo: async (company, productId) =>
+    (await import("../engine/profile/company-logo.js")).lookUpCompanyLogo(company, productId),
   searchCompanies: async (query, productId) =>
     (await import("../engine/profile/company-search.js")).searchCompanies(query, productId),
 });

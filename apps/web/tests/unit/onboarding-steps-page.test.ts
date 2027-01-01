@@ -17,6 +17,7 @@ import {
   mount,
   typeInto,
   unmountAll,
+  until,
 } from "../support/dom";
 import { leadPreviewFixture } from "../support/lead-preview-fixture";
 import {
@@ -56,7 +57,7 @@ vi.mock("next/navigation", () => ({
     ),
 }));
 
-const NO_PREVIEW = "We can't show you leads before you pay";
+const NO_PREVIEW = "Huglead starts looking for your leads after you subscribe.";
 const REVIEWED = productFixture({
   campaignGoal: "meetings",
   description: "Reminds late payers",
@@ -175,7 +176,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe("the notice that there are no leads before paying", () => {
+describe("the notice that the search starts after paying", () => {
   it("goes away once the start that seemed to fail turns out to have worked", async () => {
     const api = openPage(REVIEWED, () => Promise.resolve(undefined));
     await choose("Confirm and preview leads");
@@ -183,8 +184,7 @@ describe("the notice that there are no leads before paying", () => {
     expect(document.body.textContent).toContain(NO_PREVIEW);
 
     await api.store(PREVIEWED);
-    await settle();
-    expect(heading()).toBe("We couldn't search for leads");
+    await until(() => expect(heading()).toBe("We couldn't search for leads"));
     await choose("Continue to payment");
 
     expect(heading()).toBe("Your billing address");
@@ -193,7 +193,7 @@ describe("the notice that there are no leads before paying", () => {
 
   it("stays when a second search is refused", async () => {
     openPage(PREVIEWED, () => Promise.resolve({ status: "refused" }));
-    await settle();
+    await until(() => buttonNamed("Try again"));
     await choose("Try again");
 
     expect(heading()).toBe("Your billing address");
@@ -690,5 +690,60 @@ describe("the headline of the website step after a reload", () => {
     await reloadWith([later, ORGANIZATION, { ...EARLIER, viewerRole: "member" }]);
 
     expect(heading()).toBe("Start with your website");
+  });
+});
+
+describe("the website somebody signed up with", () => {
+  const ANALYZE = "POST analysis";
+  const SAVED = productFixture({ onboardingStep: "website", website: "https://saved.example" });
+
+  async function openWith(
+    product: ProductDto | null,
+    answers: Parameters<typeof createProductApi>[1] = {},
+  ) {
+    window.history.replaceState(null, "", "/onboarding?website=www.acme.example/pricing");
+    const api = createProductApi(product, answers);
+    mount(createElement(api.Provider, null, createElement(PageWithStart)));
+    await settle();
+
+    return api;
+  }
+
+  it("fills in the field, and is analyzed only once Analyze is pressed", async () => {
+    const building: ProductDto = {
+      ...SAVED,
+      status: "building",
+      website: "https://www.acme.example/pricing",
+    };
+    const api = await openWith(null, {
+      [ANALYZE]: () => Promise.resolve({ product: building, status: "started" }),
+    });
+
+    expect(labelledInput("Website").value).toBe("www.acme.example/pricing");
+    expect(api.names()).not.toContain(ANALYZE);
+
+    await choose("Analyze");
+    expect(api.calls.filter(({ name }) => name === ANALYZE)).toEqual([
+      { body: { website: "www.acme.example/pricing" }, name: ANALYZE },
+    ]);
+    expect(document.body.textContent).toContain("Analyzing acme.example");
+    expect(window.location.search).not.toContain("website=");
+  });
+
+  it("never takes the place of a saved website", async () => {
+    await openWith(SAVED);
+
+    expect(labelledInput("Website").value).toBe("https://saved.example");
+  });
+
+  it("stays in the field and the address when the api refuses it", async () => {
+    await openWith(null, {
+      [ANALYZE]: () => Promise.resolve({ reason: "not_found", status: "refused" }),
+    });
+    await choose("Analyze");
+
+    expect(document.querySelector("[role=alert]")).not.toBeNull();
+    expect(labelledInput("Website").value).toBe("www.acme.example/pricing");
+    expect(window.location.search).toContain("website=");
   });
 });

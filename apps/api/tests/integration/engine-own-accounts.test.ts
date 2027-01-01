@@ -29,6 +29,7 @@ import {
 import { answerFetch, installFetchRoutes } from "../helpers/fetch-routes.js";
 import {
   answerPeople,
+  answerPeopleAfterFullQueue,
   comment,
   commentUrl,
   daysAgo,
@@ -37,6 +38,7 @@ import {
   reaction,
   tregPage,
 } from "../helpers/linkedin-answers.js";
+import { COMPLETIONS_URL } from "../helpers/openrouter.js";
 import { seedUnpaid, subscribePaying } from "../helpers/preview.js";
 
 vi.mock("../../src/lib/error-reporting.js", async (importOriginal) => ({
@@ -305,8 +307,21 @@ describe("posts on own LinkedIn accounts on D1 (integration)", () => {
     answerPeople("reactions", "71", () =>
       tregPage([reaction(person("Sam")), reaction(author), reaction(person("Kim"))]),
     );
+    const questions = answerFetch(COMPLETIONS_URL, () => Response.json({}));
 
-    await expect(poll(query)).resolves.toBe("acknowledged");
+    await expect(loggedPoll(query, "posts_read")).resolves.toEqual([
+      {
+        message: "posts_read",
+        queryId: query.id,
+        found: 1,
+        read: 1,
+        skipped: { left_for_next_time: 0 },
+        comments: 2,
+        reactions: 2,
+        people: 2,
+      },
+    ]);
+    expect(questions).toHaveLength(0);
 
     const quote = "Your post: Our spring plan is out.";
     await expect(prisma.signal.findMany({ orderBy: { externalId: "asc" } })).resolves.toMatchObject(
@@ -403,6 +418,44 @@ describe("posts on own LinkedIn accounts on D1 (integration)", () => {
     await expect(storedQuery(query)).resolves.toMatchObject({
       cursor: new Date(published.postedAt.timestamp).toISOString(),
     });
+  });
+
+  it("are read in one go when the queue is full for a moment, and each list is bought once", async () => {
+    const { product, query } = await seedSearch(COMPANY, "own_posts");
+    const later = { ...post("72"), postedAt: { timestamp: daysAgo(2.5) } };
+    answerPosts("company", () => tregPage([post("71"), later]));
+    answerPeople("comments", "71", () => tregPage([comment("c71", person("Kim"))]));
+    answerPeople("reactions", "71", () => tregPage([reaction(person("Sam"))]));
+    answerPeopleAfterFullQueue("comments", "72", () => tregPage([comment("c72", person("Kim"))]));
+    answerPeopleAfterFullQueue("reactions", "72", () => tregPage([reaction(person("Sam"))]));
+
+    await expect(poll(query)).resolves.toBe("acknowledged");
+
+    const own = `own:${product.id}`;
+    await expect(storedIds()).resolves.toEqual([
+      `comment:c71:${own}`,
+      `comment:c72:${own}`,
+      `reaction:71:ACoAAExampleSam:${own}`,
+      `reaction:72:ACoAAExampleSam:${own}`,
+    ]);
+    await expect(storedQuery(query)).resolves.toMatchObject({
+      cursor: new Date(later.postedAt.timestamp).toISOString(),
+    });
+    await expect(spent(product)).resolves.toEqual(
+      Array.from({ length: 5 }, () => expect.objectContaining({ costMicros: 4000, operation })),
+    );
+  });
+
+  it("are tried again later, not at once, when their comments time out", async () => {
+    const { query } = await seedSearch(COMPANY, "own_posts");
+    answerPosts("company", () => tregPage([post("71")]));
+    const comments = answerPeople("comments", "71", () => {
+      throw new DOMException("timed out", "TimeoutError");
+    });
+
+    await expect(poll(query)).resolves.toEqual(RETRIED);
+
+    expect(comments).toHaveLength(1);
   });
 
   it("hold no signal when LinkedIn hides them on request", async () => {

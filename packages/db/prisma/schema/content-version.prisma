@@ -16,13 +16,24 @@ model ContentVersion {
   failure          ContentFailure?
   failureDetail    String?
 
-  account ContentAccount? @relation(fields: [accountId], references: [id], onDelete: SetNull)
-  post    ContentPost     @relation(fields: [postId], references: [id], onDelete: Cascade)
+  account  ContentAccount?  @relation(fields: [accountId], references: [id], onDelete: SetNull)
+  oldPosts ContentOldPost[]
+  post     ContentPost      @relation(fields: [postId], references: [id], onDelete: Cascade)
 
   @@unique([postId, network])
   @@index([accountId])
   @@index([state, sendingSince])
   @@map("content_version")
+}
+
+model ContentOldPost {
+  id        String @id
+  versionId String
+
+  version ContentVersion @relation(fields: [versionId], references: [id], onDelete: Cascade)
+
+  @@index([versionId])
+  @@map("content_old_post")
 }
 
 enum ContentWriting {

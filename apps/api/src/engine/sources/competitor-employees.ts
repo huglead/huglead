@@ -1,13 +1,16 @@
 import { type CompetitorEmployeeData, repositories } from "@huglead/db";
 import { productLimits } from "@huglead/shared/constants";
 import { claimOnce, readClaim } from "../../lib/claims.js";
+import { campaignIdsOf } from "../campaign-product.js";
 import { engineConstants } from "../constants.js";
 import { hasUsableKey } from "../missing-key.js";
 import { removedAddressesOf, removePerson } from "../person.js";
 import { currentUnpaidRun } from "../preview/unpaid-run.js";
 import { companyPageUrl } from "../profile/competitors.js";
 import { ReadRefusedError, unlessRefused } from "../read-refused.js";
+import { reportFailure } from "../report-failure.js";
 import { REPEATED_WITHIN_MS } from "../reserved-treg.js";
+import { hideRuledOutLeads } from "../targeting/hidden-leads.js";
 import type { VendorError } from "../vendor-error.js";
 import type { TregCaller } from "../vendors/treg.js";
 import type { CollectTurn, PollResult } from "./adapter.js";
@@ -32,6 +35,7 @@ import {
   type CompetitorQuery,
   employeesTreg,
   failedRead,
+  isLastTryOf,
   isTooFew,
   type NeededReads,
   reservationsOf,
@@ -138,7 +142,7 @@ async function postsOf(treg: TregCaller, { searchUrl }: Searchable): Promise<Own
 
 async function readEveryone<T extends Searchable>(
   people: readonly T[],
-  { query, runId, treg }: EmployeesReading,
+  { isLastTry, query, runId, treg }: EmployeesReading,
   needed: NeededReads,
 ): Promise<Array<PostsOf<T>>> {
   const read: Array<PostsOf<T>> = [];
@@ -160,6 +164,7 @@ async function readEveryone<T extends Searchable>(
   const tried = people.length;
   await settleFailures({
     failures,
+    isLastTry,
     needed,
     phase: "competitor_employee_posts",
     queryId: query.id,
@@ -186,6 +191,18 @@ async function withoutRemoved<T>(
   const removed = await removedAddressesOf(addresses);
 
   return people.filter((person) => !removed.has(employeeOf(person).profileUrl));
+}
+
+async function hideLeadsOfCompetitor(queryId: string): Promise<void> {
+  await reportFailure(
+    "competitor_employee_leads",
+    async () => {
+      for (const campaign of await repositories.campaign.listPayingFollowers(queryId)) {
+        await hideRuledOutLeads(campaignIdsOf(campaign));
+      }
+    },
+    { queryId },
+  );
 }
 
 async function chooseEmployees(reading: EmployeesReading): Promise<CompetitorStaff> {
@@ -226,6 +243,11 @@ async function chooseEmployees(reading: EmployeesReading): Promise<CompetitorSta
     employeesListedAt: asOf,
     employerName: companyName,
   });
+
+  if (companyName !== null && companyName !== employerName) {
+    await hideLeadsOfCompetitor(queryId);
+  }
+
   console.log(
     JSON.stringify({
       message: "employees_listed",
@@ -286,6 +308,7 @@ export async function collectEmployees(
 
   const reading: EmployeesReading = {
     asOf: query.lastRunAt ?? query.createdAt,
+    isLastTry: await isLastTryOf({ queryId: query.id, runId }),
     query,
     runId,
     treg: employeesTreg({ queryId: query.id, runId }),

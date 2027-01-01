@@ -17,8 +17,26 @@ function answerTo(address: string, isSignedIn: boolean) {
   };
 }
 
+describe("opening an auth page while signed in", () => {
+  it.each([
+    ["/signup?website=https://acme.example/pricing", "/onboarding?website=acme.example%2Fpricing"],
+    ["/login?website=acme.example", "/onboarding?website=acme.example"],
+    ["/signup?next=/acme/leads&website=acme.example", "/acme/leads"],
+    ["/signup?next=https://evil.example&website=acme.example", "/onboarding?website=acme.example"],
+    ["/signup?next=//evil.example", "/dashboard"],
+    ["/signup?website=localhost", "/dashboard"],
+    ["/signup", "/dashboard"],
+  ])("goes from %s to %s", (address, path) => {
+    expect(answerTo(address, true)).toEqual({ goesTo: `${ORIGIN}${path}`, shows: null });
+  });
+
+  it("shows the page to somebody signed out", () => {
+    expect(answerTo("/signup?website=acme.example", false)).toEqual({ goesTo: null, shows: null });
+  });
+});
+
 describe("coming back from a login without a session cookie", () => {
-  it("asks to sign in and drops the login, for Free content only", () => {
+  it("asks to sign in and drops the login, for Social posts only", () => {
     const missing = { goesTo: null, shows: `${ORIGIN}/404/not-found` };
 
     expect(answerTo(CONTENT_RETURN, false)).toEqual({

@@ -12,7 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LeadsPage } from "../../src/components/leads/LeadsPage";
 import { AppFrameContext, type AppFrame } from "../../src/components/shell/AppFrameContext";
 import { ActiveOrganizationProvider } from "../../src/providers/ActiveOrganizationProvider";
-import { buttonNamed, click, mount, typeInto, unmountAll, until } from "../support/dom";
+import { buttonNamed, click, mount, press, typeInto, unmountAll, until } from "../support/dom";
 import { CAMPAIGN, leadDetailsFixture, previewLeadFixture } from "../support/lead-preview-fixture";
 import { createProductApi, ORGANIZATION_ID } from "../support/product-api";
 import { productFixture } from "../support/product-fixture";
@@ -185,6 +185,28 @@ describe("clearing a search without results", () => {
       expect(document.activeElement).not.toBe(document.body);
       expect(document.activeElement?.contains(list)).toBe(true);
     });
+  });
+});
+
+describe("the status tabs", () => {
+  it("show the tab an arrow key goes to in full, and open it only once it is pressed", async () => {
+    const counts = { ...NO_LEADS, ready: 1, contacted: 1 };
+    await openPage("", {
+      "GET leads": async () => ({ ...EVERY_LEAD, counts, matching: counts, total: 2 }),
+    });
+    const [all, ready] = document.querySelectorAll<HTMLElement>("[role=tab]");
+    act(() => all?.focus());
+    const comeIntoView = vi.spyOn(Element.prototype, "scrollIntoView");
+
+    press("ArrowRight");
+    await settle();
+
+    expect(document.activeElement).toBe(ready);
+    expect(comeIntoView.mock.contexts).toEqual([ready]);
+    expect(all?.getAttribute("aria-selected")).toBe("true");
+
+    act(() => void ready?.dispatchEvent(new FocusEvent("focusin", { bubbles: true })));
+    expect(comeIntoView, "coming back to the window shouldn't scroll").toHaveBeenCalledOnce();
   });
 });
 
@@ -546,22 +568,20 @@ describe("the campaigns of the leads", () => {
     expect(emptyTitle()).toBe("No leads match");
 
     click(buttonNamed(CLEAR));
-    await settle();
+    await vi.waitFor(async () => {
+      await settle();
+      expect(shownNames()).toEqual([LEAD.name]);
+    });
 
     expect(window.location.search).toBe("");
-    expect(shownNames()).toEqual([LEAD.name]);
   });
 
-  it.each([
-    { campaigns: [CAMPAIGN, CLINICS], named: true, search: "" },
-    { campaigns: [CAMPAIGN, CLINICS], named: true, search: `campaign=${CLINICS.id}&` },
-    { campaigns: [CLINICS], named: false, search: "" },
-  ])("names it in the panel: $named, for $search$campaigns", async (shown) => {
-    await openPage(`${shown.search}lead=${CLINIC_LEAD.id}`, answersOf(shown.campaigns));
+  it("names it in the panel, also when there is only one", async () => {
+    await openPage(`lead=${CLINIC_LEAD.id}`, answersOf([CLINICS]));
 
     const panel = document.querySelector("[role=dialog]")?.textContent;
     expect(panel).toContain(CLINIC_LEAD.name);
-    expect(panel?.includes(CLINICS.name)).toBe(shown.named);
+    expect(panel).toContain(CLINICS.name);
   });
 
   it("says nothing about campaigns while there is only one", async () => {

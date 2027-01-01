@@ -10,11 +10,24 @@ import { mount, unmountAll } from "../support/dom";
 vi.mock("../../src/lib/analytics", () => ({ captureAnalyticsEvent: vi.fn() }));
 vi.mock("../../src/lib/error-reporting");
 vi.mock("../../src/components/living-range/scene-keeper", () => ({
-  sceneKeeper: { warm: vi.fn(() => Promise.resolve()) },
+  sceneKeeper: {
+    warm: vi.fn(() => Promise.resolve()),
+    warmFirstStill: vi.fn(() => Promise.resolve()),
+  },
 }));
 
 const warm = vi.mocked(sceneKeeper.warm);
+const warmFirst = vi.mocked(sceneKeeper.warmFirstStill);
 const loadFont = vi.fn((_: string) => Promise.resolve([]));
+
+function idleAtOnce(): void {
+  vi.stubGlobal("requestIdleCallback", (callback: () => void) => {
+    callback();
+
+    return 1;
+  });
+  vi.stubGlobal("cancelIdleCallback", vi.fn());
+}
 
 function pointAt(href: string, type: string): void {
   const link = document.createElement("a");
@@ -24,6 +37,17 @@ function pointAt(href: string, type: string): void {
   link.append(label);
   document.body.append(link);
   label.dispatchEvent(new Event(type, { bubbles: true }));
+}
+
+function signupForm(): HTMLInputElement {
+  const form = document.createElement("form");
+  const input = document.createElement("input");
+
+  form.action = routes.signup;
+  form.append(input);
+  document.body.append(form);
+
+  return input;
 }
 
 function moveTo(section: HTMLElement, top: number): void {
@@ -44,6 +68,7 @@ function unseenSections(): Element[] {
 
 beforeEach(() => {
   warm.mockClear();
+  warmFirst.mockClear();
   loadFont.mockClear();
   vi.mocked(reportError).mockClear();
   document.body.style.fontFamily = '"Geist", "Geist Fallback", sans-serif';
@@ -53,6 +78,7 @@ beforeEach(() => {
 afterEach(() => {
   unmountAll();
   Reflect.deleteProperty(document, "fonts");
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 
@@ -75,6 +101,35 @@ describe("LandingAuthWarmup", () => {
       expect(reportError).not.toHaveBeenCalled();
     },
   );
+
+  it.each(["focusin", "pointerover"])(
+    "warms up for a visitor who turns to a form that leads to sign-up (%s)",
+    async (type) => {
+      mount(createElement(LandingAuthWarmup));
+      signupForm().dispatchEvent(new Event(type, { bubbles: true }));
+      await vi.waitFor(() => expect(warm).toHaveBeenCalled());
+
+      expect(warm).toHaveBeenCalledOnce();
+      expect(loadFont).toHaveBeenCalledOnce();
+    },
+  );
+
+  it("marks the sections far from the screen when a form leaves for sign-up, not on a click in it", () => {
+    const main = document.createElement("main");
+    const [far, seen] = [sectionAt(1000), sectionAt(300)];
+
+    vi.stubGlobal("innerHeight", 800);
+    main.append(far, seen);
+    document.body.append(main);
+    mount(createElement(LandingAuthWarmup));
+    const input = signupForm();
+
+    input.dispatchEvent(new Event("click", { bubbles: true }));
+    expect(unseenSections()).toEqual([]);
+
+    input.form?.dispatchEvent(new Event("submit", { bubbles: true }));
+    expect(unseenSections()).toEqual([far]);
+  });
 
   it("warms the scene up even when the heading font doesn't load", async () => {
     const missing = new DOMException("A network error occurred.", "NetworkError");
@@ -125,12 +180,28 @@ describe("LandingAuthWarmup", () => {
     expect(unseenSections()).toEqual([]);
   });
 
+  it("fetches the picture sign-up opens with once the page has loaded, before anyone turns to it", async () => {
+    idleAtOnce();
+    vi.spyOn(document, "readyState", "get").mockReturnValue("interactive");
+    mount(createElement(LandingAuthWarmup));
+    await vi.dynamicImportSettled();
+    expect(warmFirst).not.toHaveBeenCalled();
+
+    window.dispatchEvent(new Event("load"));
+    await vi.waitFor(() => expect(warmFirst).toHaveBeenCalled());
+
+    expect(warmFirst).toHaveBeenCalledExactlyOnceWith("light");
+    expect(warm).not.toHaveBeenCalled();
+  });
+
   it("downloads nothing early for a visitor who saves data", async () => {
+    idleAtOnce();
     vi.stubGlobal("navigator", { connection: { saveData: true } });
     mount(createElement(LandingAuthWarmup));
     pointAt(routes.signup, "pointerover");
     await vi.dynamicImportSettled();
 
+    expect(warmFirst).not.toHaveBeenCalled();
     expect(warm).not.toHaveBeenCalled();
     expect(loadFont).not.toHaveBeenCalled();
   });

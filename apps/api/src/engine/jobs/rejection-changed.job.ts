@@ -2,7 +2,8 @@ import { type CampaignProduct, type LeadWithContext, repositories } from "@hugle
 import { engineConstants } from "../constants.js";
 import { createLeads } from "../grading/create-leads.js";
 import { decidedLeadsOf, learnFrom, type RejectionLessons } from "../grading/rejection-lessons.js";
-import { fitLossesOf, LIKE_REJECTED, weighAgain, weighLead } from "../grading/weigh-grades.js";
+import { linkSecondActions } from "../grading/second-actions.js";
+import { fitLossesOf, LIKE_REJECTED, weighedAgain, weighLead } from "../grading/weigh-grades.js";
 import type { UnfinishedJob } from "../handlers.js";
 import type { EngineMessageOf } from "../messages.js";
 import { profileConstants } from "../profile/constants.js";
@@ -28,11 +29,25 @@ async function raiseScores(
     limit: regradesPerUndo,
   });
   const unlinked = lowered.filter(({ leadId }) => leadId === null);
-  const signals = unlinked.map(({ signal }) => signal);
-  const fitLosses = await fitLossesOf(signals, learned);
+  const signalIds = lowered.map(({ signalId }) => signalId);
+  const fitLosses = await fitLossesOf(
+    unlinked.map(({ signal }) => signal),
+    learned,
+  );
+  const weighed = unlinked.flatMap((grade) => {
+    const again = weighedAgain(grade, fitLosses.get(grade.signalId) ?? 0);
+    return again === null ? [] : [{ ...again, id: grade.id }];
+  });
 
-  for (const grade of unlinked) {
-    await weighAgain(grade, fitLosses.get(grade.signalId) ?? 0);
+  for (const { id, score } of weighed) {
+    await repositories.signalGrade.reweigh(id, { filterReason: LIKE_REJECTED, score });
+  }
+
+  await createLeads({ campaignId, now, productId, signalIds });
+  await linkSecondActions({ campaignId, now, signalIds });
+
+  for (const { id, score } of weighed.filter(({ filterReason }) => filterReason === null)) {
+    await repositories.signalGrade.clearFilterReason(id, score);
   }
 
   const leadIds = new Set(lowered.flatMap(({ leadId }) => leadId ?? []));
@@ -41,13 +56,6 @@ async function raiseScores(
   for (const lead of leads.filter((found) => found !== null)) {
     await weighLead(lead, campaignId, learned);
   }
-
-  await createLeads({
-    campaignId,
-    now,
-    productId,
-    signalIds: signals.map(({ id }) => id),
-  });
 }
 
 async function bringBackSearch(

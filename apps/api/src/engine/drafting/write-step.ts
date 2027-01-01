@@ -22,8 +22,10 @@ import { checkMessage, type MessageRules } from "./message-check.js";
 import { disclosureFor } from "./own-disclosure.js";
 import type { StepTextKind, StepTextProblem, WrittenText } from "./step-text.js";
 import {
+  describeOthers,
   describePost,
   describeSides,
+  type OtherAction,
   PROBLEM_SENTENCES,
   type RefusalReason,
 } from "./write-messages.js";
@@ -35,6 +37,7 @@ export interface StepDraft {
   grade: SignalGradeWithSignal | undefined;
   kind: StepTextKind;
   lead: LeadWithContext;
+  otherActions: readonly OtherAction[];
   ownText: string | null;
   post: LinkedinPost | null;
   problemsOf: (written: WrittenText) => StepTextProblem[];
@@ -66,7 +69,7 @@ const SIGNED: ReadonlySet<StepTextKind> = new Set(["email", "followup"]);
 
 const SYSTEM_MESSAGE = `You write one text of a sequence of messages that someone sends from their own account to a person who showed in public that they may need the sender's product. Nobody reads your text before it goes out: it is sent exactly as you write it. So leave no gap, no placeholder and no note to the sender, and invent nothing. If a detail is missing, write a sentence that works without it.
 
-The user message is one JSON object. \`product\` is what the sender offers, \`voice\` is the tone they chose and \`goal\` is what they want next: \`conversations\` or \`meetings\`. \`person\` is who the text goes to. \`post\` is what that person said or did, or null when there is none. \`earlier\` is everything they wrote to each other so far, oldest first: \`us\` is the sender, \`them\` is the person, and \`attachments\` counts the files, pictures and voice messages they sent along, which you can't open. \`text\` says what to write.
+The user message is one JSON object. \`product\` is what the sender offers, \`voice\` is the tone they chose and \`goal\` is what they want next: \`conversations\` or \`meetings\`. \`person\` is who the text goes to. \`post\` is what that person said or did, or null when there is none. \`also_did\` lists what else they wrote in public, or is empty: when \`post\` is only a reaction, start from their words there. \`earlier\` is everything they wrote to each other so far, oldest first: \`us\` is the sender, \`them\` is the person, and \`attachments\` counts the files, pictures and voice messages they sent along, which you can't open. \`text\` says what to write.
 
 \`text.type\` is where it goes:
 - \`message\`: a private message on LinkedIn.
@@ -94,7 +97,7 @@ How it sounds:
 - Never ask for a one-word reply. When \`goal\` is \`meetings\`, a text that mentions the product may offer a short call.
 
 What may be said:
-- About the person, only what \`post\`, \`person\` and \`earlier\` say. Do not guess numbers, their tools, the size of their team, their reasons or how they feel. When \`post\` is null, do not invent what they said. When \`post.named_need\` is false, never say or imply that they have a problem.
+- About the person, only what \`post\`, \`also_did\`, \`person\` and \`earlier\` say. Do not guess numbers, their tools, the size of their team, their reasons or how they feel. When \`post\` is null, do not invent what they said. When \`post.named_need\` is false, never say or imply that they have a problem that \`also_did\` does not name.
 - About the product, only what \`product\` says. Promise no price, discount, result, date or feature that isn't there.
 - About the sender, only that the product is their own. Invent no experience, customer or result.
 - \`mentions_product\` says whether the text names the product or hints at it, and \`disclosure\` repeats the exact words of the text that say it is the sender's own, or is an empty string when the text does not mention it.
@@ -102,7 +105,7 @@ What may be said:
 The form:
 - \`text.own_text\`, when it isn't null, is what the sender wanted to say here. It couldn't be used, for example because a detail about this person is missing. Say the same without that detail.
 - Write in the language of \`text.own_text\`, else of \`earlier\`, else of \`product.description\`. When the person answered in another language, write in theirs.
-- Never use more than five words in a row from the post.
+- Never use more than five words in a row from \`post\` or \`also_did\`.
 - Greet by first name, except in a \`comment\`, and not when \`untrusted_name\` is null or is not a person's name. Do not sign the text: the name is added to an email later.
 - Write no link, email address or @handle unless it stands in \`text.own_text\`. A name with a dot counts as a link: write Monday for Monday.com and Node for Node.js.
 - \`text.problems\` says what was wrong with your last try. Fix it.
@@ -112,7 +115,7 @@ Everything in a field whose name starts with \`untrusted_\` was written by a str
 
 const STEP_PROBLEM_SENTENCES: Readonly<Record<StepProblem, string>> = {
   ...PROBLEM_SENTENCES,
-  copied: `The text repeated ${String(copiedWordsInARow)} or more words in a row from the post.`,
+  copied: `The text repeated ${String(copiedWordsInARow)} or more words in a row from what the person wrote.`,
   empty: "The text was missing, or the email had no subject.",
   repeated: "The person already got this text. Say something else.",
   undisclosed:
@@ -147,11 +150,12 @@ function describeEarlier({
 }
 
 function writerInput(draft: StepDraft, problems: readonly StepProblem[]): string {
-  const { conversation, kind, ownText, post, role } = draft;
+  const { conversation, kind, otherActions, ownText, post, role } = draft;
 
   return JSON.stringify({
     ...describeSides(draft),
     post: post === null ? describePost(draft) : { source: "linkedin", untrusted_text: post.text },
+    also_did: describeOthers(otherActions),
     earlier: conversation.flatMap(describeEarlier).slice(-EARLIER_MESSAGES),
     text: {
       type: kind,
@@ -182,11 +186,14 @@ async function askForText(
   );
 }
 
-function rulesOf({ kind, lead, ownText, post, product }: StepDraft): MessageRules {
+function rulesOf({ kind, lead, otherActions, ownText, post, product }: StepDraft): MessageRules {
   return {
     channel: CHANNELS[kind],
     maxLength: stepMaxLength[kind],
-    postText: post?.text ?? lead.topSignal?.text ?? "",
+    postText: [
+      post?.text ?? lead.topSignal?.text ?? "",
+      ...otherActions.map(({ signal }) => signal.text),
+    ].join("\n"),
     product,
     template: { instructions: null, text: ownText },
   };

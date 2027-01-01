@@ -41,14 +41,8 @@ export const organizationContentVersionWriteHandler: RouteHandler<
   AppEnv
 > = async (c) => {
   const { network, organizationId, postId } = c.req.valid("param");
-  const { id: userId } = requireUser(c);
-  await requireContentOf(organizationId, userId);
-  const data = await contentPostService.writeVersion({
-    id: postId,
-    network,
-    organizationId,
-    userId,
-  });
+  await requireContentOf(organizationId, requireUser(c).id);
+  const data = await contentPostService.writeVersion({ id: postId, network, organizationId });
 
   return c.json({ success: true, data }, httpStatus.OK);
 };

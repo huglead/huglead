@@ -128,10 +128,14 @@ export async function readXAccount(
     timeoutMs,
   });
   const status = reportedStatus(answer) ?? answer.status;
+  const { reservation } = answer;
   const isMissing = status === httpStatus.NOT_FOUND;
 
   if (status < httpStatus.BAD_REQUEST || isMissing) {
-    await recordUsage({ ...accountRead, units: 1, costMicros: COST_MICROS_PER_ACCOUNT });
+    const costMicros = COST_MICROS_PER_ACCOUNT;
+    await recordUsage({ ...accountRead, units: 1, costMicros, reservation });
+  } else if (reservation !== undefined && isRejected(status)) {
+    await recordUsage({ ...accountRead, units: 0, costMicros: 0, reservation });
   }
 
   if (isMissing) {

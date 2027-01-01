@@ -23,9 +23,25 @@
   }
 }
 
-@utility to-auth-button {
-  :root:active-view-transition-type(from-hero-button) & {
+@utility to-auth-field {
+  :root:active-view-transition-type(from-hero-field) & {
+    box-shadow: none;
+    transition: none;
     view-transition-name: card;
+  }
+}
+
+@utility to-auth-typed {
+  :root:active-view-transition-type(from-hero-field) & {
+    caret-color: transparent;
+    -webkit-text-fill-color: transparent;
+  }
+}
+
+@utility to-auth-site {
+  :root:active-view-transition-type(from-hero-field) & {
+    visibility: visible;
+    view-transition-name: site;
   }
 }
 
@@ -52,7 +68,6 @@
 
   &::view-transition-group(day) {
     z-index: 1;
-    width: 100vw;
   }
 
   &::view-transition-group(night) {
@@ -85,6 +100,7 @@
     mix-blend-mode: normal;
   }
 
+  &::view-transition-old(day),
   &::view-transition-old(root),
   &::view-transition-new(consent) {
     animation: none;
@@ -95,23 +111,10 @@
     display: none;
   }
 
-  &::view-transition-old(day) {
-    height: 100%;
-    object-fit: cover;
-    object-position: 0 0;
-    transform-origin: 50% 30rem;
-    animation: to-auth-approach 500ms var(--ease-travel) both;
-  }
-
-  &::view-transition-image-pair(night) {
-    animation: to-auth-dusk 340ms linear both;
-  }
-
   &::view-transition-new(night) {
     mask-image: linear-gradient(black 33.3%, transparent 66.6%);
     mask-size: 100% 300%;
-    transform-origin: 50% 0;
-    animation: to-auth-nightfall 440ms ease-in-out 120ms both;
+    animation: to-auth-nightfall 560ms ease-in-out both;
   }
 
   &::view-transition-old(page) {
@@ -137,24 +140,18 @@
   }
 }
 
-:root:active-view-transition-type(from-hero-button) {
+:root:active-view-transition-type(from-hero-field) {
   &::view-transition-group(card) {
     animation-duration: 400ms;
     animation-timing-function: var(--ease-travel);
   }
 
   &::view-transition-image-pair(card) {
-    --to-auth-button: var(--color-accent-fill);
-
     overflow: clip;
     border-radius: var(--radius-auth-phone);
     background-color: var(--color-bg);
     box-shadow: var(--shadow-panel);
     animation: to-auth-grow 400ms var(--ease-travel) both;
-
-    @media (hover: hover) {
-      --to-auth-button: var(--color-landing-accent-hover);
-    }
 
     @variant sm {
       border-radius: var(--radius-auth);
@@ -167,7 +164,7 @@
     width: auto;
     height: auto;
     margin: auto;
-    animation: to-auth-out 110ms linear 90ms both;
+    animation: to-auth-out 120ms linear 30ms both;
   }
 
   &::view-transition-new(card) {
@@ -175,7 +172,28 @@
     width: auto;
     height: auto;
     translate: -50%;
-    animation: to-auth-in 120ms linear 200ms both;
+    animation: to-auth-in 160ms linear 200ms both;
+  }
+
+  &::view-transition-group(site) {
+    z-index: 5;
+    animation-duration: 400ms;
+    animation-timing-function: var(--ease-travel);
+  }
+
+  &::view-transition-old(site),
+  &::view-transition-new(site) {
+    width: 100%;
+    height: 100%;
+    object-fit: fill;
+  }
+
+  &::view-transition-old(site) {
+    animation: to-auth-out 60ms linear 250ms both;
+  }
+
+  &::view-transition-new(site) {
+    animation: to-auth-in 60ms linear 230ms both;
   }
 }
 
@@ -203,32 +221,15 @@
   }
 }
 
-@keyframes to-auth-approach {
-  to {
-    transform: scale(1.16);
-  }
-}
-
 @keyframes to-auth-pass {
   to {
     scale: 1.05;
   }
 }
 
-@keyframes to-auth-dusk {
-  from {
-    background-color: transparent;
-  }
-
-  to {
-    background-color: var(--color-scene-shade);
-  }
-}
-
 @keyframes to-auth-nightfall {
   from {
     mask-position: 0 100%;
-    transform: scaleY(1.05);
   }
 
   to {
@@ -249,15 +250,7 @@
 
 @keyframes to-auth-grow {
   from {
-    border-radius: var(--radius-landing-control);
-  }
-
-  from,
-  50% {
-    background-color: var(--to-auth-button);
-  }
-
-  80% {
-    background-color: var(--color-bg);
+    border-radius: var(--radius-landing-tile);
+    background-color: var(--color-bg-control);
   }
 }

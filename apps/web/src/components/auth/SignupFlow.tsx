@@ -2,7 +2,7 @@
 
 import { EnvelopeIcon } from "@heroicons/react/24/outline";
 import { routes } from "@huglead/shared/constants";
-import { withReturnPath } from "@huglead/shared/utils";
+import { websiteInReturnPath, withReturnPath } from "@huglead/shared/utils";
 import { Button, Link, Text } from "@huglead/ui";
 import { useSignupFlow } from "../../hooks/useSignupFlow";
 import { AuthBadgeIcon } from "./AuthBadgeIcon";
@@ -16,6 +16,7 @@ import { BackButton } from "./BackButton";
 import { enterAdvances } from "./enter-advances";
 import { GoogleAuthButton } from "./GoogleAuthButton";
 import { ResendVerificationCaption } from "./ResendVerificationCaption";
+import { SignupWebsiteRow } from "./SignupWebsiteRow";
 import { TurnstileWidget } from "./TurnstileWidget";
 
 export function SignupFlow() {
@@ -51,12 +52,20 @@ export function SignupFlow() {
   );
 
   if (step === "choice") {
+    const website = websiteInReturnPath(returnPath);
+
     return (
       <AuthStep autoFocus={false} stepKey="signup-choice">
         <AuthHeading
-          subtitle="Start with Google or your work email."
+          subtitle={
+            website === null
+              ? "Start with Google or your work email."
+              : "Next, we'll find people asking for what you sell."
+          }
           title="Create your Huglead account"
         />
+
+        {website === null ? null : <SignupWebsiteRow website={website} />}
 
         <div className="flex flex-col gap-2.5">
           <GoogleAuthButton

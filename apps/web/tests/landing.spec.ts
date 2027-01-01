@@ -16,6 +16,7 @@ import {
   openConnectFromSiteHeader,
   sidebarMcpLink,
 } from "./support/connect-page";
+import { stubDemoFilm } from "./support/demo-film";
 import { expectHydrated } from "./support/react-hydration";
 import { openTab, tab, tabPanel } from "./support/tabs";
 
@@ -27,6 +28,8 @@ const NEEDS_PAYMENTS = "Huglead takes no payments during the beta";
 const NEEDS_BETA = "Only the beta has no price";
 const SIGNUP_TITLE = "Create your Huglead account";
 const LOGIN_TITLE = "Log in to your Huglead account";
+const WEBSITE = "acme.example";
+const SIGNUP_WITH_WEBSITE = `${routes.signup}?website=${WEBSITE}`;
 
 interface Move {
   animates: boolean;
@@ -37,8 +40,12 @@ function heroConnectButton(page: Page): Locator {
   return page.getByRole("button", { name: "Connect Huglead" }).first();
 }
 
-function heroSignupButton(page: Page): Locator {
-  return page.getByRole("main").getByRole("link", { name: "Find my leads" }).first();
+function websiteField(page: Page): Locator {
+  return page.getByRole("textbox", { name: "Your website" });
+}
+
+function filmPicture(page: Page): Locator {
+  return page.getByRole("img", { name: /an 18-second film/ });
 }
 
 function filmsRequested(page: Page): Set<string> {
@@ -129,6 +136,10 @@ async function holdCardCode(
   return { release: held.resolve, requested: requested.promise };
 }
 
+test.beforeEach(async ({ page }) => {
+  await stubDemoFilm(page);
+});
+
 test.describe("landing page", () => {
   test.use({ storageState: SIGNED_OUT });
 
@@ -138,10 +149,6 @@ test.describe("landing page", () => {
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
 
     const main = page.getByRole("main");
-    await expect(main.getByRole("link", { name: "Powered by Context.dev" })).toHaveAttribute(
-      "href",
-      "https://context.dev",
-    );
     for (const [region, button] of [
       ["Start with your website, see who to write to", "Find my leads"],
       IS_BETA
@@ -170,6 +177,7 @@ test.describe("landing page", () => {
       const films = filmsRequested(page);
       await page.setViewportSize({ width, height: 900 });
       await page.goto(routes.home);
+      await filmPicture(page).scrollIntoViewIfNeeded();
 
       const pause = page.getByRole("button", { name: "Pause the film" });
       await expect(pause).toBeVisible();
@@ -203,7 +211,7 @@ test.describe("landing page", () => {
     await page.goto(routes.home);
 
     await expect(page.getByRole("button", { name: "Play the film" })).toBeVisible();
-    await expect(page.getByRole("img", { name: /an 18-second film/ })).toBeVisible();
+    await expect(filmPicture(page)).toBeVisible();
     await expect(page.getByRole("main").locator("video")).toHaveCount(0);
   });
 
@@ -364,13 +372,16 @@ test.describe("landing page", () => {
     });
   });
 
-  test("on a phone the header stands still until the page scrolls", async ({ page }) => {
+  test("on a phone the header stands still, with its button in view, until the page scrolls", async ({
+    page,
+  }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto(routes.home);
 
-    const home = page
-      .getByRole("navigation", { name: "Primary" })
-      .getByRole("link", { name: HOME_LINK });
+    const header = page.getByRole("navigation", { name: "Primary" });
+    const home = header.getByRole("link", { name: HOME_LINK });
+    const getStarted = header.getByRole("link", { name: "Get started" });
+    await expect(getStarted).toBeVisible();
     await expectHydrated(home, "the header");
     const slides = await home.evaluateHandle((link) => {
       const started: string[] = [];
@@ -395,6 +406,7 @@ test.describe("landing page", () => {
     await test.step("scroll down", async () => {
       await page.mouse.wheel(0, 600);
       await expect.poll(() => slides.jsonValue()).toEqual(["translate"]);
+      await expect(getStarted).toBeVisible();
     });
   });
 
@@ -416,7 +428,7 @@ test.describe("landing page", () => {
       await expect(header.getByRole("link", { name: "Connect" })).toBeVisible();
       await expectDocsLink(header);
       await expect(header.getByRole("link", { name: "Sign in" })).toBeVisible();
-      await expect(header.getByRole("link", { name: "Get started" })).toBeVisible();
+      await expect(header.getByRole("link", { name: "Get started" })).toHaveCount(1);
 
       await page.keyboard.press("Escape");
       await expect(changelog).toHaveCount(0);
@@ -530,28 +542,63 @@ test.describe("landing page", () => {
       );
     }
     await expect(footer.getByRole("button", { name: "Cookie settings" })).toBeVisible();
+
+    const credit = page.getByRole("link", { name: "Powered by Context.dev" });
+    await expect(credit).toHaveCount(1);
+    await expect(page.getByRole("contentinfo").filter({ has: credit })).toBeVisible();
+    await expect(credit).toHaveAttribute("href", "https://context.dev");
+    await expect(credit).toHaveAttribute("target", "_blank");
   });
 
   test(
-    "the hero call to action moves into the signup page",
+    "the website typed into the hero moves into the signup page",
     { tag: "@browsers" },
     async ({ page }) => {
       await page.goto(routes.home);
 
-      const button = heroSignupButton(page);
-      await expectHydrated(button, "the hero call to action");
+      const field = websiteField(page);
+      await expectHydrated(field, "the website field");
+      await expect(field).toHaveValue("");
+      await expect(field).not.toBeFocused();
       const moves = await watchMoves(page);
-      await button.click();
+      await field.fill(WEBSITE);
+      await field.press("Enter");
 
-      await expect(page).toHaveURL(routes.signup);
+      await expect(page).toHaveURL(SIGNUP_WITH_WEBSITE);
       await expect(page.getByRole("heading", { name: SIGNUP_TITLE })).toBeVisible();
-
+      await expect(page.getByRole("main").getByText(WEBSITE)).toBeVisible();
       await expect.poll(() => moves.jsonValue()).toEqual([{ animates: true, title: SIGNUP_TITLE }]);
     },
   );
 
+  test("the website is still in the hero after Change and after Back", async ({ page }) => {
+    await page.goto(routes.home);
+
+    const field = websiteField(page);
+    await expectHydrated(field, "the website field");
+    await field.fill(WEBSITE);
+    await page.getByRole("button", { name: "Find my leads" }).click();
+    await expect(page).toHaveURL(SIGNUP_WITH_WEBSITE);
+
+    await test.step("Change", async () => {
+      await page.getByRole("link", { name: "Change" }).click();
+      await expect(page).toHaveURL(routes.homeWebsite);
+      await expect(field).toHaveValue(WEBSITE);
+      await expect(field).toBeFocused();
+      expect(await page.evaluate(() => window.scrollY)).toBe(0);
+    });
+
+    await test.step("Back", async () => {
+      await field.press("Enter");
+      await expect(page).toHaveURL(SIGNUP_WITH_WEBSITE);
+      await page.goBack();
+      await expect(page).toHaveURL(routes.homeWebsite);
+      await expect(field).toHaveValue(WEBSITE);
+    });
+  });
+
   test(
-    "the hero call to action still moves when the cookie popup arrives after the click",
+    "the hero still moves when the cookie popup arrives after the website is sent",
     { tag: "@browsers" },
     async ({ context, page }) => {
       await context.clearCookies();
@@ -562,17 +609,18 @@ test.describe("landing page", () => {
       );
       await page.goto(routes.home);
 
-      const button = heroSignupButton(page);
-      await expectHydrated(button, "the hero call to action");
+      const field = websiteField(page);
+      await expectHydrated(field, "the website field");
       const moves = await watchMoves(page);
-      await button.click();
+      await field.fill(WEBSITE);
+      await field.press("Enter");
 
       releaseConsentRegion();
       await expect(page.getByRole("complementary", { name: "Cookie consent" })).toBeVisible();
       await expect(page).toHaveURL(routes.home);
 
       releaseSignup();
-      await expect(page).toHaveURL(routes.signup);
+      await expect(page).toHaveURL(SIGNUP_WITH_WEBSITE);
       await expect.poll(() => moves.jsonValue()).toEqual([{ animates: true, title: SIGNUP_TITLE }]);
     },
   );
@@ -586,6 +634,7 @@ test.describe("landing page", () => {
     }) => {
       const cardCode = await holdCardCode(page, title);
       await page.goto(routes.home, { waitUntil: "domcontentloaded" });
+      await filmPicture(page).scrollIntoViewIfNeeded();
 
       const button = page.getByRole("banner").getByRole("link", { name: link });
       await expectHydrated(button, `the ${link} link`);
@@ -607,12 +656,13 @@ test.describe("landing page", () => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.goto(routes.home);
 
-    const button = heroSignupButton(page);
-    await expectHydrated(button, "the hero call to action");
+    const field = websiteField(page);
+    await expectHydrated(field, "the website field");
     const moves = await watchMoves(page);
-    await button.click();
+    await field.fill(WEBSITE);
+    await field.press("Enter");
 
-    await expect(page).toHaveURL(routes.signup);
+    await expect(page).toHaveURL(SIGNUP_WITH_WEBSITE);
     await expect.poll(() => moves.jsonValue()).toEqual([{ animates: false, title: SIGNUP_TITLE }]);
   });
 
@@ -638,23 +688,6 @@ test.describe("landing page", () => {
       expect(await moves.jsonValue()).toEqual(movesThere);
     },
   );
-
-  test("opens the signup page in a new tab and leaves the landing page alone", async ({
-    context,
-    page,
-  }) => {
-    await page.goto(routes.home);
-
-    const button = heroSignupButton(page);
-    await expectHydrated(button, "the hero call to action");
-    const moves = await watchMoves(page);
-    const opened = context.waitForEvent("page");
-    await button.click({ modifiers: ["ControlOrMeta"] });
-
-    await expect(await opened).toHaveURL(routes.signup);
-    await expect(page).toHaveURL(routes.home);
-    expect(await moves.jsonValue()).toEqual([]);
-  });
 
   test("opens the refund policy, with the address to write to, from pricing", async ({ page }) => {
     test.skip(IS_BETA, NEEDS_PAYMENTS);
@@ -686,6 +719,18 @@ test.describe("landing page without JavaScript", () => {
       await expect(entry.getByRole("paragraph")).toBeVisible();
     }
     await expect(faq.getByRole("button")).toHaveCount(0);
+  });
+
+  test("carries the website to sign-up and leads to the assistants", async ({ page }) => {
+    await page.goto(routes.home);
+
+    await expect(
+      page.getByRole("main").getByRole("link", { name: "Connect Huglead" }).first(),
+    ).toHaveAttribute("href", routes.connect);
+
+    await websiteField(page).fill(WEBSITE);
+    await page.getByRole("button", { name: "Find my leads" }).click();
+    await expect(page).toHaveURL(SIGNUP_WITH_WEBSITE);
   });
 });
 
@@ -816,16 +861,15 @@ test.describe("public pages, signed in", () => {
   });
 
   for (const path of [routes.home, routes.changelog]) {
-    test(`the header of ${path} shows Account in place of the links to log in and sign up`, async ({
+    test(`the header of ${path} shows Dashboard in place of the links to log in and sign up`, async ({
       page,
     }) => {
       await page.goto(path);
 
       const header = page.getByRole("navigation", { name: "Primary" });
-      await expect(header.getByRole("link", { name: "Account" })).toHaveAttribute(
-        "href",
-        routes.account,
-      );
+      const dashboard = header.getByRole("link", { name: "Dashboard" });
+      await expect(dashboard).toHaveAttribute("href", routes.dashboard);
+      await expect(header.getByRole("link", { name: "Account" })).toHaveCount(0);
       await expect(
         header.getByRole("link", { name: /^(?:log in|sign in|sign up|get started)$/iu }),
       ).toHaveCount(0);
@@ -833,7 +877,7 @@ test.describe("public pages, signed in", () => {
       await test.step("reload without an answer about the session", async () => {
         await page.route("**/api/auth/get-session*", (route) => route.abort());
         await page.reload();
-        await expect(header.getByRole("link", { name: "Account" })).toBeVisible();
+        await expect(dashboard).toBeVisible();
       });
     });
   }

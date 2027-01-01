@@ -2,7 +2,8 @@ import { type Signal, SignalKind, SignalSource } from "@huglead/db";
 import { engineConstants } from "../constants.js";
 import { hasWords } from "../fingerprint.js";
 import { BUYER_KINDS } from "../profile/searches.js";
-import { hasOwnWords } from "../sources/engagement.js";
+import { hasOwnWords, isReaction } from "../sources/engagement.js";
+import { STRONG_FIT } from "./engagement-fit.js";
 
 type ScoredSignal = Pick<
   Signal,
@@ -15,8 +16,16 @@ export interface JudgedSignal {
   intent: number;
 }
 
-const { describedNeedIntent, notBuyerMaxIntent, postAgeLoss, scoreWeights, signalMaxAgeMs } =
-  engineConstants;
+const {
+  describedNeedIntent,
+  leadScoreThreshold,
+  notBuyerMaxIntent,
+  postAgeLoss,
+  scoreWeights,
+  signalMaxAgeMs,
+} = engineConstants;
+
+const strongFitIntent = (leadScoreThreshold - scoreWeights.fit * STRONG_FIT) / scoreWeights.intent;
 
 const POST_KINDS: ReadonlySet<SignalKind> = new Set<SignalKind>(BUYER_KINDS);
 
@@ -47,10 +56,21 @@ export function hasNoWordsOfNeed(signal: Pick<Signal, "externalId" | "kind" | "s
   return isStatedFact(signal) || (ENGAGING_KINDS.has(signal.kind) && !hasOwnWords(signal));
 }
 
-function engagementIntent({ intent }: JudgedSignal, signal: ScoredSignal): number {
-  const isKnown = [signal.authorHeadline, signal.companyName].some(hasWords);
-  const counted = isKnown ? describedNeedIntent : 0;
+function isKnown({ authorHeadline, companyName }: ScoredSignal): boolean {
+  return [authorHeadline, companyName].some(hasWords);
+}
 
+function engagingIntent({ intent }: JudgedSignal, signal: ScoredSignal): number {
+  if (hasOwnWords(signal)) {
+    return intent;
+  }
+
+  const isAlone = isReaction(signal) && intent < describedNeedIntent;
+  return isAlone || !isKnown(signal) ? 0 : strongFitIntent;
+}
+
+function ownEngagementIntent({ intent }: JudgedSignal, signal: ScoredSignal): number {
+  const counted = isKnown(signal) ? describedNeedIntent : 0;
   return hasOwnWords(signal) ? Math.max(intent, counted) : counted;
 }
 
@@ -58,8 +78,12 @@ function countedIntent(judged: JudgedSignal, signal: ScoredSignal): number {
   const { company, intent } = judged;
   const { authorHeadline, companyName, kind } = signal;
 
-  if (ENGAGING_KINDS.has(kind)) {
-    return engagementIntent(judged, signal);
+  if (kind === SignalKind.engaging) {
+    return engagingIntent(judged, signal);
+  }
+
+  if (kind === SignalKind.engaging_own) {
+    return ownEngagementIntent(judged, signal);
   }
 
   const isBuyingEvent =

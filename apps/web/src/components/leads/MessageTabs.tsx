@@ -26,8 +26,8 @@ function ChannelTabs({
   const preferred = messages.find(({ channel }) => channel === preferredChannel)?.channel;
 
   return (
-    <Tabs onValueChange={setPicked} value={picked ?? preferred ?? firstChannel} variant="pill">
-      <TabsList aria-label="Where to send it" className="mb-3">
+    <Tabs onValueChange={setPicked} value={picked ?? preferred ?? firstChannel}>
+      <TabsList activateOnFocus aria-label="Where to send it" className="mb-3.75">
         {messages.map(({ channel }) => (
           <TabsTab key={channel} value={channel}>
             {messageChannelLabels[channel]}

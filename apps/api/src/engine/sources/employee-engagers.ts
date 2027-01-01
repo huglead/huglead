@@ -1,5 +1,6 @@
 import { type PeopleLimit, repositories } from "@huglead/db";
 import { engineConstants } from "../constants.js";
+import { inTurns } from "../in-turns.js";
 import { authorProfileUrlOf } from "../person.js";
 import type { NewSignal, PollResult } from "./adapter.js";
 import { countsOf, POST_MIN_AGE_MS, turnsOf } from "./due-posts.js";
@@ -7,6 +8,7 @@ import { type ActiveEmployee, memberUrlOf } from "./employee-ranking.js";
 import {
   type CompetitorQuery,
   type EmployeesTreg,
+  type EmployeesTry,
   type ListReads,
   listReads,
 } from "./employee-reads.js";
@@ -20,10 +22,9 @@ import {
 import { tregEngagerReader } from "./linkedin-treg.js";
 import { onTopicPosts } from "./post-topics.js";
 
-export interface EmployeesReading {
+export interface EmployeesReading extends Omit<EmployeesTry, "queryId"> {
   asOf: Date;
   query: CompetitorQuery;
-  runId: string;
   treg: EmployeesTreg;
 }
 
@@ -97,7 +98,7 @@ function discussion({ engagement: { comments, likes } }: OwnPost): number {
   return [comments, likes].reduce<number>((total, count) => total + (count ?? 0), 0);
 }
 
-function inTurns(people: readonly PostsOfOne[], onTopic: ReadonlySet<OwnPost>): PostTurn[] {
+function postTurns(people: readonly PostsOfOne[], onTopic: ReadonlySet<OwnPost>): PostTurn[] {
   const chosen = people.map((of) =>
     of.due
       .filter((post) => onTopic.has(post))
@@ -106,9 +107,7 @@ function inTurns(people: readonly PostsOfOne[], onTopic: ReadonlySet<OwnPost>): 
       .map((post) => ({ of, post })),
   );
 
-  return Array.from({ length: postLimits.read }, (_, turn) =>
-    chosen.flatMap((posts) => posts.slice(turn, turn + 1)),
-  ).flat();
+  return inTurns(chosen);
 }
 
 function addressesOf({ employee, posts }: ActiveEmployee): string[] {
@@ -199,7 +198,7 @@ export async function readEmployeeEngagers(
   { employer, people }: CompetitorStaff,
   reading: EmployeesReading,
 ): Promise<Pick<PollResult, "peopleLimits" | "signals">> {
-  const { asOf, query, runId, treg } = reading;
+  const { asOf, isLastTry, query, runId, treg } = reading;
   const { id: queryId, spec } = query;
   const room = await roomAt(reading);
   const posts = people.map((person) => withDuePosts(person, reading));
@@ -209,15 +208,16 @@ export async function readEmployeeEngagers(
   const followers = await repositories.campaign.listPayingFollowers(queryId, postLimits.products);
   const onTopic = await onTopicPosts(asked, {
     competitor: { domain: spec.domain, name: employer },
+    postsOf: "employees",
     products: followers,
     queryId,
     runId,
   });
   const signals = await readTurns(
-    inTurns(posts, onTopic),
+    postTurns(posts, onTopic),
     {
       competitor: employer,
-      lists: listReads({ queryId, runId }, "competitor_employee_engagers"),
+      lists: listReads({ isLastTry, queryId, runId }, "competitor_employee_engagers"),
       reader: tregEngagerReader(treg),
       staff: new Set(people.flatMap(addressesOf)),
     },

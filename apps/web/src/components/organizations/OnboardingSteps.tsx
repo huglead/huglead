@@ -42,8 +42,7 @@ import { OnboardingSignalsStep } from "./OnboardingSignalsStep";
 import { OnboardingTitlesStep } from "./OnboardingTitlesStep";
 import { OnboardingWebsiteStep } from "./OnboardingWebsiteStep";
 
-const NO_PREVIEW =
-  "We can't show you leads before you pay right now. Huglead starts looking once you subscribe.";
+const NO_PREVIEW = "Huglead starts looking for your leads after you subscribe.";
 const LEFT_UNSAVED =
   "The setup moved on, but what you changed isn't saved yet. Go back to save it.";
 
@@ -104,7 +103,7 @@ export function OnboardingSteps({
     }
   };
 
-  const { goTo, isLed, step } = useOnboardingStep({
+  const { goTo, isLed, step, website } = useOnboardingStep({
     facts,
     onFollowed: handleFollowed,
     organizationId,
@@ -212,6 +211,7 @@ export function OnboardingSteps({
     case "website":
       return (
         <OnboardingWebsiteStep
+          carriedWebsite={website}
           heading={start.isAdditional ? "Start a new organization" : "Start with your website"}
           onContinue={handleWebsiteRead}
           organizationId={organizationId}

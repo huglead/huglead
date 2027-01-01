@@ -6,6 +6,7 @@ import {
   type OnboardingStep,
 } from "@huglead/shared/constants";
 import type { OrganizationDto, ProductDto } from "@huglead/shared/dtos";
+import { websiteAddress } from "@huglead/shared/utils";
 
 const isBeta = launchStage === "beta";
 const REVIEW_STEP: OnboardingStep = "review";
@@ -21,6 +22,7 @@ export const onboardingQueryParams = {
   NEW: "new",
   ORGANIZATION: "organization",
   STEP: "step",
+  WEBSITE: authQueryParams.WEBSITE,
 } as const;
 
 type OnboardingProduct = Pick<
@@ -186,6 +188,22 @@ export function storedStepToOpen(
   return isOpenLink || currentOnboardingStep(facts, stored) === opened ? null : stored;
 }
 
+function mayTakeWebsite(product: OnboardingProduct): boolean {
+  return product.website === null && product.status !== "building" && !hasPreview(product);
+}
+
+export function carriedWebsite(
+  query: Pick<URLSearchParams, "get">,
+  product: OnboardingProduct | null,
+): string | null {
+  const step = query.get(onboardingQueryParams.STEP);
+  const isForWebsiteStep = step === null || step === "website";
+
+  return isForWebsiteStep && (product === null || mayTakeWebsite(product))
+    ? websiteAddress(query.get(onboardingQueryParams.WEBSITE))
+    : null;
+}
+
 const isStepSkipped: Readonly<Partial<Record<OnboardingStep, StepCheck>>> = {
   customer: hasCustomer,
   leads: ({ product }) => !hasPreview(product),
@@ -248,12 +266,19 @@ export interface OnboardingLocation {
   organizationId: string;
   returnPath: string | null;
   step: OnboardingStep;
+  website?: string | null;
 }
 
-export function onboardingHref({ organizationId, returnPath, step }: OnboardingLocation): string {
+export function onboardingHref({
+  organizationId,
+  returnPath,
+  step,
+  website = null,
+}: OnboardingLocation): string {
   const params = new URLSearchParams({
     [onboardingQueryParams.ORGANIZATION]: organizationId,
     [onboardingQueryParams.STEP]: step,
+    ...(website === null ? {} : { [onboardingQueryParams.WEBSITE]: website }),
     ...(returnPath === null ? {} : { [authQueryParams.RETURN_PATH]: returnPath }),
   });
 

@@ -1,5 +1,6 @@
 @import "tailwindcss";
 @import "./landing.css";
+@import "./landing-scene.css";
 @import "./hero-to-auth.css";
 @source "../../../../packages/ui/src/**/*.{ts,tsx}";
 

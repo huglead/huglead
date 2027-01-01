@@ -166,12 +166,16 @@ export function needsContentAccount(err: Error): boolean {
 export function writingProblem(err: Error): string {
   const code = err instanceof ApiError ? err.message : null;
 
+  if (code === errors.CONTENT_MONTHLY_LIMIT_REACHED) {
+    return "You've reached this month's limit for new posts.";
+  }
+
   if (code === errors.CONTENT_WRITING_LIMIT_REACHED) {
     return `That's ${String(limits.MAX_CONTENT_WRITINGS_PER_DAY)} posts written today. Huglead can write more tomorrow.`;
   }
 
   if (code === errors.CONTENT_OFF) {
-    return "Free content is off, so no post was written.";
+    return "Social posts are off, so no post was written.";
   }
 
   if (isAlreadyOut(err)) {

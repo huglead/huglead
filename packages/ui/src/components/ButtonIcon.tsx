@@ -8,7 +8,7 @@ import {
 import { cn, touchTarget } from "../utils.js";
 import { pressMotion } from "./button-styles.js";
 
-type ButtonIconSize = "inline" | "2xs" | "xs" | "sm" | "base" | "md" | "lg" | "marketing";
+type ButtonIconSize = "inline" | "2xs" | "xs" | "sm" | "base" | "md" | "lg" | "marketing" | "menu";
 type ButtonIconVariant =
   | "plain"
   | "bare"
@@ -68,6 +68,7 @@ const sizeStyles: Record<ButtonIconSize, string> = {
   md: cn("size-9 rounded-control-sm", iconStyles),
   lg: cn("size-11 rounded-control-lg", iconStyles),
   marketing: cn("size-11 rounded-landing-control [&_[data-slot=icon]]:size-6"),
+  menu: cn("h-8 gap-0.5 rounded-control-sm px-1.5"),
 };
 
 const quietHover = cn("hover:bg-bg-hover hover:text-fg active:bg-bg-press active:text-fg");
@@ -92,8 +93,7 @@ const variantStyles: Record<ButtonIconVariant, string> = {
   ),
   elevated: cn("bg-bg-control text-fg shadow-control hover:bg-bg-control-hover"),
   marketing: cn(
-    "text-fg hover:bg-glass/40 focus-visible:outline-3 focus-visible:outline-offset-0",
-    "focus-visible:outline-landing-focus",
+    "text-white hover:bg-white/10 focus-visible:outline-offset-0 focus-visible:outline-white",
   ),
   outline: cn(
     "bg-bg-control shadow-control",

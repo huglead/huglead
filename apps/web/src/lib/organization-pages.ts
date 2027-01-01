@@ -1,5 +1,5 @@
 import { launchStage, routes } from "@huglead/shared/constants";
-import type { ContentDto, OrganizationDto, SendingDto, SequencesDto } from "@huglead/shared/dtos";
+import type { OrganizationDto, SendingDto, SequencesDto } from "@huglead/shared/dtos";
 import { canManageOrganization } from "./organization-permissions";
 import { hasPathPrefix } from "./path-prefix";
 
@@ -7,7 +7,6 @@ type OrganizationPlanFacts = Pick<OrganizationDto, "accessState" | "onboardingRe
 
 type OrganizationViewer = OrganizationPlanFacts &
   Pick<OrganizationDto, "viewerRole"> & {
-    isContentOffered?: boolean;
     isSendingOffered?: boolean;
     isSequenceOffered?: boolean;
   };
@@ -52,7 +51,7 @@ function canOpenAfterOnboarding(viewer: OrganizationViewer): boolean {
   return !viewer.onboardingRequired && canOpenWithAccess(viewer);
 }
 
-export function mayUseSending({ accessState, onboardingRequired }: OrganizationPlanFacts): boolean {
+export function hasFullAccess({ accessState, onboardingRequired }: OrganizationPlanFacts): boolean {
   return accessState === "normal" && !onboardingRequired;
 }
 
@@ -60,26 +59,15 @@ export function offersSending(
   organization: OrganizationPlanFacts,
   sending: SendingDto | undefined,
 ): boolean {
-  if (mayUseSending(organization)) {
+  if (hasFullAccess(organization)) {
     return sending !== undefined && sending.status !== "off";
   }
 
   return sending?.status === "on" && sending.accounts.some(({ id }) => id !== null);
 }
 
-export function offersContent(
-  organization: OrganizationPlanFacts,
-  content: ContentDto | undefined,
-): boolean {
-  return mayUseSending(organization) && content?.status === "on";
-}
-
 export function offersSequence(sequences: SequencesDto | undefined): boolean {
   return sequences?.status === "on";
-}
-
-function canOpenContent({ isContentOffered = false }: OrganizationViewer): boolean {
-  return isContentOffered;
 }
 
 function canOpenBilling(viewer: OrganizationViewer): boolean {
@@ -107,16 +95,16 @@ const pageGroups: ReadonlyArray<OrganizationPageGroup> = [
         label: "Leads",
       },
       {
-        canOpen: canOpenContent,
+        canOpen: hasFullAccess,
         href: routes.organizationNews,
         id: "news",
         label: "News",
       },
       {
-        canOpen: canOpenContent,
+        canOpen: hasFullAccess,
         href: routes.organizationFreeContent,
         id: "freeContent",
-        label: "Free content",
+        label: "Social posts",
       },
     ],
   },

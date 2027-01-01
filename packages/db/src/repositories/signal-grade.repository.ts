@@ -7,7 +7,11 @@ import type { Lead } from "./lead.repository.js";
 import { liveSubscriberSql } from "./live-subscriber.js";
 import { type CampaignIds, campaignOfGradeSql, ofCampaign } from "./of-campaign.js";
 import { IdRowSchema, parseRawRows } from "./row-page.js";
-import { EMPLOYEE_SIGNAL_ENDING, type PeopleLimit } from "./signal.repository.js";
+import {
+  EMPLOYEE_SIGNAL_ENDING,
+  type PeopleLimit,
+  REACTION_SIGNAL_START,
+} from "./signal.repository.js";
 
 export type SignalGradeWithSignal = Prisma.SignalGradeGetPayload<{ include: { signal: true } }>;
 
@@ -31,6 +35,26 @@ export interface SignalGradeResult {
 interface ReweighedGrade {
   filterReason: string | null;
   score: number;
+}
+
+interface RaisedGrade extends ReweighedGrade {
+  gradedAt: Date;
+  intent: number;
+}
+
+interface SecondActionInput {
+  campaignId: string;
+  postedAfter: Date;
+  signalIds: readonly string[];
+}
+
+interface ListWithSecondActionInput extends SecondActionInput {
+  minFit: number;
+  raisedIntent: number;
+}
+
+interface LinkSecondActionsInput extends SecondActionInput {
+  minScore: number;
 }
 
 interface ListFilteredInput {
@@ -91,6 +115,27 @@ const batchOfGradeSql = Prisma.sql`substr(g."id", instr(g."id", ':') + 1)`;
 const isUnbookedSql = Prisma.sql`instr(g."id", ':') > 0 AND NOT EXISTS (
   SELECT 1 FROM "employee_grade_batch" b WHERE b."id" = ${batchOfGradeSql}
 )`;
+
+const areOfSameEmployeeSql = Prisma.sql`(
+  r."externalId" LIKE ${`%${EMPLOYEE_SIGNAL_ENDING}`}
+  AND o."externalId" LIKE ${`${REACTION_SIGNAL_START}%${EMPLOYEE_SIGNAL_ENDING}`}
+  AND substr(r."text", 1, instr(r."text" || char(10), char(10)))
+    = substr(o."text", 1, instr(o."text" || char(10), char(10)))
+)`;
+
+function secondActionSql({ campaignId, postedAfter }: SecondActionInput): Prisma.Sql {
+  return Prisma.sql`
+    JOIN "signal_grade" rg ON rg."signalId" = r."id"
+      AND coalesce(rg."campaignId", rg."productId") = ${campaignId}
+    JOIN "signal" o ON o."authorProfileUrl" IN (r."authorProfileUrl", r."authorMemberUrl")
+      OR o."authorMemberUrl" IN (r."authorProfileUrl", r."authorMemberUrl")
+    JOIN "signal_grade" og ON og."signalId" = o."id" AND og."score" IS NOT NULL
+      AND coalesce(og."campaignId", og."productId") = ${campaignId}
+    WHERE r."kind" = 'engaging' AND r."externalId" LIKE ${`${REACTION_SIGNAL_START}%`}
+      AND r."postedAt" >= ${postedAfter} AND o."postedAt" >= ${postedAfter}
+      AND o."id" <> r."id" AND o."parentUrl" IS NOT r."parentUrl" AND NOT ${areOfSameEmployeeSql}
+  `;
+}
 
 const GradeCountsSchema = z.object({
   found: z.number(),
@@ -334,6 +379,60 @@ export class SignalGradeRepository {
     tx: SignalGradeRepositoryParams = this.prisma,
   ): Promise<void> {
     await tx.signalGrade.updateMany({ where: { id }, data });
+  }
+
+  public async clearFilterReason(
+    id: string,
+    score: number,
+    tx: SignalGradeRepositoryParams = this.prisma,
+  ): Promise<void> {
+    await tx.signalGrade.updateMany({ where: { id, score }, data: { filterReason: null } });
+  }
+
+  public async listWithSecondAction(
+    { minFit, raisedIntent, ...input }: ListWithSecondActionInput,
+    tx: SignalGradeRepositoryParams = this.prisma,
+  ): Promise<SignalGradeWithSignal[]> {
+    const found = await tx.$queryRaw(Prisma.sql`
+      SELECT DISTINCT rg."id"
+      FROM json_each(${JSON.stringify(input.signalIds)}) i
+      JOIN "signal" p ON p."id" = i."value"
+      JOIN "signal" r ON r."authorProfileUrl" IN (p."authorProfileUrl", p."authorMemberUrl")
+        OR r."authorMemberUrl" IN (p."authorProfileUrl", p."authorMemberUrl")
+      ${secondActionSql(input)} AND rg."fit" >= ${minFit}
+        AND (+rg."leadId" IS NULL OR (rg."intent" >= ${raisedIntent} AND +og."leadId" IS NULL))
+    `);
+    const ids = parseRawRows("listWithSecondAction", IdRowSchema, found).map(({ id }) => id);
+
+    return collectChunked(ids, async (chunk) =>
+      tx.signalGrade.findMany({ where: { id: { in: chunk } }, include: { signal: true } }),
+    );
+  }
+
+  public async raise(
+    id: string,
+    data: RaisedGrade,
+    tx: SignalGradeRepositoryParams = this.prisma,
+  ): Promise<void> {
+    await tx.signalGrade.updateMany({ where: { id, leadId: null }, data });
+  }
+
+  public async linkSecondActions(
+    { minScore, ...input }: LinkSecondActionsInput,
+    tx: SignalGradeRepositoryParams = this.prisma,
+  ): Promise<void> {
+    await tx.$executeRaw(Prisma.sql`
+      UPDATE "signal_grade" SET "leadId" = linked."leadId"
+      FROM (
+        SELECT og."id", min(rg."leadId") AS "leadId"
+        FROM json_each(${JSON.stringify(input.signalIds)}) i
+        JOIN "signal" r ON r."id" = i."value"
+        ${secondActionSql(input)} AND og."score" < ${minScore}
+          AND +rg."leadId" IS NOT NULL AND +og."leadId" IS NULL
+        GROUP BY og."id"
+      ) linked
+      WHERE "signal_grade"."id" = linked."id"
+    `);
   }
 
   public async listByFilterReason(

@@ -7,7 +7,8 @@ import { startAssistant, type Assistant, type AssistantProtocol } from "./suppor
 import { expectMcpPage } from "./support/connect-page";
 import { recordHydrationErrors } from "./support/hydration";
 import { expectLeadsPage } from "./support/leads-page";
-import { websiteHeading } from "./support/onboarding";
+import { websiteField, websiteHeading } from "./support/onboarding";
+import { changeWebsiteLink } from "./support/signup";
 import {
   createSubjectOrganization,
   disposeSubjects,
@@ -22,7 +23,13 @@ const GOOGLE_UNREGISTERED_ERROR = "signup_disabled";
 const GOOGLE_SIGN_IN_PATH = "/api/auth/sign-in/social";
 
 const GoogleReturnBodySchema = z.object({ callbackURL: z.string(), errorCallbackURL: z.string() });
+type GoogleReturnBody = z.infer<typeof GoogleReturnBodySchema>;
+
 const RETURN_PAGE = `${routes.account}?tab=one`;
+
+const WEBSITE = "acme.example/pricing";
+const WEBSITE_SETUP = `${routes.onboarding}?website=${encodeURIComponent(WEBSITE)}`;
+const GOOGLE_SIGNUP_FAILED = "Couldn't sign up with Google, try again.";
 
 const NOT_REGISTERED =
   "This account isn't registered. Sign up first, or log in another way and connect Google in your account settings.";
@@ -131,6 +138,17 @@ function isGoogleSignInRequest(request: Request): boolean {
   return request.method() === "POST" && request.url() === `${apiBaseUrl}${GOOGLE_SIGN_IN_PATH}`;
 }
 
+async function headToGoogle(page: Page, buttonName: string): Promise<GoogleReturnBody> {
+  await page.route(GOOGLE_SIGN_IN, (route) => route.abort());
+  const signInRequest = page.waitForRequest(isGoogleSignInRequest);
+  const googleRedirect = page.waitForRequest(GOOGLE_SIGN_IN);
+
+  await page.getByRole("button", { name: buttonName, exact: true }).click();
+  await googleRedirect;
+
+  return GoogleReturnBodySchema.parse((await signInRequest).postDataJSON());
+}
+
 test.describe("Login page (guest)", () => {
   test.beforeEach(async ({ context }) => {
     await context.clearCookies();
@@ -179,16 +197,8 @@ test.describe("Login page (guest)", () => {
     await expect(loginHeading(page)).toBeVisible();
 
     const googleSignIn =
-      await test.step("continue with Google, and the browser heads to Google", async () => {
-        await page.route(GOOGLE_SIGN_IN, (route) => route.abort());
-        const signInRequest = page.waitForRequest(isGoogleSignInRequest);
-        const googleRedirect = page.waitForRequest(GOOGLE_SIGN_IN);
-
-        await page.getByRole("button", { name: "Continue with Google", exact: true }).click();
-        await googleRedirect;
-
-        return GoogleReturnBodySchema.parse((await signInRequest).postDataJSON());
-      });
+      await test.step("continue with Google, and the browser heads to Google", () =>
+        headToGoogle(page, "Continue with Google"));
 
     await test.step("Google's return goes to the page, and a refused one to login keeping it", () => {
       const refused = new URL(googleSignIn.errorCallbackURL);
@@ -219,6 +229,59 @@ test.describe("Login page (guest)", () => {
       await expect(page.getByRole("heading", { name: "Account settings" })).toBeVisible();
       await expect(page).toHaveURL((url) => `${url.pathname}${url.search}` === RETURN_PAGE);
     });
+  });
+
+  test("coming from a sign-up card with a website, a refused Google return keeps it, and logging in fills it in for a new account and opens the leads of one that is set up", async ({
+    context,
+    page,
+    testUser,
+  }) => {
+    const signUpWithWebsite = `${routes.signup}?website=${WEBSITE}`;
+    const subject = await signUpSubject(subjectTag(), "Website");
+
+    try {
+      const googleSignUp =
+        await test.step("sign up with Google, and the browser heads to Google", async () => {
+          await page.goto(signUpWithWebsite);
+          return headToGoogle(page, "Sign up with Google");
+        });
+
+      await test.step("Google returns to the setup, or refused to the card with the website", async () => {
+        expect(googleSignUp.callbackURL).toBe(`${webOrigin}${WEBSITE_SETUP}`);
+
+        const refused = new URL(googleSignUp.errorCallbackURL);
+        refused.searchParams.set("error", "access_denied");
+        await page.goto(refused.href);
+
+        await expect(page.getByText(GOOGLE_SIGNUP_FAILED, { exact: true })).toBeVisible();
+        await expect(page.getByText(WEBSITE, { exact: true })).toBeVisible();
+        await expect(page).toHaveURL(
+          (url) => url.pathname === routes.signup && !url.searchParams.has("error"),
+        );
+      });
+
+      await test.step("log in from the card to an account without an organization", async () => {
+        await page.getByRole("link", { name: "Log in", exact: true }).click();
+        await expect(loginHeading(page)).toBeVisible();
+        await expect(changeWebsiteLink(page)).toHaveCount(0);
+        await submitLoginForm(page, subject.email, subject.password);
+
+        await expect(websiteHeading(page)).toBeVisible();
+        await expect(websiteField(page)).toHaveValue(WEBSITE);
+      });
+
+      await test.step("log in from the card to an account that is set up", async () => {
+        await context.clearCookies();
+        await page.goto(signUpWithWebsite);
+        await page.getByRole("link", { name: "Log in", exact: true }).click();
+        await expect(loginHeading(page)).toBeVisible();
+        await submitLoginForm(page, testUser.email, testUser.password);
+
+        await expectLeadsPage(page);
+      });
+    } finally {
+      await disposeSubjects([subject]);
+    }
   });
 
   test("an account_not_linked error param surfaces the not-registered toast", async ({ page }) => {

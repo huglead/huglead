@@ -8,10 +8,6 @@ export function aiScoreLevel(score: number): AiScoreLevel {
   );
 }
 
-export function aiScoreText(level: AiScoreLevel): string {
-  return `AI score ${level} of 3`;
-}
-
 export function aiScoreLabel(level: AiScoreLevel): string {
-  return `${aiScoreText(level)}, ${aiScoreLabels[level].toLowerCase()}`;
+  return `AI score ${level} of 3, ${aiScoreLabels[level].toLowerCase()}`;
 }

@@ -18,7 +18,7 @@ export type ContentPost = ContentPostRow;
 
 export type ContentPostCreate = Pick<
   ContentPost,
-  "createdAt" | "createdById" | "id" | "organizationId" | "scheduledAt" | "storyId"
+  "createdAt" | "createdById" | "hasStoryLink" | "id" | "organizationId" | "scheduledAt" | "storyId"
 >;
 
 export type ContentPostWithStory = ContentPost & { story: NewsStory; versions: ContentVersion[] };
@@ -93,7 +93,6 @@ const DueContentPostSchema = z.object({
   id: z.string(),
   organizationId: z.string(),
   scheduledAt: D1DateSchema,
-  scheduledById: z.string(),
 });
 
 export type DueContentPost = z.infer<typeof DueContentPostSchema>;
@@ -104,6 +103,14 @@ const NOT_OUT = { status: { not: "out" } } satisfies Prisma.ContentPostWhereInpu
 const UNSENT = {
   status: "out",
   versions: { none: { state: { not: "idle" } } },
+} satisfies Prisma.ContentPostWhereInput;
+
+const NOTHING_LEFT_BEHIND = {
+  versions: {
+    none: {
+      OR: [{ adaptlyPostId: { not: null }, state: { not: "posted" } }, { oldPosts: { some: {} } }],
+    },
+  },
 } satisfies Prisma.ContentPostWhereInput;
 
 const SCHEDULED = {
@@ -241,7 +248,7 @@ export class ContentPostRepository {
     tx: ContentPostRepositoryParams = this.prisma,
   ): Promise<DueContentPost[]> {
     const rows = await tx.$queryRaw(Prisma.sql`
-      SELECT p."id", p."organizationId", p."scheduledAt", p."scheduledById"
+      SELECT p."id", p."organizationId", p."scheduledAt"
       FROM "content_post" p
       JOIN "organization" o ON o."id" = p."organizationId" AND o."deletedAt" IS NULL
       JOIN "organization_member" m
@@ -347,10 +354,15 @@ export class ContentPostRepository {
 
   public async restore(
     { id, organizationId }: ContentPostPlace,
+    discardedAfter: Date,
     tx: ContentPostRepositoryParams = this.prisma,
   ): Promise<boolean> {
     const { count } = await tx.contentPost.updateMany({
-      where: { id, organizationId },
+      where: {
+        id,
+        organizationId,
+        OR: [{ discardedAt: null }, { discardedAt: { gt: discardedAfter } }],
+      },
       data: { discardedAt: null },
     });
 
@@ -368,7 +380,9 @@ export class ContentPostRepository {
     discardedBefore: Date,
     tx: ContentPostRepositoryParams = this.prisma,
   ): Promise<void> {
-    await tx.contentPost.deleteMany({ where: { discardedAt: { lt: discardedBefore } } });
+    await tx.contentPost.deleteMany({
+      where: { ...NOTHING_LEFT_BEHIND, discardedAt: { lt: discardedBefore } },
+    });
   }
 
   public async deleteOfDeletedOrganization(
@@ -376,7 +390,11 @@ export class ContentPostRepository {
     tx: ContentPostRepositoryParams = this.prisma,
   ): Promise<void> {
     await tx.contentPost.deleteMany({
-      where: { organization: { deletedAt: { not: null } }, organizationId },
+      where: {
+        ...NOTHING_LEFT_BEHIND,
+        organization: { deletedAt: { not: null } },
+        organizationId,
+      },
     });
   }
 }

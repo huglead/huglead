@@ -4,9 +4,9 @@ import type { ChangelogCard } from "@huglead/shared/changelog";
 import type { OrganizationDto } from "@huglead/shared/dtos";
 import { cn } from "@huglead/ui";
 import type { Ref } from "react";
+import { useDraftCount } from "../../hooks/useDraftCount";
 import { useIsSendingOffered } from "../../hooks/useIsSendingOffered";
 import { useIsSequenceOffered } from "../../hooks/useIsSequenceOffered";
-import { useOfferedContent } from "../../hooks/useOfferedContent";
 import { SidebarAccount } from "./SidebarAccount";
 import { SidebarBetaRow } from "./SidebarBetaRow";
 import { SidebarNav } from "./SidebarNav";
@@ -35,12 +35,10 @@ export function AppSidebar({
   updateCards,
 }: Readonly<AppSidebarProps>) {
   const popover = useSidebarPopover(mobileOpen, onNavigate);
-  const content = useOfferedContent(activeOrganization);
-  const isContentOffered = content !== null;
+  const draftCount = useDraftCount(activeOrganization);
   const isSendingOffered = useIsSendingOffered(activeOrganization);
   const isSequenceOffered = useIsSequenceOffered(activeOrganization.id);
   const { areaRef, footerRef, hasFooterRoom, listRef } = useSidebarList(mobileOpen, {
-    isContentOffered,
     isSendingOffered,
     isSequenceOffered,
   });
@@ -104,8 +102,7 @@ export function AppSidebar({
           >
             <SidebarNav
               activeOrganization={activeOrganization}
-              draftCount={content?.draftCount ?? 0}
-              isContentOffered={isContentOffered}
+              draftCount={draftCount}
               isSendingOffered={isSendingOffered}
               isSequenceOffered={isSequenceOffered}
               onNavigate={popover.handleNavigate}

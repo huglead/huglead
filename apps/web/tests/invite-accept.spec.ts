@@ -225,14 +225,14 @@ test.describe("Accepting an invite (existing account)", () => {
     const { context, page } = await openSubjectPage(browser, stranger);
     const switchAccount = page.getByRole("button", { name: "Switch account", exact: true });
 
-    const headerAccount = page
+    const headerDashboard = page
       .getByRole("navigation", { name: "Primary" })
-      .getByRole("link", { name: "Account" });
+      .getByRole("link", { name: "Dashboard" });
 
     try {
-      await test.step("open the changelog, whose header shows Account", async () => {
+      await test.step("open the changelog, whose header shows Dashboard", async () => {
         await page.goto(routes.changelog);
-        await expect(headerAccount).toBeVisible();
+        await expect(headerDashboard).toBeVisible();
       });
 
       await test.step("open the invite as a different account", async () => {
@@ -278,7 +278,7 @@ test.describe("Accepting an invite (existing account)", () => {
       await test.step("open the changelog again, whose header no longer shows Account", async () => {
         await page.route("**/api/auth/get-session*", (route) => route.abort());
         await page.goto(routes.changelog);
-        await expect(headerAccount).toHaveCount(0);
+        await expect(headerDashboard).toHaveCount(0);
       });
     } finally {
       await context.close();

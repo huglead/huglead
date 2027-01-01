@@ -7,6 +7,8 @@ import type { NewsStory } from "./news-story.repository.js";
 
 export type ContentVersion = ContentVersionRow;
 
+export type HeldContentVersion = ContentVersion & { adaptlyPostId: string };
+
 export type ContentVersionWithPost = ContentVersion & { post: ContentPost & { story: NewsStory } };
 
 export type ContentSendStep = Pick<
@@ -40,6 +42,14 @@ export interface ListUnconfirmedInput {
   after: string;
   limit: number;
   sendingBefore: Date;
+}
+
+export interface ListLeftoverInput {
+  after: string;
+  askedBefore: Date;
+  discardedBefore: Date;
+  limit: number;
+  organizationId?: string;
 }
 
 export interface ContentWritingRun {
@@ -101,6 +111,10 @@ function isAtStep({
   state,
 }: ContentSendStep): Prisma.ContentVersionWhereInput {
   return { adaptlyPostId, id, publishAskedAt, sendingSince, state };
+}
+
+function isHeld(version: ContentVersion): version is HeldContentVersion {
+  return version.adaptlyPostId !== null;
 }
 
 export class ContentVersionRepository {
@@ -268,6 +282,39 @@ export class ContentVersionRepository {
       orderBy: [{ id: "asc" }],
       take: limit,
     });
+  }
+
+  public async listLeftover(
+    { after, askedBefore, discardedBefore, limit, organizationId }: ListLeftoverInput,
+    tx: ContentVersionRepositoryParams = this.prisma,
+  ): Promise<HeldContentVersion[]> {
+    const versions = await tx.contentVersion.findMany({
+      where: {
+        adaptlyPostId: { not: null },
+        id: { gt: after },
+        post: { organizationId },
+        OR: [
+          {
+            post: { discardedAt: { lt: discardedBefore } },
+            state: { in: ["failed", "idle"] },
+          },
+          {
+            post: { organization: { deletedAt: { not: null } } },
+            OR: [
+              { state: { in: ["failed", "idle"] } },
+              {
+                OR: [{ publishAskedAt: null }, { publishAskedAt: { lt: askedBefore } }],
+                state: { in: ["sending", "unsure"] },
+              },
+            ],
+          },
+        ],
+      },
+      orderBy: [{ id: "asc" }],
+      take: limit,
+    });
+
+    return versions.filter(isHeld);
   }
 
   public async listTextsOfStory(

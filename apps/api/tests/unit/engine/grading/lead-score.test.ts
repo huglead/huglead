@@ -3,6 +3,7 @@ import { time } from "@huglead/shared/constants";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { engineConstants } from "../../../../src/engine/constants.js";
+import { STRONG_FIT } from "../../../../src/engine/grading/engagement-fit.js";
 import { leadScore } from "../../../../src/engine/grading/lead-score.js";
 
 type Found = Pick<Signal, "authorHeadline" | "companyName" | "externalId" | "kind" | "postedAt">;
@@ -75,46 +76,52 @@ describe("leadScore", () => {
     );
   });
 
-  it("goes by the fit alone for a reaction or a follow, whatever intent the model answered", () => {
-    const engagement = { externalId: "reaction:post:person" };
+  it("never makes a lead of one like, and of a follow or a second action only with a strong fit", () => {
+    const { describedNeedIntent, leadScoreThreshold } = engineConstants;
+    const alone = fc.integer({ min: 0, max: describedNeedIntent - 1 });
+    const ending = fc.constantFrom("", ":employee");
+    const passes = (id: string, known: readonly (string | null)[], intent: number, fit: number) =>
+      scoreOf("engaging", known, intent, fit, { externalId: id }) >= leadScoreThreshold;
 
     fc.assert(
-      fc.property(percentage, percentage, (intent, fit) => {
-        const score = scoreOf("engaging", ["Operations lead"], intent, fit, engagement);
+      fc.property(names, ending, alone, percentage, (known, end, intent, fit) => {
+        const isKnown = known.slice(0, 2).some((name) => /\p{L}/u.test(name ?? ""));
+        const like = `reaction:post:person${end}`;
 
-        expect(score).toBe(weighted(70, fit));
-        expect(score >= engineConstants.leadScoreThreshold).toBe(fit >= 70);
-      }),
-    );
-  });
-
-  it("counts more for a comment only when its words show more need", () => {
-    const comment = { externalId: "comment:1" };
-
-    expect(scoreOf("engaging", ["Operations lead"], 5, 70, comment)).toBe(70);
-    expect(scoreOf("engaging", ["Operations lead"], 95, 70, comment)).toBe(85);
-    expect(scoreOf("engaging", [null], 95, 70, comment)).toBe(85);
-  });
-
-  it("scores engagement with an own account like engagement with a competitor", () => {
-    const externalId = fc.constantFrom("comment:1", "reaction:1:2", "follow:orbit:1");
-    const known = fc.constantFrom(["Operations lead"], [null]);
-
-    fc.assert(
-      fc.property(known, percentage, percentage, externalId, (names, intent, fit, id) => {
-        const score = scoreOf("engaging", names, intent, fit, { externalId: id });
-
-        expect(scoreOf("engaging_own", names, intent, fit, { externalId: `${id}:own:p` })).toBe(
-          score,
+        expect(passes(like, known, intent, fit)).toBe(false);
+        expect(passes(like, known, describedNeedIntent, fit)).toBe(isKnown && fit >= STRONG_FIT);
+        expect(passes("follow:orbit:1:orbit.example", known, intent, fit)).toBe(
+          isKnown && fit >= STRONG_FIT,
         );
       }),
+      { numRuns: 5000 },
     );
-    const mention = { externalId: "mention:orbit:1:own:p" };
-    expect(scoreOf("engaging_own", ["Operations lead"], 95, 70, mention)).toBe(85);
   });
 
-  it("finds no lead in the reaction of someone it knows nothing about", () => {
-    expect(scoreOf("engaging", [" | "], 100, 100, { externalId: "reaction:1:2" })).toBe(40);
+  it("counts a comment on a competitor's post with the intent of its own words", () => {
+    const id = fc.constantFrom("comment:1", "comment:1:employee");
+
+    fc.assert(
+      fc.property(id, names, percentage, percentage, (externalId, known, intent, fit) => {
+        expect(scoreOf("engaging", known, intent, fit, { externalId })).toBe(weighted(intent, fit));
+      }),
+    );
+  });
+
+  it("counts engagement with an own account as a described need, or more when words show more", () => {
+    const wordless = fc.constantFrom("reaction:1:2:own:p", "follow:orbit:1:own:p");
+    const worded = fc.constantFrom("comment:1:own:p", "mention:orbit:1:own:p", "reply:1:own:p");
+    const own = (externalId: string, known: string | null, intent: number, fit: number) =>
+      scoreOf("engaging_own", [known], intent, fit, { externalId });
+
+    fc.assert(
+      fc.property(wordless, worded, percentage, percentage, (silent, said, intent, fit) => {
+        expect(own(silent, "Operations lead", intent, fit)).toBe(weighted(70, fit));
+        expect(own(silent, null, intent, fit)).toBe(weighted(0, fit));
+        expect(own(said, "Operations lead", intent, fit)).toBe(weighted(Math.max(intent, 70), fit));
+        expect(own(said, null, intent, fit)).toBe(weighted(intent, fit));
+      }),
+    );
   });
 
   it("takes up to 15 points off a post that is older than a week, evenly until it is 30 days old", () => {
@@ -126,6 +133,8 @@ describe("leadScore", () => {
 
   it("does not hold the age of news or a reaction against it", () => {
     expect(scoreOf("funding", ["Orbit"], 80, 80, { daysOld: 30 })).toBe(80);
-    expect(scoreOf("engaging", ["Orbit"], 0, 80, { daysOld: 30 })).toBe(74);
+    expect(
+      scoreOf("engaging", ["Orbit"], 0, 85, { daysOld: 30, externalId: "follow:orbit:1" }),
+    ).toBe(70);
   });
 });

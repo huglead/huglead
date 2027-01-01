@@ -19,6 +19,11 @@ import { storageService } from "../src/services/storage.service.js";
 
 type Portrait = "bakery" | "greg" | "megan" | "rachel";
 
+interface SeededMail {
+  subject: string;
+  text: string;
+}
+
 interface SeededPerson {
   bio?: string;
   company?: string;
@@ -26,6 +31,7 @@ interface SeededPerson {
   handle: string;
   linkedinUrl?: string;
   location?: string;
+  mail?: SeededMail;
   name: string;
   photo?: Portrait;
   role?: string;
@@ -79,7 +85,16 @@ const COMPANIES: Readonly<Record<string, SeededCompany>> = {
 const SIGNALS: readonly [SeededSignal, ...SeededSignal[]] = [
   {
     kind: "asking",
-    text: "What do you all use to find people who already need your product? I spend two hours a day reading posts and it does not scale.",
+    text: [
+      "What do you all use to find people who already need your product? \u{1F50E}",
+      "I spend two hours a day reading posts and it does not scale.",
+      "This is what I tried so far:",
+      "1. A bought list. Half of them had left the company, and the other half never asked for anything.",
+      "2. Alerts for keywords. Mostly noise \u{1F926}\u{1F3FD}",
+      "3. An assistant who reads for me. Great, until she got a better job \u{1F44F}\u{1F3FD}",
+      "What I want is simple: the person, what they wrote, and why it matters to us. Every morning, before the first coffee \u2615",
+      "Who has solved this? \u{1F64F}",
+    ].join("\n\n"),
     whyNow: "Asks for a tool to find buyers, and does it by hand today",
   },
   {
@@ -94,7 +109,7 @@ const SIGNALS: readonly [SeededSignal, ...SeededSignal[]] = [
   },
   {
     kind: "engaging",
-    text: "Commented on a post about finding the first ten customers: this is exactly where we are stuck.",
+    text: `https://firstten.example/posts/finding-the-first-ten-customers?${"utm_source=newsletter&utm_medium=email&ref=".repeat(9)}end`,
     whyNow: "Is looking for the first ten customers",
   },
   {
@@ -150,6 +165,10 @@ const PEOPLE: readonly SeededPerson[] = [
     status: "ready",
     photo: "rachel",
     email: "tamsin@okoro-bakes.example",
+    mail: {
+      subject: "Finding your next wholesale customers",
+      text: "Hi Tamsin,\n\nYou wrote that you look for customers by hand. Most cafés say in public when they change their baker: a complaint about a late delivery, a new shop, a question in a local group.\n\nWe built something that reads those posts for you and tells you who to write to.\n\nWant to see a few for Bristol?",
+    },
     role: "Founder and CEO",
     company: "Okoro Bakes",
     location: "Bristol, United Kingdom",
@@ -557,6 +576,7 @@ async function seedSignals(person: SeededPerson, rank: number) {
 }
 
 function messageFields({
+  mail,
   name,
   source,
   status,
@@ -571,7 +591,10 @@ function messageFields({
 
   return {
     channel: "direct",
-    messages: { direct: { subject: null, templateVersion: 1, text } },
+    messages: {
+      direct: { subject: null, templateVersion: 1, text },
+      ...(mail !== undefined && { email: { ...mail, templateVersion: 1 } }),
+    },
     ...(isSent && { sentChannel: "direct", sentText: text }),
     ...(status === "rejected" && { rejectionCode: "wrong_role" }),
   };

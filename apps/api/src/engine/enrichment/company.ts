@@ -26,7 +26,7 @@ import { companyPageUrl } from "../profile/competitors.js";
 import { reservedTreg } from "../reserved-treg.js";
 import { companyTerms, isSameCompanyName } from "../targeting/company-name.js";
 import { type Employer, statedNameOf } from "../targeting/employer.js";
-import { type LookedUpFacts, UNKNOWN_FACTS } from "../targeting/mismatch.js";
+import { type JudgedFacts, UNKNOWN_FACTS } from "../targeting/mismatch.js";
 import { cleanUntrustedDescription, cleanUntrustedField } from "../untrusted-text.js";
 import { usageRecorder } from "../usage.js";
 import { VendorError } from "../vendor-error.js";
@@ -198,7 +198,7 @@ export function employerOf(lead: LeadCompanyFields, found?: Company): Employer {
 export function judgedFactsOf(
   lead: LeadCompanyFields & Pick<LeadWithContext, "person">,
   found: Company | undefined,
-): LookedUpFacts & { employer: Employer } {
+): JudgedFacts {
   const employer = employerOf(lead, found);
   const named = { ...UNKNOWN_FACTS, domain: null, name: statedNameOf(employer) };
 

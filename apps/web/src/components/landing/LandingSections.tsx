@@ -1,5 +1,6 @@
 import { LANDING_FAQ_ANSWERS } from "../../content/marketing-copy";
 import { LandingClosing } from "./LandingClosing";
+import { LandingDemo } from "./LandingDemo";
 import { LandingFaq } from "./LandingFaq";
 import { LandingFirstLeads } from "./LandingFirstLeads";
 import { LandingHero } from "./LandingHero";
@@ -12,6 +13,7 @@ export function LandingSections() {
   return (
     <>
       <LandingHero />
+      <LandingDemo />
       <LandingSignals />
       <LandingFirstLeads />
       <LandingScoring />

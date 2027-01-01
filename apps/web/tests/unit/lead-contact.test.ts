@@ -1,18 +1,16 @@
 import { errors, httpStatus } from "@huglead/shared/constants";
 import type { ContactSearchState, LeadDetailsDto } from "@huglead/shared/dtos";
+import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { ApiError } from "../../src/lib/api-response";
 import {
   contactChangeOf,
   contactErrorOf,
   type ContactField,
-  contactLineOf,
+  contactSlotOf,
   contactTextOf,
   emailNoteOf,
-  findContactLabel,
-  foundNoteOf,
-  isTooLittleToSearch,
-  siteNoteOf,
+  knownEmailsOf,
   writtenAddress,
 } from "../../src/lib/lead-contact";
 import { contactFixture, leadDetailsFixture } from "../support/lead-preview-fixture";
@@ -27,72 +25,127 @@ function searching(
   return leadDetailsFixture({ contactSearch, ...lead });
 }
 
-describe("contactLineOf", () => {
+describe("contactSlotOf", () => {
+  const SITE = { email: "hello@orbit.example", url: "https://orbit.example/" };
+  const COMPANY_ONLY = contactFixture({ isCompanyOnly: true });
+
   it.each([
-    ["available", "find", null],
-    ["searching", "searching", null],
-    ["needs_details", "add_details", "We know too little to search."],
-    ["not_found", "add_details", "No contact details found."],
-    ["not_offered", "add_details", "Reddit doesn't show who this is."],
-    ["wrong_person", "add_details", "We haven't found the right person yet."],
-    ["no_email", null, "No email found."],
-    ["failed", "retry", "We couldn't search right now."],
-    ["limit_reached", null, "You've reached this month's limit for contact searches."],
-  ] as const)("offers for %s: %s", (state, action, text) => {
-    expect(contactLineOf(searching(state))).toEqual({ action, canAddEmail: true, text });
+    ["available", "find", "Find email", "Find email for Robin Orbit"],
+    ["searching", null, "Find email", "Searching\u2026"],
+    ["no_email", "edit", "Not found", "No email found. Edit details."],
+    ["not_found", "edit", "Not found", "No contact details found. Edit details."],
+    ["wrong_person", "edit", "Not found", "We haven't found the right person yet. Edit details."],
+    ["failed", "find", "Try again", "We couldn't search right now. Try again."],
+    [
+      "limit_reached",
+      null,
+      "Find email",
+      "You've reached this month's limit for contact searches.",
+    ],
+    ["needs_details", "edit", "Add", "We know too little to search. Add details."],
+    ["not_offered", "edit", "Add", "Reddit doesn't show who this is. Add details."],
+  ] as const)("draws %s as %s, %s: %s", (state, action, label, hint) => {
+    expect(contactSlotOf(searching(state))).toMatchObject({ action, hint, label });
+  });
+
+  it("asks for a person while only the company is known", () => {
+    const company = { company: "Orbit", contact: COMPANY_ONLY, name: "Orbit" };
+
+    expect(contactSlotOf(searching("available", company))).toMatchObject({
+      hint: "Find person at Orbit",
+      icon: "company",
+      label: "Find person",
+      shortLabel: "Find",
+    });
+    expect(contactSlotOf(searching("not_found", company))?.hint).toBe(
+      "No contact person found. Edit details.",
+    );
+    expect(contactSlotOf(searching("available", { ...company, company: null }))?.hint).toBe(
+      "Find person at Orbit",
+    );
+    expect(contactSlotOf(searching("needs_details", company))?.icon).toBe("add");
   });
 
   it.each([
     ["somebody typed a detail", { edited: { ...NOTHING_TYPED, name: "Robin Orbit" } }],
     ["a person was found", { foundFrom: "added_details" as const }],
-    [
-      "their site gives an address",
-      { site: { email: "hello@orbit.example", url: "https://orbit.example/" } },
-    ],
-  ])("keeps both buttons but not the sentence on Reddit once %s", (_, known) => {
-    expect(contactLineOf(searching("not_offered", { contact: contactFixture(known) }))).toEqual({
-      action: "add_details",
-      canAddEmail: true,
-      text: null,
-    });
-  });
-
-  it.each([
-    ["not_found", "No personal email found."],
-    ["no_email", "No personal email found."],
-    ["failed", "We couldn't search right now."],
-  ] as const)("doesn't deny the address of their site after %s: %s", (state, text) => {
-    const site = { email: "hello@orbit.example", url: "https://orbit.example/" };
-    expect(contactLineOf(searching(state, { contact: contactFixture({ site }) }))?.text).toBe(text);
-  });
-
-  it("asks for a person, and for no email, while only the company is known", () => {
-    const contact = contactFixture({ isCompanyOnly: true });
-
-    expect(findContactLabel(contact)).toBe("Find a person to contact");
-    expect(findContactLabel(contactFixture())).toBe("Find contact details");
-    expect(contactLineOf(searching("not_found", { contact }))).toEqual({
-      action: "add_details",
-      canAddEmail: false,
-      text: "No contact person found.",
-    });
-    expect(contactLineOf(searching("wrong_person", { contact }))?.text).toBe(
-      "We haven't found the right person yet.",
+    ["their site gives an address", { site: SITE }],
+  ])("no longer says that Reddit hides them once %s", (_, known) => {
+    expect(contactSlotOf(searching("not_offered", { contact: contactFixture(known) }))?.hint).toBe(
+      "Add details.",
     );
   });
 
-  it("offers nothing when an email is known, or no search is wanted", () => {
-    const contact = contactFixture({ email: "robin@orbit.example" });
+  it("still calls somebody unknown when only a location was typed", () => {
+    const contact = contactFixture({ edited: { ...NOTHING_TYPED, location: "Lisbon, Portugal" } });
 
-    expect(contactLineOf(searching("available", { contact }))).toBeNull();
-    expect(contactLineOf(searching(null))).toBeNull();
+    expect(contactSlotOf(searching("not_offered", { contact }))?.text).toBe(
+      "Reddit doesn't show who this is.",
+    );
+  });
+
+  it.each(["not_found", "no_email"] as const)(
+    "doesn't deny the address of their site after %s",
+    (state) => {
+      expect(
+        contactSlotOf(searching(state, { contact: contactFixture({ site: SITE }) }))?.text,
+      ).toBe("No personal email found.");
+    },
+  );
+
+  const states = fc.constantFrom<ContactSearchState | null>(
+    null,
+    "available",
+    "failed",
+    "limit_reached",
+    "needs_details",
+    "no_email",
+    "not_found",
+    "not_offered",
+    "searching",
+    "wrong_person",
+  );
+  const contacts = fc.record({
+    isCompanyOnly: fc.boolean(),
+    site: fc.constantFrom(null, SITE),
+  });
+
+  it("never offers a search for a known email, for Reddit, or where the api wants none", () => {
+    fc.assert(
+      fc.property(states, contacts, fc.option(fc.emailAddress()), (state, known, email) => {
+        const contact = contactFixture({ ...known, email });
+        const slot = contactSlotOf(searching(state, { contact }));
+
+        if (email !== null || state === null) {
+          expect(slot).toBeNull();
+        }
+
+        if (state === "not_offered") {
+          expect(slot?.action).not.toBe("find");
+        }
+      }),
+    );
+  });
+
+  it("always speaks its own words and the whole hint", () => {
+    fc.assert(
+      fc.property(states, contacts, fc.string({ minLength: 1 }), (state, known, name) => {
+        const slot = contactSlotOf(searching(state, { contact: contactFixture(known), name }));
+
+        if (slot !== null) {
+          expect(slot.name).toContain(slot.label);
+          expect(slot.name).toContain(slot.shortLabel);
+          expect(slot.name).toContain(slot.hint);
+        }
+      }),
+    );
   });
 });
 
 describe("emailNoteOf", () => {
   it.each([
     [null, "Acme", null],
-    [{ kind: "company", name: "Acme" }, "Acme", "At Acme"],
+    [{ kind: "company", name: "Acme" }, "Acme", null],
     [{ kind: "other_company", name: "globex.com" }, "Acme", "At globex.com, not Acme"],
     [{ kind: "other_company", name: "globex.com" }, null, "At globex.com"],
     [{ kind: "unconfirmed", name: "globex.com" }, "Acme", "At globex.com"],
@@ -102,23 +155,25 @@ describe("emailNoteOf", () => {
   });
 });
 
-describe("foundNoteOf", () => {
-  it.each([
-    [null, null, null],
-    ["added_details", null, "Found from what you added."],
-    ["company", null, "Found at this company."],
-    ["name_and_company", null, "Found by name and company."],
-    ["own_site", "orbit.example", "Found through their site, orbit.example."],
-    ["own_site", "Orbit", "Found through their product, Orbit."],
-  ] as const)("says how a person was found: %s, %s", (foundFrom, foundThrough, note) => {
-    expect(foundNoteOf({ foundFrom, foundThrough })).toBe(note);
-  });
-});
+describe("knownEmailsOf", () => {
+  const site = { email: "hello@orbit.example", url: "https://orbit.example/" };
 
-describe("siteNoteOf", () => {
-  it("says whose address it is", () => {
-    const site = { email: "hello@orbit.example", url: "https://orbit.example/" };
-    expect(siteNoteOf(site)).toBe("From the site they shared, orbit.example");
+  it("lists the lead's own address before the one of their site, each with whose it is", () => {
+    const contact = contactFixture({
+      email: "robin@gmail.com",
+      emailAt: { kind: "mailbox", name: "gmail.com" },
+      site,
+    });
+
+    expect(knownEmailsOf({ company: "Orbit", contact })).toEqual([
+      { address: "robin@gmail.com", note: "Personal address" },
+      { address: "hello@orbit.example", note: "From the site they shared, orbit.example" },
+    ]);
+  });
+
+  it("lists only what is known", () => {
+    expect(knownEmailsOf({ company: null, contact: contactFixture() })).toEqual([]);
+    expect(knownEmailsOf({ company: null, contact: contactFixture({ site }) })).toHaveLength(1);
   });
 });
 
@@ -139,6 +194,7 @@ describe("contactTextOf", () => {
     ["company", "Quill"],
     ["email", "robin@orbit.example"],
     ["linkedinUrl", "linkedin.com/in/josé-orbit"],
+    ["location", "Lisbon, Portugal"],
     ["name", "Robin Orbit"],
     ["position", "Studio owner"],
     ["xUrl", "x.com/robin_orbit"],
@@ -147,11 +203,32 @@ describe("contactTextOf", () => {
   });
 
   it("starts empty where nothing is known", () => {
-    const unknown = leadDetailsFixture({ hasPerson: false, name: "Orbit", role: null });
+    const unknown = leadDetailsFixture({
+      hasPerson: false,
+      location: null,
+      name: "Orbit",
+      role: null,
+    });
 
-    for (const field of ["company", "email", "linkedinUrl", "name", "position", "xUrl"] as const) {
+    for (const field of [
+      "company",
+      "email",
+      "linkedinUrl",
+      "location",
+      "name",
+      "position",
+      "xUrl",
+    ] as const) {
       expect(contactTextOf(unknown, field)).toBe("");
     }
+  });
+
+  it("writes a bio in one line, and doesn't take it for a change", () => {
+    const bio = leadDetailsFixture({ role: "Builds things.\n\nWrites  about it." });
+    const text = contactTextOf(bio, "position");
+
+    expect(text).toBe("Builds things. Writes about it.");
+    expect(contactChangeOf(bio, "position", text)).toEqual({ changes: null, problem: null });
   });
 
   it("keeps an address that can't be decoded", () => {
@@ -199,12 +276,5 @@ describe("contactErrorOf", () => {
     [errors.INTERNAL_SERVER_ERROR, httpStatus.BAD_GATEWAY, "Couldn't save this. Please try again."],
   ])("explains %s", (code, status, text) => {
     expect(contactErrorOf(new ApiError(code, status))).toBe(text);
-  });
-
-  it("knows when there was too little to search for", () => {
-    const refused = new ApiError(errors.CONTACT_DETAILS_NEEDED, httpStatus.BAD_REQUEST);
-
-    expect(isTooLittleToSearch(refused)).toBe(true);
-    expect(isTooLittleToSearch(new Error(errors.CONTACT_DETAILS_NEEDED))).toBe(false);
   });
 });

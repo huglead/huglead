@@ -51,13 +51,16 @@ const AccountSchema = z
     id: z.string().min(1),
     platform: z.string(),
     status: z.string(),
+    supportsLinkedInFollowerSearch: z.boolean().nullish().catch(null),
     username: NameSchema,
   })
-  .transform(({ displayName, id, platform, status, username }): AdaptlyPostAccount => {
+  .transform((account): AdaptlyPostAccount => {
+    const { displayName, id, platform, status, username } = account;
     const handle = username && platform !== PLATFORMS.linkedin ? `@${username}` : null;
 
     return {
       id,
+      isCompanyPage: account.supportsLinkedInFollowerSearch ?? null,
       name: handle?.replace(/^@+/, "@") ?? displayName ?? username,
       platform,
       status: status === "active" ? ContentAccountStatus.active : ContentAccountStatus.signed_out,
@@ -87,9 +90,11 @@ const PostSchema = z.object({
         .transform((url) => parseWebUrl(url ?? "")?.href ?? null),
       publishedAt: z.iso.datetime({ offset: true }).nullish().catch(null),
       status: z.string(),
+      text: z.string().nullish().catch(null),
     }),
   ),
   status: z.string(),
+  text: z.string().nullish().catch(null),
 });
 
 interface AdaptlyPostRequest {
@@ -131,7 +136,8 @@ export interface AdaptlyPostDraft {
 export type AdaptlyPostProgress =
   | { detail: string | null; state: "failed" }
   | { postedAt: Date; postUrl: string | null; state: "published" }
-  | { state: "draft" | "waiting" };
+  | { state: "draft"; texts: string[] }
+  | { isOnNetwork: boolean; state: "waiting" };
 
 export class AdaptlyPostError extends Error {
   readonly #detail: string | null;
@@ -357,12 +363,12 @@ export async function readPost(
   }
 
   if (post.status === "DRAFT") {
-    return { state: "draft" };
+    return { state: "draft", texts: [post.text, entry?.text].flatMap((text) => text || []) };
   }
 
-  return entry?.status === "FAILED"
-    ? { detail: entry.errorMessage, state: "failed" }
-    : { state: "waiting" };
+  return (entry?.status ?? post.status) === "FAILED"
+    ? { detail: entry?.errorMessage ?? null, state: "failed" }
+    : { isOnNetwork: entry !== undefined, state: "waiting" };
 }
 
 export async function deletePost(postId: string): Promise<"deleted" | "publishing"> {

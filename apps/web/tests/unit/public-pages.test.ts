@@ -35,6 +35,8 @@ const PAYMENT_WORDS = /\$\d|refund|payment|pricing|paddle|per month/iu;
 const PAID_PATHS = [routes.pricing, routes.refunds];
 const FIRST_LOAD_MS = 60_000;
 const DOCS = "https://docs.huglead.com";
+const CONTEXT_DEV = "https://context.dev";
+const FREE_NOTE = "Free during beta";
 const LICENSE_EMAIL = "mailto:hello@huglead.com?subject=Huglead%20license";
 
 function htmlOf(page: ReactElement): string {
@@ -127,6 +129,7 @@ describe("the homepage", () => {
 
     expect(text).toContain(`first ${limits.MAX_BETA_LEADS_PER_ACCOUNT} people checked`);
     expect(text).toContain("public launch is coming soon");
+    expect(text).toContain(FREE_NOTE);
     expect(text).toContain(`after ${limits.MAX_BETA_LEADS_PER_ACCOUNT} people are checked?`);
     expect(text).not.toMatch(PAYMENT_WORDS);
     expect(linksIn(html)).toContain("https://github.com/huglead/huglead");
@@ -137,6 +140,7 @@ describe("the homepage", () => {
     const html = await homepageAt("paid");
 
     expect(textOf(html)).toMatch(/\$99/u);
+    expect(textOf(html)).not.toContain(FREE_NOTE);
     expect(linksIn(html)).toContain(routes.refunds);
     expect(linksIn(html)).not.toContain(LICENSE_EMAIL);
     expect(html).toBe(await oldHomepageAt("paid"));
@@ -150,6 +154,7 @@ describe("the homepage kept at /home-old", () => {
 
     expect(text).toMatch(/\$99/u);
     expect(text).not.toMatch(/free beta/iu);
+    expect(text).not.toContain(FREE_NOTE);
     expect(metadata.robots).toEqual({ follow: false, index: false });
   });
 });
@@ -176,6 +181,12 @@ describe("the ways to the public pages", () => {
       });
     },
   );
+
+  it("credit Context.dev in the landing footer, in a new tab", async () => {
+    const { landingFooter = "" } = await siteBarsAt("beta");
+
+    expect(newTabLinksIn(landingFooter).get(CONTEXT_DEV)).toBe("noopener");
+  });
 
   it("leave out the pricing and refund pages during the beta, which lead elsewhere", async () => {
     const links = await siteLinksAt("beta");
@@ -215,4 +226,19 @@ describe("the legal texts", () => {
     expect(privacy).toMatch(/\*\*Paddle:\*\* payments/u);
     expect(privacy).not.toMatch(/beta/iu);
   });
+
+  it.each(["beta", "paid"] as const)(
+    "say who publishes the posts and who answers for them, and count their sections in the %s stage",
+    async (stage) => {
+      const { privacy, terms } = await legalTextsAt(stage);
+      const numbers = [...terms.matchAll(/^## (\d+)\./gmu)].map(([, number]) => Number(number));
+
+      expect(numbers).toEqual(numbers.map((_, index) => index + 1));
+      expect(terms).toMatch(/^## 3\. Your posts$/mu);
+      expect(terms).toContain("through AdaptlyPost");
+      expect(terms).toContain("You are responsible for what you publish.");
+      expect(privacy).toMatch(/\*\*AdaptlyPost:\*\* connecting your social accounts/u);
+      expect(privacy).toContain("we never see your password");
+    },
+  );
 });

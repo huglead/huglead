@@ -1,7 +1,7 @@
 "use client";
 
 import { Tooltip, type TooltipPositionerProps } from "@base-ui/react/tooltip";
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import { cn } from "../utils.js";
 
 const DEFAULT_SIDE_OFFSET = 8;
@@ -13,6 +13,7 @@ interface ActionHintProps {
   focusable?: boolean;
   hint: string | null | undefined;
   shortcut?: string;
+  showsOnPress?: boolean;
   sideOffset?: number;
 }
 
@@ -23,14 +24,22 @@ export function ActionHint({
   focusable = false,
   hint,
   shortcut,
+  showsOnPress = focusable,
   sideOffset = DEFAULT_SIDE_OFFSET,
 }: Readonly<ActionHintProps>) {
+  const [isOpen, setIsOpen] = useState(false);
   const text = hint ?? null;
   const tabStop = focusable && text !== null;
 
   return (
-    <Tooltip.Root disabled={text === null}>
+    <Tooltip.Root disabled={text === null} onOpenChange={setIsOpen} open={isOpen}>
       <Tooltip.Trigger
+        closeOnClick={!showsOnPress}
+        onClick={() => {
+          if (showsOnPress && text !== null) {
+            setIsOpen(true);
+          }
+        }}
         render={
           <span
             className={cn(
@@ -59,7 +68,7 @@ export function ActionHint({
         >
           <Tooltip.Popup
             className={cn(
-              "max-w-80 rounded-control-sm bg-fg px-2.5 py-1.5 text-chip/4.5 text-bg",
+              "max-w-80 rounded-control-sm bg-fg px-2.5 py-1.5 text-chip/4.5 whitespace-pre-line text-bg",
               "transition-[opacity,translate] duration-140 ease-quick",
               "data-ending-style:opacity-0 data-starting-style:opacity-0",
               "data-[side=top]:data-starting-style:translate-y-0.5",

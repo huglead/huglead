@@ -2,7 +2,7 @@
 
 import { routes } from "@huglead/shared/constants";
 import type { LeadDetailsDto, LeadStatus, TemplateIssueDto } from "@huglead/shared/dtos";
-import { cn, Link, Text } from "@huglead/ui";
+import { cn, Heading, Link, Text } from "@huglead/ui";
 import type { LeadAnswers } from "../../hooks/useAnswerLead";
 import type { ChangeLead } from "../../hooks/useChangeLead";
 import { useKeepFocus } from "../../hooks/useKeepFocus";
@@ -32,13 +32,12 @@ interface LeadMessagesProps {
   sender: LeadSender;
 }
 
-const TITLE = "Suggested message";
 const ANSWERED_HERE: readonly AnswerChannel[] = ["email", "direct"];
 
 function noMessageNote(status: LeadStatus): string {
   switch (status) {
     case "hidden":
-      return "This lead works at your company or doesn't match your targeting, so there is no message.";
+      return "This lead works at your company or a competitor, or doesn't match your targeting, so there is no message.";
     case "new":
       return "Huglead is still looking this person up.";
     default:
@@ -103,6 +102,7 @@ export function LeadMessages({
 }: Readonly<LeadMessagesProps>) {
   const { messages, name, status } = lead;
   const [best] = messages;
+  const hasTabs = messages.length > 1;
   const { keepFocus, ref } = useKeepFocus<HTMLElement>();
   const draft = shownDraft(lead, openLead.request);
   const conversation = { leadName: name, onDone: keepFocus, sender };
@@ -113,10 +113,10 @@ export function LeadMessages({
   };
 
   return (
-    <LeadPanelSection
-      focusRef={ref}
-      title={best === undefined || messages.length > 1 ? TITLE : messageChannelLabels[best.channel]}
-    >
+    <LeadPanelSection className={cn(hasTabs ? "pt-2.5" : "pt-4")} focusRef={ref}>
+      <Heading className="sr-only" level={3}>
+        {best === undefined || hasTabs ? "Message" : messageChannelLabels[best.channel]}
+      </Heading>
       {best === undefined && draft === null ? (
         <NoMessage changeLead={changeLead} lead={lead} onSent={keepFocus} />
       ) : null}

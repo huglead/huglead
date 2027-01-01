@@ -1,7 +1,9 @@
-import type { SignalQuery } from "@huglead/db";
+import { repositories, type SignalQuery } from "@huglead/db";
 import { time } from "@huglead/shared/constants";
 import { reportMessage } from "../../lib/error-reporting.js";
+import { engineConstants } from "../constants.js";
 import { usageRecorder } from "../usage.js";
+import { failedForFree, withSecondTry } from "../vendor-error.js";
 import { type TregClient, tregClient } from "../vendors/treg.js";
 import type { NewSignal, PollResult, SignalSourceAdapter } from "./adapter.js";
 import { collectEmployees, employeesTurn } from "./competitor-employees.js";
@@ -26,9 +28,11 @@ import { collectOwnPageFollowers, pollOwnPageFollowers } from "./own-page-follow
 import { pollOwnPosts } from "./own-posts.js";
 import { searchWords } from "./phrase-check.js";
 import { matchesPhrase } from "./phrase-match.js";
+import { onTopicPosts } from "./post-topics.js";
 import { type SourceProviders, switchProviders } from "./provider-switch.js";
 
 const MAX_BACKUP_POSTS_PER_POLL = 3;
+const NO_PRODUCT = { description: null, painPoints: [] };
 
 const ALREADY_RECORDED = {
   provider: "treg",
@@ -89,7 +93,7 @@ async function readEngagers(
 
   const ask = async <T>(read: (reader: EngagerReader) => Promise<T[]>): Promise<T[]> =>
     switchProviders(providers, {
-      primary: async () => read(primary),
+      primary: async () => withSecondTry(async () => read(primary), failedForFree),
       backup: async () => {
         usedBackup = true;
         return read(backup);
@@ -106,6 +110,30 @@ async function readEngagers(
   const signals = toEngagingSignals(post, engagers, competitorWording(post));
 
   return { engagers, signals, usedBackup };
+}
+
+async function onTopicOfPage(
+  { id: queryId, nextRunAt, spec }: CompetitorQuery,
+  due: readonly CompetitorPost[],
+): Promise<ReadonlySet<CompetitorPost>> {
+  const [post] = due;
+
+  if (post === undefined) {
+    return new Set();
+  }
+
+  const followers = await repositories.campaign.listPayingFollowers(
+    queryId,
+    engineConstants.competitorEmployees.posts.products,
+  );
+
+  return onTopicPosts(due, {
+    competitor: { domain: spec.domain, name: post.author.name },
+    postsOf: "company_page",
+    products: followers.length === 0 ? [NO_PRODUCT] : followers,
+    queryId,
+    runId: nextRunAt.toISOString(),
+  });
 }
 
 async function readCompanyPage(query: CompetitorQuery): Promise<LinkedInPoll> {
@@ -126,12 +154,17 @@ async function readCompanyPage(query: CompetitorQuery): Promise<LinkedInPoll> {
   });
   let backupPosts = 0;
 
-  return readDuePosts(query, posts, async (post) => {
-    const { usedBackup, ...read } = await readEngagers(post, readers);
-    backupPosts += usedBackup ? 1 : 0;
+  return readDuePosts(
+    query,
+    posts,
+    async (post) => {
+      const { usedBackup, ...read } = await readEngagers(post, readers);
+      backupPosts += usedBackup ? 1 : 0;
 
-    return { ...read, isLast: backupPosts === MAX_BACKUP_POSTS_PER_POLL };
-  });
+      return { ...read, isLast: backupPosts === MAX_BACKUP_POSTS_PER_POLL };
+    },
+    async (due) => onTopicOfPage(query, due),
+  );
 }
 
 async function pollCompetitor(query: CompetitorQuery): Promise<LinkedInPoll> {

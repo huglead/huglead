@@ -206,6 +206,7 @@ describe("update_product on D1 (integration)", () => {
       next_step: expect.stringMatching(/founder.*within a few minutes.*update_tracking/s),
     });
     expect(sentJobs).toEqual([
+      expect.objectContaining({ type: "targeting.settle" }),
       {
         type: "searches.replan",
         productId: product.id,
@@ -260,8 +261,12 @@ describe("update_product on D1 (integration)", () => {
     });
   });
 
-  it("checks the hidden leads again when the exclusions of a product with targets change", async () => {
-    await changeProduct(product.id, { exclusions: ["orbit"], targetIndustries: ["Software"] });
+  it.each([
+    { targetIndustries: ["Software"], what: "with targets" },
+    { targetIndustries: [], what: "without any" },
+  ])("checks the hidden leads again when the exclusions change, $what", async (row) => {
+    const { targetIndustries } = row;
+    await changeProduct(product.id, { exclusions: ["orbit"], targetIndustries });
     sentJobs.length = 0;
 
     await updateProductTool.call(organization, { exclusions: ["orbit"], voice: "Calm" });

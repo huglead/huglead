@@ -26,16 +26,22 @@ const TOP_PART = "top";
 const PHONE_BAR_PART = "phone-bar";
 
 const linkFocusClassName = cn(
-  "focus-visible:outline-3 focus-visible:outline-offset-4 focus-visible:outline-landing-focus",
+  "focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white",
 );
 
-const textLinkClassName = cn(
-  "rounded-sm text-row/5.25 font-medium text-fg transition-colors duration-150 ease-quick",
-  "hover:text-accent hover:no-underline",
-  linkFocusClassName,
+const barLinkFocusClassName = cn(
+  "group-data-bar/header:focus-visible:outline-3",
+  "group-data-bar/header:focus-visible:outline-landing-focus",
 );
+
+const textLinkClassName = cn("rounded-sm text-row/5.25 font-medium", linkFocusClassName);
 
 const travelClassName = cn("delay-(--move-delay) duration-(--move-time) ease-travel");
+
+const inkClassName = cn(
+  "[transition:background-color_300ms_var(--ease-quick)_var(--move-delay),box-shadow_300ms_var(--ease-quick)_var(--move-delay),color_300ms_var(--ease-quick)_var(--move-delay),height_var(--move-time)_var(--ease-travel)_var(--move-delay),scale_var(--move-time)_var(--ease-travel)_var(--move-delay),translate_var(--move-time)_var(--ease-travel)_var(--move-delay)]",
+  "text-white group-data-bar/header:text-fg",
+);
 
 const topPartClassName = cn(
   "[transition:opacity_150ms_var(--ease-quick)_var(--fade-delay),visibility_150ms_linear_var(--fade-delay)]",
@@ -95,14 +101,6 @@ export function LandingHeader({ stars }: Readonly<LandingHeaderProps>) {
         data-moved={hasMoved ? "" : undefined}
         ref={navRef}
       >
-        <span
-          aria-hidden="true"
-          className={cn(
-            "pointer-events-none absolute inset-x-0 top-0 h-18 landing-sky-veil lg:hidden",
-            "transition-opacity delay-(--move-delay) duration-150 ease-quick",
-            "group-data-bar/header:opacity-0",
-          )}
-        />
         <LandingHeaderGlass />
 
         <SharedLogo>
@@ -110,28 +108,26 @@ export function LandingHeader({ stars }: Readonly<LandingHeaderProps>) {
             aria-label={HOME_LINK_LABEL}
             className={cn(
               travelClassName,
-              "relative flex shrink-0 items-center gap-2 rounded-chip transition-[translate]",
+              "relative flex shrink-0 items-center gap-2 rounded-chip transition-[translate] max-sm:-mr-4",
               "-translate-x-(--slide) -translate-y-(--rise)",
               "max-[22.5rem]:-translate-x-[calc(var(--slide)_-_--spacing(1.5))]",
               "lg:-translate-x-[calc(var(--slide)_+_--spacing(5))]",
               "group-data-bar/header:translate-none",
               linkFocusClassName,
+              barLinkFocusClassName,
             )}
             href={routes.home}
             ref={homeRef}
           >
-            <Wordmark
-              className={cn(
-                travelClassName,
-                "h-8 text-fg transition-[height] group-data-bar/header:h-6",
-              )}
-            />
+            <Wordmark className={cn(inkClassName, "h-8 group-data-bar/header:h-6")} />
             <BetaTag
               className={cn(
-                travelClassName,
-                "origin-left transition-[scale,background-color] max-[22.5rem]:hidden",
-                "group-data-bar/header:scale-86 group-data-bar/header:bg-accent-tint",
+                inkClassName,
+                "origin-left group-data-bar/header:scale-86 group-data-bar/header:bg-accent-tint",
+                "group-data-bar/header:text-accent-ink group-data-bar/header:inset-ring-transparent",
+                "max-[23.4375rem]:group-not-data-bar/header:hidden max-[22.5rem]:hidden",
               )}
+              color="scene"
             />
           </Link>
         </SharedLogo>
@@ -148,7 +144,7 @@ export function LandingHeader({ stars }: Readonly<LandingHeaderProps>) {
         >
           {SITE_PRIMARY_LINKS.map((link) => (
             <SiteNavLinkItem
-              className={textLinkClassName}
+              className={cn(textLinkClassName, "text-white")}
               currentPath={undefined}
               key={link.href}
               link={link}
@@ -156,58 +152,67 @@ export function LandingHeader({ stars }: Readonly<LandingHeaderProps>) {
           ))}
         </ul>
 
-        <div className="ml-auto flex items-center lg:relative">
-          <div
-            className={cn(
-              topPartClassName,
-              "absolute top-3 right-14.5 lg:top-2.5 lg:right-full lg:mr-6",
-              "lg:translate-x-[calc(var(--slide)_+_--spacing(6.25))] lg:-translate-y-(--rise)",
-            )}
-            data-header-part={TOP_PART}
-          >
-            {stars}
+        <div className="ml-auto flex items-center">
+          <div className="relative">
+            <div
+              className={cn(
+                topPartClassName,
+                "absolute top-1/2 right-0 max-sm:hidden lg:right-full lg:mr-6",
+                "translate-x-[calc(var(--slide)_-_--spacing(11.25))]",
+                "-translate-y-[calc(50%_+_var(--rise))]",
+                "lg:translate-x-[calc(var(--slide)_+_--spacing(6.25))]",
+              )}
+              data-header-part={TOP_PART}
+            >
+              {stars}
+            </div>
+
+            <div className={phoneBarPartClassName} data-header-part={PHONE_BAR_PART}>
+              <VisitorSwitch
+                signedIn={null}
+                signedOut={
+                  <span
+                    className={cn(
+                      inkClassName,
+                      "relative mr-4.5 flex max-[23.125rem]:mr-2 sm:mr-6",
+                      "translate-x-(--slide) -translate-y-(--rise)",
+                      "lg:translate-x-[calc(var(--slide)_+_--spacing(6.25))]",
+                      "group-data-bar/header:translate-none",
+                    )}
+                  >
+                    <Link
+                      className={cn(
+                        textLinkClassName,
+                        barLinkFocusClassName,
+                        "text-inherit group-data-bar/header:hover:text-accent",
+                        "group-data-bar/header:hover:no-underline",
+                        "hover:transition-colors hover:duration-150 hover:ease-quick",
+                      )}
+                      href={routes.login}
+                      transitionTypes={TO_AUTH}
+                    >
+                      {LANDING_COPY.loginLabel}
+                    </Link>
+                  </span>
+                }
+              />
+            </div>
           </div>
 
-          <div
-            className={cn(
-              phoneBarPartClassName,
-              "flex items-center gap-4.5 max-[23.125rem]:gap-2 sm:gap-6",
-            )}
-            data-header-part={PHONE_BAR_PART}
-          >
-            <VisitorSwitch
-              signedIn={null}
-              signedOut={
-                <span
-                  className={cn(
-                    travelClassName,
-                    "relative flex transition-[translate]",
-                    "translate-x-(--slide) -translate-y-(--rise)",
-                    "lg:translate-x-[calc(var(--slide)_+_--spacing(6.25))]",
-                    "group-data-bar/header:translate-none",
-                  )}
-                >
-                  <Link className={textLinkClassName} href={routes.login} transitionTypes={TO_AUTH}>
-                    {LANDING_COPY.loginLabel}
-                  </Link>
-                </span>
-              }
-            />
-            <VisitorSwitch
-              signedIn={<LandingHeaderButton href={routes.account} label="Account" />}
-              signedOut={
-                <LandingHeaderButton
-                  ctaAttributes={analyticsCtaAttributes({
-                    cta: "sign_up",
-                    location: "landing_header",
-                  })}
-                  href={routes.signup}
-                  label={LANDING_COPY.signupLabel}
-                  transitionTypes={TO_AUTH}
-                />
-              }
-            />
-          </div>
+          <VisitorSwitch
+            signedIn={<LandingHeaderButton href={routes.dashboard} label="Dashboard" />}
+            signedOut={
+              <LandingHeaderButton
+                ctaAttributes={analyticsCtaAttributes({
+                  cta: "sign_up",
+                  location: "landing_header",
+                })}
+                href={routes.signup}
+                label={LANDING_COPY.signupLabel}
+                transitionTypes={TO_AUTH}
+              />
+            }
+          />
         </div>
 
         <div
@@ -239,9 +244,11 @@ function LandingHeaderButton({
       className={cn(
         travelClassName,
         "relative flex h-14 items-center rounded-r-landing-panel transition-[translate]",
-        "pr-2.25 pl-2 max-[22.5rem]:pr-0.75 max-[22.5rem]:pl-0.5 sm:pr-3.25 sm:pl-3",
-        "translate-x-(--slide) -translate-y-(--rise)",
-        "lg:translate-x-[calc(var(--slide)_+_--spacing(3.25))]",
+        "pr-(--right) pl-(--left) [--left:--spacing(2)] [--right:--spacing(2.25)]",
+        "max-[22.5rem]:[--left:--spacing(0.5)] max-[22.5rem]:[--right:--spacing(0.75)]",
+        "sm:[--left:--spacing(3)] sm:[--right:--spacing(3.25)]",
+        "translate-x-[calc(var(--slide)_+_var(--right)_-_--spacing(15.5))] -translate-y-(--rise)",
+        "lg:translate-x-[calc(var(--slide)_+_var(--right))]",
         "group-data-bar/header:translate-none",
         "group-data-bar/header:has-focus-visible:outline-3",
         "group-data-bar/header:has-focus-visible:outline-landing-focus",
@@ -252,7 +259,7 @@ function LandingHeaderButton({
         href={href}
         size="marketing-sm"
         transitionTypes={transitionTypes}
-        variant="marketing-flat"
+        variant="marketing-night"
         {...ctaAttributes}
       >
         <span
@@ -260,16 +267,16 @@ function LandingHeaderButton({
           className={cn(
             travelClassName,
             "absolute inset-0 -z-1 rounded-r-landing-panel bg-inherit shadow-landing-cta-bar",
-            "transition-[clip-path]",
-            "lg:[clip-path:inset(--spacing(2.75)_--spacing(3.5)_--spacing(2.75)_--spacing(3.25)_round_var(--radius-landing-button-sm))]",
-            "lg:group-data-bar/header:[clip-path:inset(-1px_round_0_var(--radius-landing-panel)_var(--radius-landing-panel)_0)]",
+            "transition-[clip-path] [--edge:--spacing(2.25)] lg:[--edge:--spacing(2.75)]",
+            "[clip-path:inset(var(--edge)_calc(var(--right)_+_1px)_var(--edge)_calc(var(--left)_+_1px)_round_var(--radius-landing-button-sm))]",
+            "group-data-bar/header:[clip-path:inset(-1px_round_0_var(--radius-landing-panel)_var(--radius-landing-panel)_0)]",
           )}
         />
         <span
           className={cn(
             travelClassName,
             "transition-[scale] [text-box:trim-both_cap_alphabetic]",
-            "group-data-bar/header:scale-[calc(15/14)] max-lg:scale-[calc(15/14)]",
+            "group-data-bar/header:scale-[calc(15/14)]",
           )}
         >
           {label}

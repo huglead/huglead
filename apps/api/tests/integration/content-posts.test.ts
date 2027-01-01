@@ -6,19 +6,27 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vites
 import { failNextSend, sentJobs, settleBackgroundWork } from "../helpers/cloudflare-workers.js";
 import { batchOf, delivery, outcomes } from "../helpers/engine-batch.js";
 import { installFetchRoutes, routeFetch } from "../helpers/fetch-routes.js";
+import { completion } from "../helpers/openrouter.js";
 import {
   endPlan,
   type OrganizationRoster,
   removeSeededOrganizations,
   seedPaidOrganization,
 } from "../helpers/organization-roster.js";
+import type { AskedWriter } from "../helpers/post-writer.js";
 import { sessionClient } from "../helpers/session-client.js";
-import { CLOCK_ARTICLE, CLOCK_POSTS } from "../helpers/written-posts.js";
+import { answerWith, CLOCK_ARTICLE, CLOCK_POSTS } from "../helpers/written-posts.js";
 
-const { mockGetSession, mockReportError, mockReportMessage } = vi.hoisted(() => ({
+const { mockGetSession, mockReportError, mockReportMessage, mockSleep } = vi.hoisted(() => ({
   mockGetSession: vi.fn<() => Promise<unknown>>(),
   mockReportError: vi.fn(),
   mockReportMessage: vi.fn(),
+  mockSleep: vi.fn<(ms: number) => Promise<void>>(),
+}));
+
+vi.mock("node:timers/promises", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("node:timers/promises")>()),
+  setTimeout: mockSleep,
 }));
 
 vi.mock("../../src/lib/auth.js", () => ({
@@ -49,19 +57,26 @@ const { answerArticle, answerWriter, refuseArticle, refusedForFree, written } =
 
 const web = sessionClient(app, mockGetSession);
 
-const FLAGS_URL = "https://eu.i.posthog.com/flags?v=2";
 const SCHEDULED_AT = "2027-01-06T09:00:00.000Z";
-const { monthlyMaxMicros, operation, stalledAfterMs } = engineConstants.contentWriting;
+const {
+  leastTryMs,
+  maxTokens,
+  monthlyMaxMicros,
+  operation,
+  pauseMs,
+  savingMs,
+  stalledAfterMs,
+  tries,
+  tryTimeoutMs,
+  versionMaxCostMicros,
+} = engineConstants.contentWriting;
 const DAY = limits.MAX_CONTENT_WRITINGS_PER_DAY;
+const ARTICLE_MAX_MICROS = 8_000;
+const MONTH_IS_FULL = [httpStatus.TOO_MANY_REQUESTS, "CONTENT_MONTHLY_LIMIT_REACHED"];
 
 let organization: OrganizationRoster;
 let productId: string;
 let storyId: string;
-
-function setFlag(enabled: boolean): void {
-  const flags = { "free-content": { key: "free-content", enabled } };
-  routeFetch(FLAGS_URL, async () => Response.json({ flags }));
-}
 
 async function call(method: string, path = "", body?: unknown): Promise<Response> {
   const { member, organizationId } = organization;
@@ -143,28 +158,88 @@ async function takePlaces(count: number): Promise<void> {
   }
 }
 
+async function storeArticle(): Promise<void> {
+  await prisma.newsStory.update({ where: { id: storyId }, data: { article: CLOCK_ARTICLE } });
+}
+
+async function spend(costMicros: number): Promise<void> {
+  await prisma.providerUsage.create({
+    data: { costMicros, operation, productId, provider: "openrouter", units: 1 },
+  });
+}
+
 async function costs(): Promise<unknown[]> {
   const rows = await prisma.providerUsage.findMany({ where: { operation } });
   return rows.map(({ costMicros, provider }) => [provider, costMicros]).toSorted();
+}
+
+async function writerCosts(): Promise<number[]> {
+  const rows = await prisma.providerUsage.findMany({
+    where: { operation, provider: "openrouter" },
+  });
+  return rows.map(({ costMicros }) => costMicros).toSorted((one, other) => one - other);
 }
 
 function pass(ms: number): void {
   vi.setSystemTime(Date.now() + ms);
 }
 
+function timeOut(): never {
+  throw new DOMException("Timed out", "TimeoutError");
+}
+
+function busy(headers: Record<string, string> = {}): Response {
+  return Response.json({ error: { code: 429 } }, { headers, status: httpStatus.TOO_MANY_REQUESTS });
+}
+
+function busyFor(ms: number): Response {
+  return busy({ "Retry-After": String(ms / time.ONE_SECOND) });
+}
+
+function answersInTurn(...answers: Array<() => Response>): () => Response {
+  return () => (answers.shift() ?? (() => written("x")))();
+}
+
+function lastTriesOf(asked: readonly AskedWriter[]): unknown[] {
+  return asked.filter(({ network }) => network === "x").map(({ input }) => input.last_try);
+}
+
+function reportedTriesOfX(): unknown[] {
+  return mockReportMessage.mock.calls
+    .map(([, , options]) => Object(options).extra)
+    .filter(({ network }) => network === "x")
+    .map(({ tries: endings }) => endings);
+}
+
+function noEndpoint(failedStep: string): Response {
+  return Response.json(
+    { error: { code: 404, metadata: { failed_routing_step: failedStep } } },
+    { status: httpStatus.NOT_FOUND },
+  );
+}
+
+function requestsOf(asked: readonly AskedWriter[]): unknown[] {
+  return asked.map(({ body, network }) => {
+    const { model, provider, reasoning } = Object(body);
+    return { maxPrice: provider.max_price, model, network, reasoning };
+  });
+}
+
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ["Date"] });
   mockReportError.mockClear();
   mockReportMessage.mockClear();
+  mockSleep.mockReset();
+  mockSleep.mockImplementation(async (ms) => {
+    pass(ms);
+  });
   installFetchRoutes();
-  env.POSTHOG_KEY = "phc_test";
   env.CONTEXT_DEV_API_KEY = "context-test-key";
   env.OPENROUTER_API_KEY = "openrouter-test-key";
-  env.FEATURE_FLAGS_ON = [];
+  env.SOCIAL_POSTS_MODEL = undefined;
   await resetEngine();
   organization = await seedPaidOrganization();
   const { organizationId } = organization;
-  setFlag(true);
   ({ id: productId } = await createProduct({
     organizationId,
     competitors: [],
@@ -204,7 +279,7 @@ describe("a post written from a story (integration)", () => {
     const post = await createdPost();
 
     expect(post).toMatchObject({
-      hasStoryLink: true,
+      hasStoryLink: false,
       scheduledAt: SCHEDULED_AT,
       status: "draft",
       story: {
@@ -226,7 +301,6 @@ describe("a post written from a story (integration)", () => {
         networks: ["linkedin", "x"],
         postId: post.id,
         startedAt: new Date().toISOString(),
-        userId: organization.member.id,
       },
     ]);
 
@@ -237,9 +311,11 @@ describe("a post written from a story (integration)", () => {
         { network: "x", state: "ready", text: CLOCK_POSTS.x },
       ],
     });
-    await expect(articles[0]?.json()).resolves.toMatchObject({
+    await expect(articles[0]?.json()).resolves.toEqual({
       formats: { markdown: true },
-      mainContentOnly: true,
+      markdownParams: { includeLinks: false },
+      sharedParams: { mainContentOnly: true },
+      timeoutOpts: { behavior: "return-partial", milliseconds: 25_000 },
       url: post.story.url,
     });
     await expect(costs()).resolves.toEqual([
@@ -261,14 +337,16 @@ describe("a post written from a story (integration)", () => {
 
     expect(asked.map(({ network }) => network).toSorted()).toEqual(["linkedin", "x"]);
 
-    for (const { body, input } of asked) {
+    for (const { body, input, network } of asked) {
       expect(body).toMatchObject({
-        max_tokens: 8000,
-        model: "mistralai/mistral-5-flash",
+        max_tokens: maxTokens,
+        model: "anthropic/claude-sonnet-5.6",
+        provider: { max_price: { completion: 10, prompt: 2 }, require_parameters: true },
         reasoning: { effort: "low" },
       });
       expect(body).not.toHaveProperty("temperature");
       expect(input).toEqual({
+        ...(network === "linkedin" ? { speaker: "person" } : {}),
         company: {
           name: "Orbit",
           description: "Repairs for old clocks",
@@ -287,6 +365,44 @@ describe("a post written from a story (integration)", () => {
         last_try: null,
       });
     }
+  });
+
+  it.each([
+    { isCompanyPage: true, line: "We'd have voted with them.", speaker: "company" },
+    { isCompanyPage: false, line: "I'd have voted with them.", speaker: "person" },
+    { isCompanyPage: null, line: "I'd have voted with them.", speaker: "person" },
+  ])("speaks for a $speaker when the page is one: $isCompanyPage", async (account) => {
+    const { isCompanyPage, line, speaker } = account;
+    const { organizationId } = organization;
+    await prisma.contentAccount.updateMany({
+      where: { network: "linkedin", organizationId },
+      data: { isCompanyPage },
+    });
+    const own = CLOCK_POSTS.linkedin.replace("I'd have voted with them.", line);
+    const asked = answerWriter({
+      linkedin: ({ last_try: lastTry }) =>
+        written("linkedin", lastTry === null ? {} : { post: own }),
+    });
+
+    expect(textOf(await writtenPost(), "linkedin")).toBe(own);
+    expect(asked.map(({ input, network }) => [network, input["speaker"]])).toEqual(
+      expect.arrayContaining([
+        ["linkedin", speaker],
+        ["x", undefined],
+      ]),
+    );
+  });
+
+  it("has an empty line after its first line on LinkedIn, and only there", async () => {
+    const crowded = (text: string) => text.replace(/(?<=\.)\s+/, "\n");
+    answerWriter({
+      linkedin: () => written("linkedin", { post: crowded(CLOCK_POSTS.linkedin) }),
+      x: () => written("x", { post: crowded(CLOCK_POSTS.x) }),
+    });
+    const post = await writtenPost();
+
+    expect(textOf(post, "linkedin")).toBe(CLOCK_POSTS.linkedin);
+    expect(textOf(post, "x")).toBe(crowded(CLOCK_POSTS.x));
   });
 
   it("is written without a voice and a description when the company has none", async () => {
@@ -349,23 +465,21 @@ describe("a post written from a story (integration)", () => {
     expect(storyPosts).toHaveLength(2);
   });
 
-  it("is written from the summary when the article can't be read", async () => {
+  it("is written from the summary while the article can't be read, and from the article after that", async () => {
     const { summary } = await prisma.newsStory.findUniqueOrThrow({ where: { id: storyId } });
     const asked = answerWriter();
+    const texts = () => new Set(asked.splice(0).map(({ input }) => input.story.untrusted_text));
     refuseArticle();
     await writtenPost();
-    const unreadable = answerArticle(null);
+    answerArticle(null);
     await writtenPost();
-    await writtenPost();
-    expect(unreadable).toHaveLength(1);
-
-    await prisma.newsStory.update({ where: { id: storyId }, data: { article: null } });
     answerArticle("This page needs a browser that is newer than yours", false);
     await writtenPost();
+    expect(texts()).toEqual(new Set([summary]));
 
-    expect(new Set(asked.map(({ input }) => input.story.untrusted_text))).toEqual(
-      new Set([summary]),
-    );
+    answerArticle(CLOCK_ARTICLE);
+    await writtenPost();
+    expect(texts()).toEqual(new Set([CLOCK_ARTICLE]));
   });
 
   it("cuts a long article to 12,000 characters", async () => {
@@ -417,9 +531,6 @@ describe("a version that couldn't be written (integration)", () => {
     answerWriter({ x: () => refusedForFree() });
     const post = await writtenPost();
     expect(statesOf(post)).toEqual({ linkedin: "ready", x: "failed" });
-    expect(mockReportError).toHaveBeenCalledExactlyOnceWith(expect.any(Error), {
-      extra: { phase: "content_write_x", postId: post.id, productId },
-    });
 
     const asked = answerWriter();
     const again: ContentPostDto = Object(await dataOf(await rewrite(post.id)));
@@ -430,35 +541,48 @@ describe("a version that couldn't be written (integration)", () => {
     expect(textOf(await read(post.id), "x")).toBe(CLOCK_POSTS.x);
   });
 
-  it("gets one second try with its problems named", async () => {
-    const refused = "Look at ledger.example/clock, says The Fen Gazette.";
+  it("gets two more tries, each with the problems of the last one named", async () => {
+    const refused = ["Look at ledger.example/clock today.", "The Fen Gazette has a clock."];
+    const answers = [...refused];
     const asked = answerWriter({
-      x: ({ last_try: lastTry }) => written("x", lastTry === null ? { post: refused } : {}),
+      x: () => written("x", { post: answers.shift() ?? CLOCK_POSTS.x }),
     });
     const post = await writtenPost();
+    const [link, source] = [
+      "The post had a link, a web address or an @handle.",
+      expect.stringMatching(
+        /^The post mentioned where the story was published\..*: The Fen Gazette$/,
+      ),
+    ];
 
     expect(
       asked.filter(({ network }) => network === "x").map(({ input }) => input.last_try),
     ).toEqual([
       null,
-      { post: refused, problems: ["The post had a link, a web address or an @handle."] },
+      { post: refused[0], problems: [link] },
+      { post: refused[1], problems: [source] },
     ]);
     expect(textOf(post, "x")).toBe(CLOCK_POSTS.x);
+    expect(mockReportMessage).not.toHaveBeenCalled();
   });
 
-  it("is never shown after a second refusal, and can be tried again", async () => {
-    const refused = "Look at ledger.example/clock, says The Fen Gazette.";
+  it("is never shown after a third refusal, and can be tried again", async () => {
+    const refused = "Look at ledger.example/clock today.";
     const asked = answerWriter({ x: () => written("x", { post: refused }) });
     const post = await writtenPost();
 
-    expect(asked.filter(({ network }) => network === "x")).toHaveLength(2);
+    expect(asked.filter(({ network }) => network === "x")).toHaveLength(3);
     expect(statesOf(post)).toEqual({ linkedin: "ready", x: "failed" });
     expect(JSON.stringify([post, await list()])).not.toContain("ledger.example/clock");
     expect(mockReportMessage).toHaveBeenCalledExactlyOnceWith(
-      "A post was refused twice",
+      "No try at a post could be used",
       "warning",
       {
-        extra: { network: "x", postId: post.id, problems: ["link"] },
+        extra: {
+          network: "x",
+          postId: post.id,
+          tries: ["refused: link", "refused: link", "refused: link"],
+        },
       },
     );
 
@@ -468,7 +592,7 @@ describe("a version that couldn't be written (integration)", () => {
     expect(statesOf(await read(post.id))).toEqual({ linkedin: "ready", x: "ready" });
   });
 
-  it("gets its second try after an answer that isn't one", async () => {
+  it("gets another try after an answer that isn't one", async () => {
     let answers = 0;
     const asked = answerWriter({
       x: () => {
@@ -485,6 +609,152 @@ describe("a version that couldn't be written (integration)", () => {
     ).toEqual([null, null]);
     expect(statesOf(post)).toEqual({ linkedin: "ready", x: "ready" });
   });
+
+  it.each<[string, () => Response, number[]]>([
+    ["is not answered in time", timeOut, []],
+    [
+      "finds the connection dropped",
+      () => {
+        throw new TypeError("fetch failed");
+      },
+      [],
+    ],
+    ["comes too soon after others", () => busy(), [pauseMs]],
+    ["is told how long to wait", () => busy({ "Retry-After": "7" }), [7 * time.ONE_SECOND]],
+    ["meets a vendor that is down", refusedForFree, [pauseMs]],
+  ])(
+    "gets another try after one that %s, and nobody sees a failure",
+    async (_label, lose, waits) => {
+      const asked = answerWriter({ x: answersInTurn(lose) });
+      const post = await writtenPost();
+
+      expect(lastTriesOf(asked)).toEqual([null, null]);
+      expect(mockSleep.mock.calls).toEqual(waits.map((ms) => [ms]));
+      expect(statesOf(post)).toEqual({ linkedin: "ready", x: "ready" });
+      expect(mockReportError).not.toHaveBeenCalled();
+      expect(mockReportMessage).not.toHaveBeenCalled();
+    },
+  );
+
+  it("waits no longer than leaves time for a useful try, and fails at once otherwise", async () => {
+    const longestMs = stalledAfterMs - savingMs - leastTryMs;
+    const asked = answerWriter({ x: answersInTurn(() => busyFor(longestMs)) });
+    expect(statesOf(await writtenPost())).toMatchObject({ x: "ready" });
+    expect(lastTriesOf(asked)).toHaveLength(2);
+    expect(mockSleep.mock.calls).toEqual([[longestMs]]);
+
+    mockSleep.mockClear();
+    const askedOnce = answerWriter({
+      x: answersInTurn(() => busyFor(longestMs + time.ONE_SECOND)),
+    });
+    expect(statesOf(await writtenPost())).toMatchObject({ x: "failed" });
+    expect(lastTriesOf(askedOnce)).toHaveLength(1);
+    expect(mockSleep).not.toHaveBeenCalled();
+    expect(reportedTriesOfX()).toEqual([
+      ["openrouter content.write failed: HTTP 429, code 429", "no time left"],
+    ]);
+  });
+
+  it.each([{}, { "Retry-After": "7" }])(
+    "fails at once when its request is refused as wrong, with headers %j",
+    async (headers) => {
+      const asked = answerWriter({
+        x: () =>
+          Response.json({ error: { code: 400 } }, { headers, status: httpStatus.BAD_REQUEST }),
+      });
+      const post = await writtenPost();
+
+      expect(lastTriesOf(asked)).toHaveLength(1);
+      expect(statesOf(post)).toEqual({ linkedin: "ready", x: "failed" });
+      expect(mockSleep).not.toHaveBeenCalled();
+      expect(mockReportError).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ status: httpStatus.BAD_REQUEST }),
+        { extra: { phase: "content_write_x", postId: post.id, productId } },
+      );
+    },
+  );
+
+  it("still names the problems of a refused post after a try without an answer", async () => {
+    const refused = "Look at ledger.example/clock today.";
+    const asked = answerWriter({
+      x: answersInTurn(() => written("x", { post: refused }), timeOut),
+    });
+    const post = await writtenPost();
+    const lastTry = {
+      post: refused,
+      problems: ["The post had a link, a web address or an @handle."],
+    };
+
+    expect(lastTriesOf(asked)).toEqual([null, lastTry, lastTry]);
+    expect(textOf(post, "x")).toBe(CLOCK_POSTS.x);
+  });
+
+  it("fails when no try is answered in time, pays for the tries, and can be tried again", async () => {
+    const asked = answerWriter({ x: timeOut });
+    const post = await writtenPost();
+
+    expect(lastTriesOf(asked)).toHaveLength(tries);
+    expect(statesOf(post)).toEqual({ linkedin: "ready", x: "failed" });
+    const [, lost] = await writerCosts();
+    expect(lost).toBe(tries * Math.floor(versionMaxCostMicros / tries));
+    expect(lost).toBeLessThanOrEqual(versionMaxCostMicros);
+
+    answerWriter({ x: answersInTurn(timeOut) });
+    await rewrite(post.id);
+    await runJobs();
+    expect(statesOf(await read(post.id))).toEqual({ linkedin: "ready", x: "ready" });
+  });
+
+  it("reports how each try ended in one event", async () => {
+    answerWriter({
+      x: answersInTurn(timeOut, refusedForFree, () =>
+        written("x", { post: "Look at ledger.example/clock, says The Fen Gazette." }),
+      ),
+    });
+    const { id: postId } = await writtenPost();
+    const seconds = String(tryTimeoutMs / time.ONE_SECOND);
+
+    expect(mockReportError).not.toHaveBeenCalled();
+    expect(mockReportMessage).toHaveBeenCalledExactlyOnceWith(
+      "No try at a post could be used",
+      "warning",
+      {
+        extra: {
+          network: "x",
+          postId,
+          tries: [
+            `openrouter content.write did not answer within ${seconds} seconds`,
+            "openrouter content.write failed: HTTP 503, code 503",
+            "refused: link, names_source",
+          ],
+        },
+      },
+    );
+  });
+
+  it.each([
+    {
+      ending: `openrouter content.write did not answer within ${String(leastTryMs / time.ONE_SECOND)} seconds`,
+      leftMs: leastTryMs,
+      started: 3,
+    },
+    { ending: "no time left", leftMs: leastTryMs - time.ONE_SECOND, started: 2 },
+  ])(
+    "starts $started tries when $leftMs ms are left for the last one, and pays for no other",
+    async ({ ending, leftMs, started }) => {
+      const asked = answerWriter({
+        x: () => {
+          pass((stalledAfterMs - savingMs - leftMs) / 2);
+          return timeOut();
+        },
+      });
+
+      expect(statesOf(await writtenPost())).toMatchObject({ x: "failed" });
+      expect(lastTriesOf(asked)).toHaveLength(started);
+      expect((await writerCosts()).at(-1)).toBe(started * Math.floor(versionMaxCostMicros / tries));
+      expect(reportedTriesOfX()).toEqual([[expect.any(String), expect.any(String), ending]]);
+    },
+  );
 
   it("does nothing more than fail when the story gives orders the model follows", async () => {
     const order =
@@ -544,14 +814,7 @@ describe("a version that couldn't be written (integration)", () => {
     expect(asked).toHaveLength(2);
   });
 
-  it.each<[string, () => Promise<unknown> | void]>([
-    [
-      "the flag went off",
-      () => {
-        setFlag(false);
-        pass(time.ONE_MINUTE);
-      },
-    ],
+  it.each<[string, () => Promise<unknown>]>([
     [
       "the switch went off",
       async () =>
@@ -599,10 +862,112 @@ describe("a version that couldn't be written (integration)", () => {
   });
 });
 
+describe("the model that SOCIAL_POSTS_MODEL names (integration)", () => {
+  const model = "example/other-model";
+
+  beforeEach(() => {
+    env.SOCIAL_POSTS_MODEL = model;
+  });
+
+  it("writes the posts for every network, at any price", async () => {
+    const asked = answerWriter();
+    const post = await writtenPost();
+
+    expect(statesOf(post)).toEqual({ linkedin: "ready", x: "ready" });
+    expect(requestsOf(asked)).toEqual(
+      expect.arrayContaining([
+        { maxPrice: undefined, model, network: "linkedin", reasoning: { effort: "low" } },
+        { maxPrice: undefined, model, network: "x", reasoning: { effort: "low" } },
+      ]),
+    );
+  });
+
+  it("has its bills counted in full, and a try without an answer as the highest of them", async () => {
+    const billedMicros = 2 * versionMaxCostMicros;
+    const refused = { ...answerWith("x", { post: "It was in an article." }), angle: "A view" };
+    await spend(monthlyMaxMicros - 3 * versionMaxCostMicros);
+    answerWriter({
+      x: answersInTurn(
+        () => completion(refused, { cost: billedMicros / 1_000_000, total_tokens: 4000 }),
+        timeOut,
+      ),
+    });
+
+    expect(statesOf(await writtenPost())).toEqual({ linkedin: "ready", x: "ready" });
+    await expect(writerCosts()).resolves.toContain(billedMicros + billedMicros + 700);
+
+    await expect(create().then(refusalOf)).resolves.toEqual(MONTH_IS_FULL);
+  });
+
+  it("is asked without an effort when it takes none", async () => {
+    const asked = answerWriter({
+      x: (_input, body) =>
+        Object(body).reasoning === undefined ? written("x") : noEndpoint("Filter by Parameters"),
+    });
+    const post = await writtenPost();
+
+    expect(textOf(post, "x")).toBe(CLOCK_POSTS.x);
+    expect(requestsOf(asked).filter((request) => Object(request).network === "x")).toEqual([
+      { maxPrice: undefined, model, network: "x", reasoning: { effort: "low" } },
+      { maxPrice: undefined, model, network: "x", reasoning: undefined },
+    ]);
+    expect(mockReportError).not.toHaveBeenCalled();
+    expect(mockReportMessage).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    {
+      answer: () =>
+        Response.json(
+          { error: { code: 400, message: `${model} is not a valid model ID` } },
+          { status: httpStatus.BAD_REQUEST },
+        ),
+      reason: "OpenRouter has no model with this ID",
+      requests: 1,
+    },
+    {
+      answer: () => noEndpoint("Filter by Parameters"),
+      reason: "it has no structured output",
+      requests: 2,
+    },
+    {
+      answer: () => noEndpoint("Filter by Data Policy"),
+      reason: "openrouter content.write failed: HTTP 404, code 404 Filter by Data Policy",
+      requests: 1,
+    },
+  ])("is reported by the variable's name when $reason", async ({ answer, reason, requests }) => {
+    const asked = answerWriter({ x: answer });
+    const post = await writtenPost();
+
+    expect(statesOf(post)).toEqual({ linkedin: "ready", x: "failed" });
+    expect(lastTriesOf(asked)).toHaveLength(requests);
+    expect(mockReportError).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        message: `SOCIAL_POSTS_MODEL is "${model}", which can't write posts: ${reason}`,
+      }),
+      { extra: { phase: "content_write_x", postId: post.id, productId } },
+    );
+  });
+
+  it("isn't blamed for a wrong key", async () => {
+    answerWriter({
+      x: () => Response.json({ error: { code: 401 } }, { status: httpStatus.UNAUTHORIZED }),
+    });
+    await writtenPost();
+
+    expect(mockReportError).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        message: "openrouter content.write failed: HTTP 401, code 401",
+      }),
+      expect.anything(),
+    );
+  });
+});
+
 describe("how much is written (integration)", () => {
   it("is thirty times a day, counting a post once and each new try once", async () => {
     await takePlaces(DAY - 2);
-    answerWriter({ x: () => written("x", { post: "No publisher here" }) });
+    answerWriter({ x: () => written("x", { post: "It was in an article." }) });
     const { id } = await writtenPost();
     expect((await rewrite(id)).status).toBe(httpStatus.OK);
     await runJobs();
@@ -621,7 +986,7 @@ describe("how much is written (integration)", () => {
 
   it("gives the place of a try that paid nothing back, but not of one that did", async () => {
     await takePlaces(DAY - 1);
-    await prisma.newsStory.update({ where: { id: storyId }, data: { article: CLOCK_ARTICLE } });
+    await storeArticle();
     answerWriter({ linkedin: () => refusedForFree(), x: () => refusedForFree() });
     const { id } = await writtenPost();
 
@@ -633,29 +998,76 @@ describe("how much is written (integration)", () => {
     expect((await rewrite(id)).status).toBe(httpStatus.TOO_MANY_REQUESTS);
   });
 
-  it("stops at the monthly amount, the article included", async () => {
-    await prisma.providerUsage.create({
-      data: {
-        costMicros: monthlyMaxMicros,
-        operation,
-        productId,
-        provider: "openrouter",
-        units: 1,
-      },
-    });
+  it("refuses a new post when the month has no room for each network, and takes no place", async () => {
+    await storeArticle();
+    await spend(monthlyMaxMicros - 2 * versionMaxCostMicros + 1);
+
+    await expect(create().then(refusalOf)).resolves.toEqual(MONTH_IS_FULL);
+    expect(sentJobs).toEqual([]);
+    await expect(list()).resolves.toEqual([]);
+    await takePlaces(DAY);
+  });
+
+  it("refuses one version when the month has no room for it, and takes no place", async () => {
+    await storeArticle();
+    const { id } = await seedPost(
+      organization.organizationId,
+      { linkedin: "Written" },
+      { storyId },
+    );
+    await spend(monthlyMaxMicros - versionMaxCostMicros + 1);
+
+    await expect(rewrite(id).then(refusalOf)).resolves.toEqual(MONTH_IS_FULL);
+    expect(sentJobs).toEqual([]);
+    expect(statesOf(await read(id))).toEqual({ linkedin: "ready", x: "missing" });
+    await takePlaces(DAY);
+  });
+
+  it("starts two versions while the month has room for two, and one while it has room for one", async () => {
+    await storeArticle();
+    const { id } = await seedPost(
+      organization.organizationId,
+      { linkedin: "Written" },
+      { storyId },
+    );
+    await spend(monthlyMaxMicros - 2 * versionMaxCostMicros);
+    expect(statesOf(await createdPost())).toEqual({ linkedin: "writing", x: "writing" });
+
+    await spend(versionMaxCostMicros);
+    await expect(create().then(refusalOf)).resolves.toEqual(MONTH_IS_FULL);
+    expect((await rewrite(id)).status).toBe(httpStatus.OK);
+    expect(sentJobs).toHaveLength(2);
+  });
+
+  it("starts only with room for an article that isn't stored yet, and then loses no version", async () => {
+    await spend(monthlyMaxMicros - 2 * versionMaxCostMicros - ARTICLE_MAX_MICROS + 1);
+    await expect(create().then(refusalOf)).resolves.toEqual(MONTH_IS_FULL);
+
+    await prisma.providerUsage.updateMany({ data: { costMicros: { decrement: 1 } } });
+    expect(statesOf(await writtenPost())).toEqual({ linkedin: "ready", x: "ready" });
+  });
+
+  it("stops at the monthly amount when it is reached after the click, the article included", async () => {
     const asked = answerWriter();
     const articles = answerArticle(CLOCK_ARTICLE);
+    const { id } = await createdPost();
+    await spend(monthlyMaxMicros);
+    await runJobs();
 
-    expect(statesOf(await writtenPost())).toEqual({ linkedin: "failed", x: "failed" });
+    expect(statesOf(await read(id))).toEqual({ linkedin: "failed", x: "failed" });
     expect([...asked, ...articles]).toEqual([]);
     expect(mockReportError).not.toHaveBeenCalled();
   });
 
-  it("reports an empty balance and a missing key once, not as errors", async () => {
+  it("reports an empty balance and a missing key once, not as errors, and asks no second time", async () => {
     const broke = () =>
-      Response.json({ error: { code: 402 } }, { status: httpStatus.PAYMENT_REQUIRED });
-    answerWriter({ linkedin: broke, x: broke });
+      Response.json(
+        { error: { code: 402 } },
+        { headers: { "Retry-After": "30" }, status: httpStatus.PAYMENT_REQUIRED },
+      );
+    const asked = answerWriter({ linkedin: broke, x: broke });
     await writtenPost();
+    expect(asked).toHaveLength(2);
     env.OPENROUTER_API_KEY = undefined;
     expect(statesOf(await writtenPost())).toEqual({ linkedin: "failed", x: "failed" });
 
@@ -752,14 +1164,14 @@ describe("editing a draft (integration)", () => {
 
     await dataOf(await call("PATCH", `/${id}/versions/x`, { text: "First" }));
     await dataOf(await call("PATCH", `/${id}/versions/x`, { text: "  Then \n\nthis  " }));
-    await dataOf(await call("PATCH", `/${id}`, { hasStoryLink: false }));
+    await dataOf(await call("PATCH", `/${id}`, { hasStoryLink: true }));
 
     const post = await read(id);
     expect(textOf(post, "x")).toBe("  Then \n\nthis  ");
     expect(textOf(post, "linkedin")).toBe(CLOCK_POSTS.linkedin);
-    expect(post.hasStoryLink).toBe(false);
+    expect(post.hasStoryLink).toBe(true);
     await dataOf(await call("PATCH", `/${id}/versions/linkedin`, { text: " " }));
-    await expect(list()).resolves.toMatchObject([{ hasStoryLink: false, words: "Then this" }]);
+    await expect(list()).resolves.toMatchObject([{ hasStoryLink: true, words: "Then this" }]);
     await dataOf(await call("PATCH", `/${id}/versions/x`, { text: "" }));
     await expect(list()).resolves.toMatchObject([{ words: null }]);
   });
@@ -841,12 +1253,5 @@ describe("another organization's posts (integration)", () => {
     await expect(stored()).resolves.toEqual(before);
     await expect(list()).resolves.toEqual([]);
     expect(sentJobs).toEqual([]);
-  });
-
-  it("are nobody's without the flag", async () => {
-    setFlag(false);
-
-    expect((await call("GET")).status).toBe(httpStatus.NOT_FOUND);
-    expect((await create()).status).toBe(httpStatus.NOT_FOUND);
   });
 });

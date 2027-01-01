@@ -137,7 +137,7 @@ export const organizationContentPostNotFoundResponse = {
 export const organizationContentWritingOffResponse = {
   content: { "application/json": { schema: ErrorResponseSchema } },
   description:
-    "Free content is switched off (`CONTENT_OFF`), or no account is connected to write for " +
+    "Social posts are switched off (`CONTENT_OFF`), or no account is connected to write for " +
     "(`CONTENT_ACCOUNT_REQUIRED`)",
 } as const;
 
@@ -150,15 +150,15 @@ export const organizationContentPostNotSentResponse = {
   content: { "application/json": { schema: ErrorResponseSchema } },
   description:
     "Nothing was sent: the post is already going out (`CONTENT_ALREADY_OUT`), a version is still " +
-    "being written, empty or too long (`CONTENT_NOT_READY`), free content is switched off " +
+    "being written, empty or too long (`CONTENT_NOT_READY`), social posts are switched off " +
     "(`CONTENT_OFF`), or no account is connected to post from (`CONTENT_ACCOUNT_REQUIRED`)",
 } as const;
 
 export const organizationContentWritingLimitResponse = {
   content: { "application/json": { schema: ErrorResponseSchema } },
   description:
-    "The organization had all of today's posts written (`CONTENT_WRITING_LIMIT_REACHED`), or the " +
-    "caller sent too many requests",
+    "The organization had all of today's posts written (`CONTENT_WRITING_LIMIT_REACHED`) or has " +
+    "used up its 30 days (`CONTENT_MONTHLY_LIMIT_REACHED`), or the caller sent too many requests",
 } as const;
 
 export const organizationSequenceNotFoundResponse = {

@@ -4,10 +4,9 @@ import { httpStatus, time } from "@huglead/shared/constants";
 import { type ContentDto, ContentResponseSchema } from "@huglead/shared/dtos";
 import { requireUser } from "../lib/context.js";
 import type { AppEnv } from "../lib/factory.js";
-import { isFeatureOn } from "../lib/feature-flags.js";
 import { userLimiter } from "../middlewares/limiter.middleware.js";
 import { requireOrganizationMembershipForShellOf } from "../middlewares/organization.middleware.js";
-import { contentService } from "../services/index.js";
+import { contentService, organizationPlanService } from "../services/index.js";
 import {
   invalidRequestResponse,
   OrganizationIdParamsSchema,
@@ -23,8 +22,8 @@ export const organizationContentGetRoute = createRoute({
     [httpStatus.OK]: {
       content: { "application/json": { schema: ContentResponseSchema } },
       description:
-        "Whether the caller has news and free content, and what they can post from: `off` when " +
-        "the feature isn't on for them",
+        "What the organization can post from, and how many drafts it has: `off` when it has no " +
+        "plan and no beta",
     },
     [httpStatus.BAD_REQUEST]: invalidRequestResponse,
     [httpStatus.NOT_FOUND]: organizationNotFoundResponse,
@@ -37,10 +36,11 @@ export const organizationContentGetHandler: RouteHandler<
 > = async (c) => {
   const { organizationId } = c.req.valid("param");
   const { id: userId } = requireUser(c);
-  await requireOrganizationMembershipForShellOf(organizationId, userId);
-  const data: ContentDto = (await isFeatureOn("free-content", userId))
-    ? await contentService.readContent(organizationId)
-    : { status: "off" };
+  const { access } = await requireOrganizationMembershipForShellOf(organizationId, userId);
+  const data: ContentDto =
+    organizationPlanService.resolveAccessState(access) === "restricted"
+      ? { status: "off" }
+      : await contentService.readContent(organizationId);
 
   return c.json({ success: true, data }, httpStatus.OK);
 };

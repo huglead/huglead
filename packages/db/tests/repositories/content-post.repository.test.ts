@@ -49,6 +49,7 @@ describe("ContentPostRepository on D1", () => {
       id: "cp_1",
       createdAt: MORNING,
       createdById: "u_1",
+      hasStoryLink: false,
       scheduledAt: TOMORROW,
     });
     await d1.client.contentVersion.create({
@@ -61,7 +62,7 @@ describe("ContentPostRepository on D1", () => {
       createdAt: MORNING,
       createdById: "u_1",
       discardedAt: null,
-      hasStoryLink: true,
+      hasStoryLink: false,
       scheduledAt: TOMORROW,
       status: "draft",
       story: { id: "s_1" },
@@ -276,7 +277,7 @@ describe("ContentPostRepository on D1", () => {
     });
   });
 
-  it("sends nothing out while free content is off, whichever way a post leaves", async () => {
+  it("sends nothing out while social posts are off, whichever way a post leaves", async () => {
     const scheduled = { scheduledAt: NOON, status: "scheduled" } as const;
     const turn = async (isOn: boolean) =>
       d1.client.contentSettings.upsert({
@@ -351,7 +352,7 @@ describe("ContentPostRepository on D1", () => {
       });
 
       await expect(posts().listDue({ ...DUE, limit: 1 })).resolves.toEqual([
-        { id: "cp_1", organizationId: "t_1", scheduledAt: NOON, scheduledById: "u_1" },
+        { id: "cp_1", organizationId: "t_1", scheduledAt: NOON },
       ]);
       await expect(dueIds()).resolves.toEqual(["cp_1", "cp_2"]);
       await expect(dueIds({ after: "cp_1" })).resolves.toEqual(["cp_2"]);
@@ -511,9 +512,10 @@ describe("ContentPostRepository on D1", () => {
     await expect(posts().findOfOrganization(mine)).resolves.toBeNull();
     await expect(posts().findById("cp_1")).resolves.toMatchObject({ discardedAt: NOON });
 
-    await expect(posts().restore(theirs)).resolves.toBe(false);
+    await expect(posts().restore(theirs, MORNING)).resolves.toBe(false);
     await expect(posts().findOfOrganization(mine)).resolves.toBeNull();
-    await expect(posts().restore(mine)).resolves.toBe(true);
+    await expect(posts().restore(mine, NOON)).resolves.toBe(false);
+    await expect(posts().restore(mine, MORNING)).resolves.toBe(true);
     await expect(posts().findOfOrganization(mine)).resolves.toMatchObject({
       versions: [{ text: "Kept" }],
     });
@@ -537,7 +539,7 @@ describe("ContentPostRepository on D1", () => {
     for (const state of ["failed", "idle"] as const) {
       await d1.client.contentVersion.updateMany({ where: { network: "x" }, data: { state } });
       await expect(posts().discard(mine, NOON)).resolves.toBe(true);
-      await expect(posts().restore(mine)).resolves.toBe(true);
+      await expect(posts().restore(mine, MORNING)).resolves.toBe(true);
     }
 
     await expect(posts().findOfOrganization(mine)).resolves.toMatchObject({ status: "out" });
@@ -559,5 +561,40 @@ describe("ContentPostRepository on D1", () => {
     await d1.client.organization.update({ where: { id: "t_1" }, data: { deletedAt: NOON } });
     await posts().deleteOfDeletedOrganization("t_1");
     await expect(storedIds()).resolves.toEqual(["cp_theirs"]);
+  });
+
+  it("keeps the posts that still hold something at AdaptlyPost, unless it was published", async () => {
+    const versions = {
+      cp_draft: { adaptlyPostId: "ap_1", state: "failed" },
+      cp_empty: { adaptlyPostId: null, state: "failed" },
+      cp_out: { adaptlyPostId: "ap_2", state: "posted" },
+    } as const;
+
+    for (const [postId, version] of Object.entries(versions)) {
+      await seedPost(d1.client, postId, OURS, { discardedAt: MORNING });
+      await d1.client.contentVersion.createMany({
+        data: [
+          { ...version, network: "x", postId, writingStartedAt: MORNING },
+          { network: "linkedin", postId, writingStartedAt: MORNING },
+        ],
+      });
+    }
+
+    await posts().deleteDiscarded(NOON);
+    await expect(storedIds()).resolves.toEqual(["cp_draft"]);
+    await d1.client.organization.update({ where: { id: "t_1" }, data: { deletedAt: NOON } });
+    await posts().deleteOfDeletedOrganization("t_1");
+    await expect(storedIds()).resolves.toEqual(["cp_draft"]);
+    const { id: versionId } = await d1.client.contentVersion.findFirstOrThrow({
+      where: { postId: "cp_draft" },
+    });
+    await d1.client.contentOldPost.create({ data: { id: "ap_3", versionId } });
+    await d1.client.contentVersion.updateMany({ data: { adaptlyPostId: null } });
+    await posts().deleteOfDeletedOrganization("t_1");
+    await posts().deleteDiscarded(NOON);
+    await expect(storedIds()).resolves.toEqual(["cp_draft"]);
+    await d1.client.contentOldPost.deleteMany();
+    await posts().deleteOfDeletedOrganization("t_1");
+    await expect(storedIds()).resolves.toEqual([]);
   });
 });

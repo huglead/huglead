@@ -7,16 +7,17 @@ import {
   UserIcon,
 } from "@heroicons/react/24/outline";
 import { type LeadHeadDto, type RejectionCode, RejectionCodeSchema } from "@huglead/shared/dtos";
-import { Button, Chip, cn, Presence, Text } from "@huglead/ui";
+import { Chip, cn, Presence, Text } from "@huglead/ui";
 import { useState } from "react";
 import type { ChangeLead } from "../../hooks/useChangeLead";
 import { rejectionLabels, rejectionReasonOf } from "../../lib/changed-leads";
 import { RejectionNoteDialog } from "./RejectionNoteDialog";
+import { UndoRejectionButton } from "./UndoRejectionButton";
 
 interface RejectionAnswerProps {
   changeLead: ChangeLead;
   lead: Pick<LeadHeadDto, "name" | "rejectionCode" | "rejectionReason">;
-  onUndone: () => void;
+  onUndone?: () => void;
 }
 
 const REASON_ICONS: Record<RejectionCode, typeof UserIcon> = {
@@ -64,16 +65,9 @@ export function RejectionAnswer({ changeLead, lead, onUndone }: Readonly<Rejecti
           Other
         </Chip>
       </div>
-      <Button
-        color="neutral"
-        failedLabel="Try again"
-        onClick={() => change({ type: "undo_rejection" }, { onSuccess: onUndone })}
-        size="xs"
-        status={statusOf("undo_rejection")}
-        variant="plain"
-      >
-        Undo
-      </Button>
+      {onUndone === undefined ? null : (
+        <UndoRejectionButton changeLead={changeLead} onUndone={onUndone} size="xs" />
+      )}
       <Text className={cn(failed ? "text-fg-soft" : "sr-only")} role="status">
         {failed ? "The reason wasn't saved. Try again." : ""}
       </Text>

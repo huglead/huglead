@@ -81,7 +81,15 @@ function openAt(
   product: ProductDto,
   answers: Parameters<typeof createProductApi>[1] = {},
 ) {
-  window.history.replaceState(null, "", `/onboarding?organization=${ORGANIZATION_ID}&step=${step}`);
+  return openAddress(`organization=${ORGANIZATION_ID}&step=${step}`, product, answers);
+}
+
+function openAddress(
+  search: string,
+  product: ProductDto | null,
+  answers: Parameters<typeof createProductApi>[1] = {},
+) {
+  window.history.replaceState(null, "", `/onboarding?${search}`);
   const api = createProductApi(product, answers);
   mount(createElement(StrictMode, null, createElement(api.Provider, null, createElement(Screen))));
 
@@ -97,6 +105,10 @@ function run(action: () => void = () => undefined): Promise<void> {
 
 function stepInAddress(): string | null {
   return new URLSearchParams(window.location.search).get("step");
+}
+
+function websiteInAddress(): string | null {
+  return new URLSearchParams(window.location.search).get("website");
 }
 
 beforeEach(() => {
@@ -272,5 +284,66 @@ describe("useOnboardingStep", () => {
 
     expect(page.step).toBe("review");
     expect(stepInAddress()).toBe("review");
+  });
+});
+
+describe("a website in the address", () => {
+  const BY_HAND: ProductDto = { ...DESCRIBED, onboardingStep: "goals" };
+  const SAVED: ProductDto = { ...BY_HAND, website: "https://saved.example" };
+
+  it("stays there through a reload, until a website is saved", async () => {
+    openAddress("website=https://acme.example/", null);
+    await run();
+    expect(page).toMatchObject({ step: "website", website: "acme.example" });
+    expect([stepInAddress(), websiteInAddress()]).toEqual(["website", "acme.example"]);
+
+    unmountAll();
+    const api = openAddress(window.location.search.slice(1), null);
+    await run();
+    expect(page).toMatchObject({ step: "website", website: "acme.example" });
+
+    await api.store({ ...SAVED, onboardingStep: "website", status: "building" });
+    await run();
+    expect(page).toMatchObject({ step: "website", website: null });
+    expect([stepInAddress(), websiteInAddress()]).toEqual(["website", null]);
+  });
+
+  it("leaves with the next step, and does not come back with the website step", async () => {
+    openAddress("website=acme.example", { ...DESCRIBED, onboardingStep: "website" });
+    await run();
+    expect(websiteInAddress()).toBe("acme.example");
+
+    await run(() => page.goTo("profile"));
+    expect([stepInAddress(), websiteInAddress()]).toEqual(["profile", null]);
+
+    await run(() => page.goTo("website"));
+    expect(page).toMatchObject({ step: "website", website: null });
+  });
+
+  it("opens the website step of a setup that has no website yet, also after a reload", async () => {
+    openAddress("website=acme.example", BY_HAND);
+    await run();
+    expect(page).toMatchObject({ step: "website", website: "acme.example" });
+
+    unmountAll();
+    openAddress(window.location.search.slice(1), BY_HAND);
+    await run();
+    expect(page).toMatchObject({ step: "website", website: "acme.example" });
+  });
+
+  it("moves nobody who saved a website, and is dropped", async () => {
+    openAddress("website=acme.example", SAVED);
+    await run();
+
+    expect(page).toMatchObject({ step: "goals", website: null });
+    expect([stepInAddress(), websiteInAddress()]).toEqual(["goals", null]);
+  });
+
+  it("is dropped when it can't be public", async () => {
+    openAddress("website=localhost", null);
+    await run();
+
+    expect(page).toMatchObject({ step: "website", website: null });
+    expect(websiteInAddress()).toBeNull();
   });
 });

@@ -7,7 +7,6 @@ import { sentJobs, settleBackgroundWork } from "../helpers/cloudflare-workers.js
 import { setUpAdaptlyPost } from "../helpers/content-accounts.js";
 import { batchOf, delivery } from "../helpers/engine-batch.js";
 import type { FakeAdaptlyAccount, FakeAdaptlyPost } from "../helpers/fake-adaptlypost.js";
-import { routeFetch } from "../helpers/fetch-routes.js";
 import {
   endPlan,
   type OrganizationRoster,
@@ -34,7 +33,6 @@ vi.mock("../../src/lib/error-reporting.js", async (importOriginal) => ({
 }));
 
 const { app } = await import("../../src/app.js");
-const { env } = await import("../../src/env.js");
 const { prisma, repositories } = await import("@huglead/db");
 const { consumeEngineBatch } = await import("../../src/engine/consumer.js");
 const { sendDuePosts } = await import("../../src/engine/content-posts/due-posts.js");
@@ -44,7 +42,6 @@ const web = sessionClient(app, mockGetSession);
 
 const NOW = new Date("2027-01-12T09:00:00.000Z");
 const TOMORROW = "2027-01-13T10:00:00.000Z";
-const FLAGS_URL = "https://eu.i.posthog.com/flags?v=2";
 const WORDS = {
   linkedin: "The clock stays four minutes wrong.",
   x: "Four minutes wrong, for good.",
@@ -160,8 +157,6 @@ afterEach(async () => {
   vi.useRealTimers();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
-  env.FEATURE_FLAGS_ON = [];
-  env.POSTHOG_KEY = undefined;
   await removeSeededOrganizations();
 });
 
@@ -292,24 +287,18 @@ describe("scheduling a post (integration)", () => {
     ]);
   });
 
-  it("belongs to its own organization, and to people with the flag", async () => {
+  it("belongs to its own organization", async () => {
     const other = await seedPaidOrganization();
     const theirs = await seedPost(other.organizationId, WORDS, {
       scheduledAt: new Date(TOMORROW),
       status: "scheduled",
     });
-    const mine = await scheduled();
 
     expect((await schedule(theirs.id)).status).toBe(httpStatus.NOT_FOUND);
     expect((await unschedule(theirs.id)).status).toBe(httpStatus.NOT_FOUND);
     await expect(repositories.contentPost.findById(theirs.id)).resolves.toMatchObject({
       status: "scheduled",
     });
-
-    env.FEATURE_FLAGS_ON = [];
-    expect((await schedule(mine)).status).toBe(httpStatus.NOT_FOUND);
-    expect((await unschedule(mine)).status).toBe(httpStatus.NOT_FOUND);
-    expect((await callContent("PATCH", "", { isOn: false })).status).toBe(httpStatus.NOT_FOUND);
   });
 });
 
@@ -359,6 +348,7 @@ describe("taking a scheduled post back (integration)", () => {
 
   it("holds a discarded post, and Undo brings it back scheduled", async () => {
     const id = await scheduled();
+    vi.setSystemTime(Date.parse(TOMORROW) - time.ONE_HOUR);
     await dataOf(await call("DELETE", `/${id}`));
     await runCronAt(TOMORROW);
     expect(liveTexts()).toEqual([]);
@@ -371,14 +361,6 @@ describe("taking a scheduled post back (integration)", () => {
 });
 
 describe("a scheduled post that may not go out (integration)", () => {
-  const flags = (answer: () => Promise<Response>) => {
-    env.FEATURE_FLAGS_ON = [];
-    env.POSTHOG_KEY = "phc_test";
-    routeFetch(FLAGS_URL, answer);
-  };
-  const flagIsOn = () => {
-    env.FEATURE_FLAGS_ON = ["free-content"];
-  };
   const membership = () => ({
     organizationId_userId: {
       organizationId: organization.organizationId,
@@ -398,20 +380,6 @@ describe("a scheduled post that may not go out (integration)", () => {
       start: async () => {
         await setConnected("linkedin", false);
         await setConnected("x", false);
-      },
-    },
-    {
-      end: async () => flagIsOn(),
-      name: "the flag is off for the person who scheduled it",
-      start: async () => {
-        flags(async () => Response.json({ flags: {} }));
-      },
-    },
-    {
-      end: async () => flagIsOn(),
-      name: "PostHog can't be asked",
-      start: async () => {
-        flags(async () => Promise.reject(new TypeError("fetch failed")));
       },
     },
     {

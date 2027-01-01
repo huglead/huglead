@@ -1,18 +1,61 @@
-import { HERO_PHOTO } from "./landing-photos";
-import { LandingNightfall } from "./LandingNightfall";
-import { LandingPhoto } from "./LandingPhoto";
+import { cn } from "@huglead/ui";
+import { DARK_SYSTEM_QUERY } from "../../lib/theme";
+import darkLandscape from "../living-range/assets/dark-dawn-landscape.avif";
+import darkPortrait from "../living-range/assets/dark-dawn-portrait.avif";
+import lightLandscape from "../living-range/assets/light-gold-landscape.avif";
+import lightPortrait from "../living-range/assets/light-gold-portrait.avif";
+import { washProperties } from "../living-range/wash";
+
+const portraitQueries = ["(aspect-ratio < 5/4)", "(width < 694.5px) and (height < 434px)"];
+
+const scrimClassName = cn(
+  "absolute inset-0 bg-radial-[44rem_20rem_at_50%_min(42%,37rem)] from-scene-shade/55 to-transparent",
+);
+
+const sources = [
+  {
+    media: portraitQueries.map((query) => `${DARK_SYSTEM_QUERY} and ${query}`).join(", "),
+    still: darkPortrait,
+  },
+  { media: DARK_SYSTEM_QUERY, still: darkLandscape },
+  { media: portraitQueries.join(", "), still: lightPortrait },
+];
 
 export function LandingHeroBackdrop() {
   return (
-    <div className="absolute inset-0 -z-1 overflow-clip to-auth-day">
-      <LandingNightfall className="bg-linear-to-b from-landing-sky-top to-landing-sky to-40%">
-        <div className="absolute top-34 left-1/2 h-191 w-160 -translate-x-1/2 mask-[linear-gradient(transparent,black_170px,black_80%,transparent)] sm:top-15 sm:h-240 sm:w-[max(1440px,100%)] sm:mask-[linear-gradient(transparent,black_220px,black_80%,transparent)]">
-          <LandingPhoto alt="" photo={HERO_PHOTO} priority />
-        </div>
-      </LandingNightfall>
-      <div className="absolute top-99 left-1/2 h-60 w-full -translate-x-1/2 bg-linear-to-b from-transparent via-landing-peach/55 via-52% to-transparent mask-[linear-gradient(90deg,transparent,black_85%)] mix-blend-multiply sm:top-100 sm:h-82.5 sm:w-[max(1440px,100%)] sm:mask-[linear-gradient(90deg,transparent_12%,black_78%)]" />
-      <div className="absolute top-99 left-1/2 h-60 w-full -translate-x-1/2 bg-linear-to-b from-transparent via-landing-afterglow via-52% to-transparent mask-[linear-gradient(90deg,transparent,black_85%)] sm:top-100 sm:h-82.5 sm:w-[max(1440px,100%)] sm:mask-[linear-gradient(90deg,transparent_12%,black_78%)]" />
-      <div className="absolute inset-x-0 top-[calc(100%-210px)] h-60 bg-linear-to-b from-transparent via-landing-fog/55 via-[112px] to-landing-fog to-[201px] motion-safe:animate-landing-fog sm:top-[calc(100%-200px)] sm:via-[109px] sm:to-[196px]" />
+    <div
+      aria-hidden="true"
+      className="absolute top-0 left-0 -z-1 h-[min(100%,100lvh)] w-screen overflow-clip to-auth-day"
+    >
+      <picture
+        className="landing-scene scene-wash"
+        style={washProperties([
+          { name: "gold", theme: "light" },
+          { name: "dawn", theme: "dark" },
+        ])}
+      >
+        {sources.map(({ media, still }) => (
+          <source
+            height={still.height}
+            key={media}
+            media={media}
+            srcSet={still.src}
+            type="image/avif"
+            width={still.width}
+          />
+        ))}
+        <img
+          alt=""
+          decoding="async"
+          fetchPriority="high"
+          height={lightLandscape.height}
+          loading="eager"
+          src={lightLandscape.src}
+          width={lightLandscape.width}
+        />
+      </picture>
+      <div className={scrimClassName} />
+      <div className="absolute inset-x-0 bottom-0 h-52 bg-linear-to-b from-transparent to-landing-scene-low" />
     </div>
   );
 }

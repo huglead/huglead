@@ -4,7 +4,7 @@ import { CheckIcon } from "@heroicons/react/24/outline";
 import { Button, Text } from "@huglead/ui";
 import { useAfterPageData } from "../../hooks/useAfterPageData";
 import { useSending } from "../../hooks/useSending";
-import { mayUseSending } from "../../lib/organization-pages";
+import { hasFullAccess } from "../../lib/organization-pages";
 import { useActiveOrganization } from "../../providers/ActiveOrganizationProvider";
 
 interface AcceptedLeadsProps {
@@ -15,7 +15,7 @@ export function AcceptedLeads({ onOpenLead }: Readonly<AcceptedLeadsProps>) {
   const organization = useActiveOrganization();
   const isAfterPageData = useAfterPageData();
   const { data: sending } = useSending(organization.id, {
-    enabled: isAfterPageData && mayUseSending(organization),
+    enabled: isAfterPageData && hasFullAccess(organization),
   });
 
   if (sending?.status !== "on" || sending.accepted.length === 0) {

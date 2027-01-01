@@ -1,7 +1,8 @@
 import { SignalSource } from "@huglead/db";
-import { time } from "@huglead/shared/constants";
+import { contentLimits, time } from "@huglead/shared/constants";
 import { describe, expect, it } from "vitest";
 import { engineConstants } from "../../../src/engine/constants.js";
+import { linkedinPrompt } from "../../../src/engine/content/linkedin-prompt.js";
 
 describe("engineConstants", () => {
   it.each(Object.values(SignalSource))(
@@ -44,6 +45,28 @@ describe("engineConstants", () => {
         steps.account.maxCostMicros +
         steps.accountQuestion.maxCostMicros,
     ).toBe(2_000);
+  });
+
+  it("has time for the article and every try at a post before the post counts as failed", () => {
+    const { article, savingMs, stalledAfterMs, tries, tryTimeoutMs } =
+      engineConstants.contentWriting;
+
+    expect(article.timeoutMs + tries * tryTimeoutMs + savingMs).toBeLessThan(stalledAfterMs);
+  });
+
+  it("sets aside enough for every try at a post to have the longest input and answer", () => {
+    const { article, maxPostsShown, maxPrice, maxTokens, tries, versionMaxCostMicros } =
+      engineConstants.contentWriting;
+    const charactersPerToken = 3;
+    const postsShown = maxPostsShown.fromSameStory + maxPostsShown.recent + 1;
+    const characters =
+      linkedinPrompt.length +
+      article.maxLength +
+      postsShown * contentLimits.MAX_SAVED_TEXT_LENGTH.linkedin;
+    const tryMicros =
+      (characters / charactersPerToken) * maxPrice.prompt + maxTokens * maxPrice.completion;
+
+    expect(tries * tryMicros).toBeLessThanOrEqual(versionMaxCostMicros);
   });
 
   it("gives up on every step before the search counts as lost", () => {

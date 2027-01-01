@@ -61,7 +61,7 @@ test("a member connects LinkedIn and X, edits a draft, schedules it, takes it ba
 
     await test.step("connects LinkedIn and X on AdaptlyPost's page", async () => {
       await page.goto(routes.organizationHome(slug));
-      await sidebarLink(page, "Free content 1 draft").click();
+      await sidebarLink(page, "Social posts 1 draft").click();
       const connect = button(page, "Connect an account");
       await expectHydrated(connect, "the note about the accounts");
       await connect.click();
@@ -80,9 +80,11 @@ test("a member connects LinkedIn and X, edits a draft, schedules it, takes it ba
       await expect(accounts).toHaveCount(0);
     });
 
-    await test.step("edits the draft and schedules it", async () => {
+    await test.step("edits the draft, adds the story's link and schedules it", async () => {
       await drafts.getByRole("link").click();
       await expect(post.getByRole("textbox")).toHaveValue(/^Fourteen working days a year\./);
+      await button(post, "Add story link").click();
+      await expect(button(post, "Remove the story link")).toBeVisible();
       await post.getByRole("textbox").fill(words);
       await expect(post.getByText("Saved", { exact: true })).toBeVisible();
       await pressMainButton(page, post, "Schedule");

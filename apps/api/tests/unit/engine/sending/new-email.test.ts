@@ -290,6 +290,14 @@ describe("receivedJobOf", () => {
     expect(Buffer.byteLength(JSON.stringify(job))).toBeLessThan(MAX_QUEUE_BYTES);
   });
 
+  it("cuts a subject at 1000 characters, before an emoji that doesn't fit", () => {
+    const family = "\u{1F469}\u200D\u{1F469}\u200D\u{1F467}";
+    const subjectOf = (subject: string) => jobOf({ ...ANSWER, subject })?.message.subject;
+
+    expect(subjectOf("a".repeat(3000))).toBe("a".repeat(1000));
+    expect(subjectOf(`${"a".repeat(995)}${family}`)).toBe("a".repeat(995));
+  });
+
   it("never takes mail that names none of our emails, whatever shape it has", () => {
     const shapes = fc.oneof(fc.anything(), fc.string(), fc.constant(undefined));
     const mail = fc.record({

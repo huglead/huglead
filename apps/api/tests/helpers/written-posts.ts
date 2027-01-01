@@ -12,6 +12,7 @@ export const CLOCK_STORY: StorySource = {
   offer: "30 days free, then $79 a month",
   previousPosts: [],
   publisher: "The Fen Gazette",
+  speaker: "person",
   text: CLOCK_ARTICLE,
   title: "Village keeps its clock wrong",
 };
@@ -19,12 +20,12 @@ export const CLOCK_STORY: StorySource = {
 export const CLOCK_POSTS: Readonly<Record<ContentNetwork, string>> = {
   linkedin:
     "A parish looked at a free repair for its church clock and turned it down.\n\n" +
-    "The hands have been 4 minutes ahead since 1957, The Fen Gazette says, and 112 people wanted " +
-    "them to stay there. Nobody in the village misses a bus because of it.\n\n" +
-    "We like that. Everyone agreeing on a time probably matters more than the time being right.",
+    "The hands have been 4 minutes ahead since 1957.\n\n" +
+    "112 people wanted them to stay there, and nobody in the village misses a bus because of it.\n\n" +
+    "I'd have voted with them. Everyone agreeing on a time matters more than the time being right.",
   x:
-    "A parish turned down a free repair for a clock that is 4 minutes fast, says The Fen Gazette. " +
-    "Everybody being wrong together works better than we expected.",
+    "A parish turned down a free repair for a clock that is 4 minutes fast. " +
+    "Everybody being wrong together works better than I expected",
 };
 
 export const CLOCK_FACT = {

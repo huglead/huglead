@@ -325,10 +325,13 @@ test("a member sends an email from the lead, reads why one wasn't sent, never ge
       ]),
     );
 
-    await test.step("connects a mailbox from the lead's email", async () => {
+    await test.step("connects a mailbox from the lead's email, which isn't sent before", async () => {
       const panel = await openEmail(page, slug, FIRST_LEAD);
-      await expect(panel.getByRole("link", { exact: true, name: "Open email" })).toBeVisible();
-      await panel.getByRole("link", { name: "Connect email to send it from here" }).click();
+      await panel.getByRole("button", { exact: true, name: "Send email" }).click();
+      const prompt = page.getByRole("dialog", { exact: true, name: "Your email isn't connected" });
+      await expect(prompt).toBeVisible();
+      expect(await emailsSentTo(apiRequest, firstAddress)).toEqual([]);
+      await prompt.getByRole("link", { exact: true, name: "Connect email" }).click();
       await connectAccount(page, slug, "Email");
     });
 
@@ -347,6 +350,7 @@ test("a member sends an email from the lead, reads why one wasn't sent, never ge
       await expect(panel.getByText("Contacted", { exact: true })).toBeVisible();
       await expect(send).toHaveCount(0);
       await expect(panel.getByRole("button", { exact: true, name: "Undo" })).toHaveCount(0);
+      await expect(panel.getByRole("textbox")).toHaveCount(0);
       expect(await emailsSentTo(apiRequest, firstAddress)).toEqual([
         { plain_text: TEXT, subject: SUBJECT },
       ]);
@@ -429,14 +433,20 @@ test("a member connects LinkedIn, asks a stranger to connect, writes once they a
 
     await test.step("connects LinkedIn from the lead", async () => {
       await openLead(page, slug, SECOND_LEAD);
-      await expect(panel.getByRole("link", { exact: true, name: "Open profile" })).toBeVisible();
-      await panel.getByRole("link", { name: "Connect LinkedIn to send it from here" }).click();
+      await ask.click();
+      const prompt = page.getByRole("dialog", {
+        exact: true,
+        name: "Your LinkedIn isn't connected",
+      });
+      await expect(prompt).toBeVisible();
+      expect(await reached()).toEqual({ requests: 0, texts: [] });
+      await prompt.getByRole("link", { exact: true, name: "Connect LinkedIn" }).click();
       await connectAccount(page, slug, "LinkedIn");
     });
 
     await test.step("reads that LinkedIn's limit is reached, and asks with a new press", async () => {
       await openLead(page, slug, SECOND_LEAD);
-      await expect(panel.getByText("You aren't connected yet.")).toBeVisible();
+      await expect(ask).toBeVisible();
       await expect(write).toHaveCount(0);
       await apiRequest.post(`${fakeUnipileOrigin}/linkedin/next/refused`);
       await ask.click();
@@ -465,6 +475,7 @@ test("a member connects LinkedIn, asks a stranger to connect, writes once they a
       await expect(panel.getByText("Sent", { exact: true })).toBeVisible();
       await expect(panel.getByText("Contacted", { exact: true })).toBeVisible();
       await expect(write).toHaveCount(0);
+      await expect(panel.getByRole("textbox")).toHaveCount(0);
       expect(await reached()).toEqual({ requests: 1, texts: [DIRECT_TEXT] });
       await expect(line).toHaveCount(0);
     });

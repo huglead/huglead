@@ -43,10 +43,13 @@ export interface FakeAdaptlyAccount {
   id: string;
   platform: FakePlatform;
   status: "active" | "unauthorized";
+  supportsLinkedInFollowerSearch?: boolean;
   username: string | null;
 }
 
-export type FakeProfile = Partial<Pick<FakeAdaptlyAccount, "displayName" | "username">>;
+export type FakeProfile = Partial<
+  Pick<FakeAdaptlyAccount, "displayName" | "supportsLinkedInFollowerSearch" | "username">
+>;
 
 export type FakeOperation =
   | "DELETE connect-links"
@@ -108,13 +111,15 @@ export class FakeAdaptlyPost {
 
   public readonly app = new Hono();
 
+  public readonly answeredPosts = new Set<string>();
+
   public readonly links = new Map<string, FakeLink>();
 
   public readonly posts = new FakeAdaptlyPosts(this.accounts);
 
   public readonly requests: Request[] = [];
 
-  private readonly answers = new Map<FakeOperation, Answer[]>();
+  private readonly answers = new Map<string, Answer[]>();
 
   private late: LateRequest[] = [];
 
@@ -130,8 +135,15 @@ export class FakeAdaptlyPost {
         return refusedByFake(c, httpStatus.UNAUTHORIZED, "invalid_api_key");
       }
 
-      const answer = [...this.answers].find(([key]) => key === operationOf(c.req.raw));
-      return (answer?.[1].shift() ?? this.answerNormally)(next, request);
+      const operation = operationOf(c.req.raw);
+      const answer = this.answers.get(operation)?.shift() ?? this.answerNormally;
+      const answered = await answer(next, request);
+
+      if (operation === "POST social-posts" && answered === undefined) {
+        this.answeredPosts.add(String(Object(await c.res.clone().json()).postId));
+      }
+
+      return answered;
     });
     this.app.post(`${ADAPTLYPOST_PATH}/connect-links`, async (c) => this.createLink(c));
     this.app.delete(`${ADAPTLYPOST_PATH}/connect-links/:token`, (c) =>

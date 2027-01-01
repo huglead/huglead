@@ -111,6 +111,11 @@ async function submit(name = "Continue"): Promise<void> {
   await settle();
 }
 
+async function saveStep(name = "Continue"): Promise<void> {
+  click(buttonNamed(name));
+  await until(() => expect(onSaved).toHaveBeenCalledOnce());
+}
+
 async function searchSettles(): Promise<void> {
   await settle(450);
   await settle();
@@ -157,10 +162,8 @@ describe("the signals step", () => {
     const api = openStep(OnboardingSignalsStep, WRITTEN);
     expect(checked()).toEqual(["Funding"]);
 
-    await submit();
-
+    await saveStep();
     expect(api.saves()).toEqual([{ trackedEvents: ["funding"] }]);
-    expect(onSaved).toHaveBeenCalledOnce();
   });
 
   it("saves an empty choice", async () => {
@@ -168,8 +171,7 @@ describe("the signals step", () => {
     act(() => document.querySelector<HTMLElement>('[role="switch"]')?.click());
     expect(checked()).toEqual([]);
 
-    await submit();
-
+    await saveStep();
     expect(api.saves()).toEqual([{ trackedEvents: [] }]);
   });
 });
@@ -190,18 +192,18 @@ describe("the keywords step", () => {
     click(buttonNamed("Remove shop sign"));
     expect(suggested()).toEqual(["shop sign"]);
 
-    await submit();
+    await saveStep();
     expect(api.saves()).toEqual([{ keywords: ["cafe logo", "menu design"] }]);
   });
 
   it("stays usable while it looks for more, and keeps what was typed and added", async () => {
     let answerAsk: (value: unknown) => void = () => undefined;
-    openStep(OnboardingKeywordsStep, WRITTEN, {
+    const api = openStep(OnboardingKeywordsStep, WRITTEN, {
       [ASK]: () => new Promise((resolve) => (answerAsk = resolve)),
     });
 
     click(buttonNamed("Suggest more"));
-    await settle();
+    await until(() => expect(api.asks(ASK)).toBe(1));
     expect(buttonNamed("Suggesting\u2026").getAttribute("aria-busy")).toBe("true");
     click(buttonNamed("Add shop sign"));
     typeInto(inputNamed("Add keyword"), "half typed");
@@ -211,12 +213,11 @@ describe("the keywords step", () => {
       product: { ...WRITTEN, keywordSuggestions: ["shop sign", "menu design", "door sign"] },
       status: "found",
     });
-    await settle();
+    await until(() => expect(byRole("status")).toContain("More suggestions added."));
 
     expect(chosen()).toEqual(["cafe logo", "shop sign"]);
     expect(suggested()).toEqual(["menu design", "door sign"]);
     expect(inputNamed("Add keyword").value).toBe("half typed");
-    expect(byRole("status")).toContain("More suggestions added.");
     expect(buttonNamed("Suggest more")).toBeDefined();
   });
 
@@ -228,8 +229,9 @@ describe("the keywords step", () => {
     openStep(OnboardingKeywordsStep, WRITTEN, { [ASK]: () => Promise.resolve(answer) });
 
     click(buttonNamed("Suggest more"));
-    await settle();
-    expect(byRole("status").some((status) => status.startsWith(text))).toBe(true);
+    await until(() =>
+      expect(byRole("status").some((status) => status.startsWith(text))).toBe(true),
+    );
 
     typeInto(inputNamed("Add keyword"), "door sign");
     press("Enter");
@@ -247,10 +249,8 @@ describe("the keywords step", () => {
     const api = openStep(OnboardingKeywordsStep, WRITTEN);
     typeInto(inputNamed("Add keyword"), "door sign");
 
-    await submit("Continue without keywords");
-
+    await saveStep("Continue without keywords");
     expect(api.saves()).toEqual([{ keywords: [] }]);
-    expect(onSaved).toHaveBeenCalledOnce();
     expect(chosen()).toEqual([]);
     expect(inputNamed("Add keyword").value).toBe("");
   });
@@ -282,20 +282,19 @@ describe("a full list of keywords", () => {
     click(suggestion);
     await settle();
 
+    await until(() => expect(document.body.textContent).toContain("10 is the most you can add."));
     expect(chosen()).toEqual([...NINE, "shop sign"]);
     expect(inputNamed("Add keyword").value).toBe("door sign");
-    expect(document.body.textContent).toContain("10 is the most you can add.");
     expect(document.body.textContent).not.toContain("You already have");
 
     await submit();
+    await until(() => expect(document.activeElement).toBe(inputNamed("Add keyword")));
     expect(onSaved).not.toHaveBeenCalled();
     expect(api.saves()).toEqual([]);
-    expect(document.activeElement).toBe(inputNamed("Add keyword"));
 
     click(buttonNamed("Remove keyword 0"));
-    await submit();
+    await saveStep();
     expect(api.saves()).toEqual([{ keywords: [...NINE.slice(1), "shop sign", "door sign"] }]);
-    expect(onSaved).toHaveBeenCalledOnce();
   });
 });
 
@@ -305,10 +304,8 @@ describe("an agent who changes the keywords before the person continues", () => 
     click(buttonNamed("Add shop sign"));
 
     api.editElsewhere({ keywords: ["cafe logo", "from an agent"] });
-    await submit();
-
+    await saveStep();
     expect(api.saves()).toEqual([{ keywords: ["cafe logo", "from an agent", "shop sign"] }]);
-    expect(onSaved).toHaveBeenCalledOnce();
   });
 
   it("holds the step with a reason when there is no room for both", async () => {
@@ -319,17 +316,18 @@ describe("an agent who changes the keywords before the person continues", () => 
     api.editElsewhere({ keywords: [...nine, "from an agent"] });
     await submit();
 
+    await until(() =>
+      expect(document.body.textContent).toContain(
+        "Someone else added keywords, and only 10 fit. Remove 1 to save.",
+      ),
+    );
     expect(onSaved).not.toHaveBeenCalled();
     expect(api.saves()).toEqual([]);
     expect(chosen()).toEqual([...nine, "shop sign"]);
-    expect(document.body.textContent).toContain(
-      "Someone else added keywords, and only 10 fit. Remove 1 to save.",
-    );
 
     click(buttonNamed("Remove keyword 0"));
-    await submit();
+    await saveStep();
     expect(api.saves()).toEqual([{ keywords: [...nine.slice(1), "from an agent", "shop sign"] }]);
-    expect(onSaved).toHaveBeenCalledOnce();
   });
 });
 
@@ -376,6 +374,7 @@ describe("the competitors step", () => {
   async function searchFor(text: string): Promise<void> {
     typeInto(labelledInput("Name"), text);
     await searchSettles();
+    await until(() => expect(document.body.textContent).not.toContain("Searching\u2026"));
   }
 
   async function pick(): Promise<void> {
@@ -391,16 +390,15 @@ describe("the competitors step", () => {
     await addCompetitor("https://www.globex.example/about");
     expect(chosen()).toEqual(["Acme, Inc.", "globex.example"]);
     expect(byRole("status")).toContain("Added globex.example");
-    expect(document.activeElement).toBe(buttonNamed("Add competitor"));
+    await until(() => expect(document.activeElement).toBe(buttonNamed("Add competitor")));
     expect(api.paid()).toEqual([]);
     expect(onSaved).not.toHaveBeenCalled();
 
     click(buttonNamed("Remove globex.example"));
     expect(byRole("status")).toContain("Removed globex.example");
-    await submit();
-
-    expect(api.paid()).toEqual([]);
+    await saveStep();
     expect(api.saves()).toEqual([{ competitors: [{ ...EMPTY, name: "Acme, Inc." }] }]);
+    expect(api.paid()).toEqual([]);
   });
 
   it("searches once and looks up once for a picked company, and fills in the rest", async () => {
@@ -411,19 +409,20 @@ describe("the competitors step", () => {
     await searchFor("initech");
     expect(api.paid()).toEqual([SEARCH]);
     await pick();
+    await until(() =>
+      expect(fields()).toEqual([
+        "Initech",
+        "initech.example",
+        "linkedin.com/company/initech",
+        "@initechhq",
+      ]),
+    );
     expect(api.paid()).toEqual([SEARCH, DETAILS]);
-    expect(fields()).toEqual([
-      "Initech",
-      "initech.example",
-      "linkedin.com/company/initech",
-      "@initechhq",
-    ]);
     expect(byRole("listbox")).toEqual([]);
     await leaveDialog("Add");
-    await submit();
-
-    expect(api.paid()).toEqual([SEARCH, DETAILS]);
+    await saveStep();
     expect(api.saves()).toEqual([{ competitors: [INITECH] }]);
+    expect(api.paid()).toEqual([SEARCH, DETAILS]);
   });
 
   it("asks nothing again for the same company", async () => {
@@ -467,21 +466,22 @@ describe("the competitors step", () => {
     press("Escape");
     await settle(200);
 
+    await until(() => expect(document.activeElement).toBe(buttonNamed("Add competitor")));
     expect(byRole("dialog")).toEqual([]);
     expect(chosen()).toEqual([]);
-    expect(document.activeElement).toBe(buttonNamed("Add competitor"));
     expect(api.paid()).toEqual([SEARCH]);
   });
 
   it("lets a late answer fill only the fields that nobody typed in", async () => {
     let answer: (value: unknown) => void = () => undefined;
-    openStep(OnboardingCompetitorsStep, WRITTEN, {
+    const api = openStep(OnboardingCompetitorsStep, WRITTEN, {
       ...paying(),
       [DETAILS]: () => new Promise((resolve) => (answer = resolve)),
     });
     click(buttonNamed("Add competitor"));
     await searchFor("initech");
     await pick();
+    await until(() => expect(api.asks(DETAILS)).toBe(1));
     expect(labelledInput("Website").placeholder).toBe("Looking\u2026");
     expect(labelledInput("X").placeholder).toBe("Looking\u2026");
     typeInto(labelledInput("Website"), "initech.test");
@@ -506,12 +506,12 @@ describe("the competitors step", () => {
     click(buttonNamed("Add competitor"));
     await searchFor("initech");
     await pick();
+    await until(() => expect(api.asks(DETAILS)).toBe(1));
     await leaveDialog("Add");
     answer({ details: FOUND_DETAILS, status: "found" });
     await settle();
 
-    await submit();
-
+    await saveStep();
     expect(api.saves()).toEqual([
       { competitors: [{ ...EMPTY, linkedinUrl: PAGE, name: "Initech" }] },
     ]);
@@ -537,7 +537,7 @@ describe("the competitors step", () => {
     click(buttonNamed("Add competitor"));
     await searchFor("initech");
     await pick();
-    expect(byRole("status")).toContain(text);
+    await until(() => expect(byRole("status")).toContain(text));
 
     typeInto(labelledInput("X"), "@initech");
     await leaveDialog("Add");
@@ -572,7 +572,9 @@ describe("the competitors step", () => {
     await searchFor("initech");
     await pick();
 
-    expect(document.body.textContent).toContain('You already have "Initech Group".');
+    await until(() =>
+      expect(document.body.textContent).toContain('You already have "Initech Group".'),
+    );
     expect(api.paid()).toEqual([SEARCH]);
   });
 
@@ -583,13 +585,14 @@ describe("the competitors step", () => {
     expect(byRole("option")).toEqual(["Use https://www.linkedin.com/company/Initech/about"]);
 
     press("Enter");
-    await settle();
 
-    expect(fields().slice(0, 3)).toEqual([
-      "initech",
-      "initech.example",
-      "linkedin.com/company/initech",
-    ]);
+    await until(() =>
+      expect(fields().slice(0, 3)).toEqual([
+        "initech",
+        "initech.example",
+        "linkedin.com/company/initech",
+      ]),
+    );
     expect(api.paid()).toEqual([DETAILS]);
   });
 
@@ -610,10 +613,10 @@ describe("the competitors step", () => {
 
     expect(chosen()).toEqual(["Globex", "Initech Ltd"]);
     expect(byRole("status")).toContain("Changed Initech Ltd");
-    expect(document.activeElement).toBe(buttonNamed("Edit Initech Ltd"));
+    await until(() => expect(document.activeElement).toBe(buttonNamed("Edit Initech Ltd")));
     expect(api.paid()).toEqual([]);
 
-    await submit();
+    await saveStep();
     expect(api.saves()).toEqual([
       { competitors: [GLOBEX, { ...INITECH, name: "Initech Ltd", xHandle: "InitechNews" }] },
     ]);
@@ -630,9 +633,7 @@ describe("the competitors step", () => {
     press("Enter");
     typeInto(labelledInput("Website"), "hooli.example");
     await leaveDialog("Save");
-    await submit();
-
-    expect(api.paid()).toEqual([]);
+    await saveStep();
     expect(api.saves()).toEqual([
       {
         competitors: [
@@ -646,6 +647,7 @@ describe("the competitors step", () => {
         ],
       },
     ]);
+    expect(api.paid()).toEqual([]);
   });
 
   it.each([
@@ -690,7 +692,7 @@ describe("the competitors step", () => {
     expect(chosen()).toEqual([...names, "F"]);
     expect(document.body.textContent).toContain("6 is the most you can add.");
     const button = buttonNamed("Add competitor");
-    expect(document.activeElement).toBe(button);
+    await until(() => expect(document.activeElement).toBe(button));
     expect(button.getAttribute("aria-disabled")).toBe("true");
     click(button);
     expect(byRole("dialog")).toEqual([]);
@@ -711,8 +713,7 @@ describe("the competitors step", () => {
     expect(byRole("dialog")[0]).toContain("Edit Globex");
     await leaveDialog("Save");
     expect(chosen()).toEqual(["Hooli", "Initech", "Globex"]);
-    await submit();
-
+    await saveStep();
     expect(api.saves()).toEqual([
       { competitors: [hooli, INITECH, { ...GLOBEX, xHandle: "globex" }] },
     ]);
@@ -726,7 +727,7 @@ describe("the competitors step", () => {
     await api.store({ ...product, competitors: [GLOBEX, INITECH] });
     await leaveDialog("Add");
     expect(chosen()).toEqual(["Globex", "Initech", "Hooli"]);
-    await submit();
+    await saveStep();
 
     click(buttonNamed("Edit Globex"));
     await api.store({ ...product, competitors: [INITECH] });
@@ -756,6 +757,130 @@ describe("the competitors step", () => {
 
     expect(() => buttonNamed(hint)).toThrow();
     expect(document.querySelector("a[href='https://x.com/hooli']")?.textContent).toBe("X:@hooli");
+  });
+});
+
+describe("the logo of a competitor", () => {
+  const LOGO = "GET logo";
+  const STORED = "https://media.brand.dev/globex.png";
+  const STORED_SVG = "https://media.brand.dev/globex.svg";
+  const LOOKED_UP = "https://pbs.twimg.com/profile_images/7/globex_200x200.jpg";
+  const WATCHED = { ...GLOBEX, xHandle: "globex" };
+  const found = { [LOGO]: () => Promise.resolve({ logoUrl: LOOKED_UP, status: "found" }) };
+
+  function withCompetitors(...competitors: ProductDto["competitors"]): ProductDto {
+    return { ...WRITTEN, competitors };
+  }
+
+  function pictures(): string[] {
+    return [...document.querySelectorAll("img")].map(({ src }) => src);
+  }
+
+  async function lookUpSettles(): Promise<void> {
+    await settle(300);
+    await settle();
+  }
+
+  it("is looked up for a competitor without one, by every address it has", async () => {
+    const searches: string[] = [];
+    const api = openStep(
+      OnboardingCompetitorsStep,
+      withCompetitors(WATCHED, { ...WATCHED, domain: null, name: "Nameless", xHandle: null }),
+      {
+        [LOGO]: (_body, search) => {
+          searches.push(search.toString());
+          return found[LOGO]();
+        },
+      },
+    );
+    expect(pictures()).toEqual([]);
+    expect(document.body.textContent).toContain("GGlobex");
+
+    await lookUpSettles();
+    await until(() => expect(pictures()).toEqual([LOOKED_UP]));
+
+    expect(searches).toEqual(["name=Globex&domain=globex.example&xHandle=globex"]);
+    expect(api.saves()).toEqual([]);
+  });
+
+  it("is not looked up while the stored one loads, and is once that one is gone", async () => {
+    const api = openStep(
+      OnboardingCompetitorsStep,
+      withCompetitors({ ...WATCHED, logoUrl: STORED }),
+      found,
+    );
+    await lookUpSettles();
+    expect(pictures()).toEqual([STORED]);
+    expect(api.asks(LOGO)).toBe(0);
+
+    act(() => void document.querySelector("img")?.dispatchEvent(new Event("error")));
+    await lookUpSettles();
+    await until(() => expect(pictures()).toEqual([LOOKED_UP]));
+
+    act(() => void document.querySelector("img")?.dispatchEvent(new Event("error")));
+    await lookUpSettles();
+    expect(pictures()).toEqual([]);
+    expect(api.asks(LOGO)).toBe(1);
+  });
+
+  it("is looked up instead of a stored SVG, which never shows, even once the other one is gone", async () => {
+    const api = openStep(
+      OnboardingCompetitorsStep,
+      withCompetitors({ ...WATCHED, logoUrl: STORED_SVG }),
+      found,
+    );
+    expect(pictures()).toEqual([]);
+
+    await lookUpSettles();
+    await until(() => expect(pictures()).toEqual([LOOKED_UP]));
+
+    act(() => void document.querySelector("img")?.dispatchEvent(new Event("error")));
+    await lookUpSettles();
+    expect(pictures()).toEqual([]);
+    expect(document.body.textContent).toContain("GGlobex");
+    expect(api.asks(LOGO)).toBe(1);
+  });
+
+  it("is the letter instead of a stored SVG when nothing else is found", async () => {
+    const api = openStep(
+      OnboardingCompetitorsStep,
+      withCompetitors({ ...WATCHED, logoUrl: STORED_SVG }),
+      { [LOGO]: () => Promise.resolve({ logoUrl: null, status: "found" }) },
+    );
+    await lookUpSettles();
+
+    await until(() => expect(api.asks(LOGO)).toBe(1));
+    expect(pictures()).toEqual([]);
+    expect(document.body.textContent).toContain("GGlobex");
+  });
+
+  it.each([
+    ["nothing is found", { logoUrl: null, status: "found" }],
+    ["it is refused", { reason: "limit_reached", status: "refused" }],
+    ["it fails", undefined],
+    ["it is on another host", { logoUrl: "https://evil.example/globex.png", status: "found" }],
+  ])("stays the letter without a word when %s", async (_case, answer) => {
+    const api = openStep(OnboardingCompetitorsStep, withCompetitors(WATCHED), {
+      [LOGO]: () => Promise.resolve(answer),
+    });
+    const shown = document.body.textContent;
+
+    await lookUpSettles();
+
+    await until(() => expect(api.asks(LOGO)).toBe(1));
+    expect(pictures()).toEqual([]);
+    expect(document.body.textContent).toBe(shown);
+  });
+
+  it("is looked up in the review only once the row is opened", async () => {
+    const api = openStep(ReviewStep, withCompetitors(WATCHED), found);
+    await lookUpSettles();
+    expect(api.asks(LOGO)).toBe(0);
+
+    click(buttonNamed("CompetitorsGlobex"));
+
+    await lookUpSettles();
+    await until(() => expect(pictures()).toEqual([LOOKED_UP]));
   });
 });
 
@@ -810,9 +935,8 @@ describe("the review step", () => {
 
   it("saves the changes of several rows in one request, and nothing when none changed", async () => {
     const api = openStep(ReviewStep, WRITTEN);
-    await submit(CONFIRM);
+    await saveStep(CONFIRM);
     expect(api.saves()).toEqual([]);
-    expect(onSaved).toHaveBeenCalledOnce();
 
     click(row("Job titles"));
     typeInto(inputNamed("Add job title"), "Baker");
@@ -823,11 +947,11 @@ describe("the review step", () => {
     click(buttonNamed("Startup"));
     await submit(CONFIRM);
 
+    await until(() => expect(onSaved).toHaveBeenCalledTimes(2));
     expect(api.saves()).toEqual([
       { keywords: [], targetCompanyTypes: ["Startup"], targetTitles: ["Baker"] },
     ]);
     expect(row("Keywords").textContent).toBe("KeywordsNone");
-    expect(onSaved).toHaveBeenCalledTimes(2);
   });
 
   it("opens the row of the keywords again when something typed there can't be added", async () => {
@@ -839,20 +963,19 @@ describe("the review step", () => {
 
     await submit(CONFIRM);
 
+    await until(() => expect(document.activeElement).toBe(inputNamed("Add keyword")));
+    expect(panelOf("Keywords")?.hidden).toBe(false);
     expect(onSaved).not.toHaveBeenCalled();
     expect(api.saves()).toEqual([]);
-    expect(panelOf("Keywords")?.hidden).toBe(false);
-    expect(document.activeElement).toBe(inputNamed("Add keyword"));
     expect(inputNamed("Add keyword").value).toBe("?!");
 
     click(row("Keywords"));
     await submit(CONFIRM);
-    expect(panelOf("Keywords")?.hidden).toBe(false);
+    await until(() => expect(panelOf("Keywords")?.hidden).toBe(false));
 
     typeInto(inputNamed("Add keyword"), "");
     expect(panelOf("Keywords")?.hidden).toBe(false);
-    await submit(CONFIRM);
-    expect(onSaved).toHaveBeenCalledOnce();
+    await saveStep(CONFIRM);
   });
 
   it("opens the row of the locations when there is no room for an agent's one too", async () => {
@@ -868,32 +991,33 @@ describe("the review step", () => {
     api.editElsewhere({ targetLocations: [...nineteen, theirs] });
     await submit(CONFIRM);
 
+    await until(() =>
+      expect(panelOf("Locations")?.textContent).toContain(
+        "Someone else added locations, and only 20 fit. Remove 1 to save.",
+      ),
+    );
+    expect(panelOf("Locations")?.hidden).toBe(false);
     expect(onSaved).not.toHaveBeenCalled();
     expect(api.saves()).toEqual([]);
-    expect(panelOf("Locations")?.hidden).toBe(false);
-    expect(panelOf("Locations")?.textContent).toContain(
-      "Someone else added locations, and only 20 fit. Remove 1 to save.",
-    );
   });
 
   it("offers no second preview", async () => {
     openStep(ReviewStep, { ...WRITTEN, preview: "started" });
 
-    await submit("Confirm and continue");
-
-    expect(onSaved).toHaveBeenCalledOnce();
+    await saveStep("Confirm and continue");
   });
 
   it("stays with everything that was changed when the save fails", async () => {
-    openStep(ReviewStep, WRITTEN, { [SAVE]: () => Promise.resolve(undefined) });
+    const api = openStep(ReviewStep, WRITTEN, { [SAVE]: () => Promise.resolve(undefined) });
     click(row("Competitors"));
     await addCompetitor("Initech");
 
     await submit(CONFIRM);
 
+    await until(() => expect(api.saves()).toHaveLength(1));
+    await until(() => expect(buttonNamed(CONFIRM).disabled).toBe(false));
     expect(onSaved).not.toHaveBeenCalled();
     expect(row("Competitors").textContent).toBe("CompetitorsInitech");
     expect(chosen()).toContain("Initech");
-    expect(buttonNamed(CONFIRM).disabled).toBe(false);
   });
 });

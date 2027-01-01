@@ -13,6 +13,7 @@ import { emailHtmlOf, fillHtml, textRoleOf } from "@huglead/shared/sequence";
 import { claimPlaces, releasePlaces } from "../../lib/claim-places.js";
 import { plainTextOf } from "../../lib/web/html-page.js";
 import { draftingConstants } from "../drafting/constants.js";
+import { otherActionsOf } from "../drafting/draft.js";
 import { type StepTextKind, stepTextProblems, type WrittenText } from "../drafting/step-text.js";
 import { filledWith, templateDisclosure } from "../drafting/template-messages.js";
 import { plainValue, type TemplateValues, templateValuesOf } from "../drafting/template-values.js";
@@ -215,6 +216,7 @@ export async function wordsFor(
       grade: topGradeOf(lead, grades),
       kind,
       lead,
+      otherActions: post === undefined ? otherActionsOf(lead, grades) : [],
       ownText: wantedTextOf(settings),
       post: post ?? null,
       problemsOf,

@@ -29,6 +29,7 @@ export const routes = {
   forgotPassword: "/forgot-password",
   home: "/",
   homeOld: "/home-old",
+  homeWebsite: "/#website",
   invite: (token: string) => `/invite/${token}`,
   login: "/login",
   loginLinkSent: "/login-link-sent",
@@ -83,4 +84,5 @@ export const campaignQueryParams = {
 
 export const authQueryParams = {
   RETURN_PATH: "next",
+  WEBSITE: "website",
 } as const;

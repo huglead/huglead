@@ -5,6 +5,7 @@ import {
   ContentSendState,
   type ContentVersionWithPost,
   type HeldContentAccount,
+  type HeldContentVersion,
   repositories,
 } from "@huglead/db";
 import { httpStatus } from "@huglead/shared/constants";
@@ -23,6 +24,8 @@ import {
 
 const { publishArrivesWithinMs, triedForMs, unsureAfterMs } = engineConstants.contentPosting;
 
+const PLACEHOLDER = "Huglead is writing this post: ";
+
 type AnsweredStatuses = ReadonlySet<number | null>;
 
 const RATE_LIMITED: AnsweredStatuses = new Set([httpStatus.TOO_MANY_REQUESTS]);
@@ -35,7 +38,7 @@ const REFUSALS: AnsweredStatuses = new Set([
 
 const MAYBE_PUBLISHED: AnsweredStatuses = new Set([httpStatus.BAD_REQUEST, httpStatus.NOT_FOUND]);
 
-type SentVersion = ContentVersionWithPost & { adaptlyPostId: string };
+type SentVersion = ContentVersionWithPost & HeldContentVersion;
 
 function isOver(ms: number, since: Date | null): boolean {
   return Date.now() - Number(since) > ms;
@@ -125,8 +128,8 @@ async function leaveOut(version: ContentVersionWithPost): Promise<void> {
   }
 }
 
-async function removeOldPost(version: SentVersion): Promise<boolean> {
-  const { adaptlyPostId, network } = version;
+async function letOldPostGo(version: SentVersion): Promise<boolean> {
+  const { adaptlyPostId, id: versionId, network } = version;
   const old = await readPost(adaptlyPostId, network);
 
   if (old?.state === "published") {
@@ -134,15 +137,42 @@ async function removeOldPost(version: SentVersion): Promise<boolean> {
     return false;
   }
 
-  if (
-    old?.state === "waiting" ||
-    (old !== null && (await deletePost(adaptlyPostId)) === "publishing")
-  ) {
+  if (old?.state === "waiting") {
     await change(version, { publishAskedAt: new Date() });
     return false;
   }
 
+  await repositories.contentOldPost.add({ id: adaptlyPostId, versionId });
   return change(version, { adaptlyPostId: null });
+}
+
+async function letUnkeptDraftGo(adaptlyPostId: string, versionId: string): Promise<void> {
+  await reportFailure(
+    "content_draft_let_go",
+    async () => {
+      if (!(await repositories.contentOldPost.add({ id: adaptlyPostId, versionId }))) {
+        await deletePost(adaptlyPostId);
+      }
+    },
+    { versionId },
+  );
+}
+
+async function keepDraft(
+  version: ContentVersionWithPost,
+  draft: Pick<HeldContentVersion, "accountId" | "adaptlyPostId">,
+): Promise<boolean> {
+  let isKept = false;
+
+  try {
+    isKept = await change(version, draft);
+  } finally {
+    if (!isKept) {
+      await letUnkeptDraftGo(draft.adaptlyPostId, version.id);
+    }
+  }
+
+  return isKept;
 }
 
 async function storeDraft(
@@ -154,7 +184,7 @@ async function storeDraft(
 
   try {
     const adaptlyPostId = await createDraft({ accountId: adaptlyAccountId, link, text });
-    return (await change(version, { accountId, adaptlyPostId })) ? adaptlyPostId : null;
+    return (await keepDraft(version, { accountId, adaptlyPostId })) ? adaptlyPostId : null;
   } catch (err) {
     if (!isAnswer(err, REFUSALS)) {
       throw err;
@@ -169,20 +199,72 @@ function hasPost(version: ContentVersionWithPost): version is SentVersion {
   return version.adaptlyPostId !== null;
 }
 
+async function isLeavingFromEarlierTry(version: ContentVersionWithPost): Promise<boolean> {
+  let waitingId: string | null = null;
+
+  for (const { id: adaptlyPostId } of await repositories.contentOldPost.listOfVersion(version.id)) {
+    const old = await readPost(adaptlyPostId, version.network);
+
+    if (old?.state === "published") {
+      await change(version, { adaptlyPostId });
+      await repositories.contentVersion.markPosted({ adaptlyPostId, id: version.id }, old);
+      return true;
+    }
+
+    if (old?.state === "waiting" && old.isOnNetwork) {
+      waitingId = adaptlyPostId;
+    }
+  }
+
+  if (waitingId !== null) {
+    await change(version, {
+      accountId: null,
+      adaptlyPostId: waitingId,
+      publishAskedAt: new Date(),
+    });
+  }
+
+  return waitingId !== null;
+}
+
+async function newDraftFor(
+  version: ContentVersionWithPost,
+  account: HeldContentAccount,
+): Promise<string | null> {
+  return (await isLeavingFromEarlierTry(version)) ? null : storeDraft(version, account);
+}
+
+async function isReady(
+  { accountId, adaptlyPostId, network }: SentVersion,
+  account: HeldContentAccount,
+): Promise<boolean> {
+  if (accountId !== account.id) {
+    return false;
+  }
+
+  const held = await readPost(adaptlyPostId, network);
+
+  if (held?.state === "draft") {
+    return !held.texts.some((text) => text.startsWith(PLACEHOLDER));
+  }
+
+  return held !== null;
+}
+
 async function draftFor(
   version: ContentVersionWithPost,
   account: HeldContentAccount,
 ): Promise<string | null> {
   if (!hasPost(version)) {
-    return storeDraft(version, account);
+    return newDraftFor(version, account);
   }
 
-  if (version.accountId === account.id) {
+  if (await isReady(version, account)) {
     return version.adaptlyPostId;
   }
 
-  return (await removeOldPost(version))
-    ? storeDraft({ ...version, adaptlyPostId: null }, account)
+  return (await letOldPostGo(version))
+    ? newDraftFor({ ...version, adaptlyPostId: null }, account)
     : null;
 }
 
@@ -238,7 +320,7 @@ async function readProgress(version: SentVersion): Promise<AdaptlyPostProgress |
     return await readPost(version.adaptlyPostId, version.network);
   } catch (err) {
     if (isOver(unsureAfterMs, version.sendingSince)) {
-      return { state: "waiting" };
+      return { isOnNetwork: true, state: "waiting" };
     }
 
     throw err;

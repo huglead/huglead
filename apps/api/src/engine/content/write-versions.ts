@@ -1,10 +1,10 @@
-import { type ContentNetwork, type ContentPostWithStory, repositories } from "@huglead/db";
+import { ContentNetwork, type ContentPostWithStory, repositories } from "@huglead/db";
 import { time } from "@huglead/shared/constants";
 import { claimOnce } from "../../lib/claims.js";
-import { isFeatureOn } from "../../lib/feature-flags.js";
 import { engineConstants } from "../constants.js";
 import { reportFailure } from "../report-failure.js";
 import { askWithinCap } from "./capped-call.js";
+import type { Speaker } from "./linkedin-checks.js";
 import { readStory } from "./read-article.js";
 import { writeText, type WritingCompany, type WritingStory } from "./write-text.js";
 import {
@@ -18,20 +18,16 @@ interface WritingJob {
   company: WritingCompany;
   post: ContentPostWithStory;
   productId: string;
+  speaker: Speaker;
   startedAt: Date;
   story: WritingStory;
 }
 
 const { maxPostsShown, versionMaxCostMicros } = engineConstants.contentWriting;
 
-async function mayWrite(
-  { discardedAt, organizationId }: ContentPostWithStory,
-  userId: string,
-): Promise<boolean> {
+async function mayWrite({ discardedAt, organizationId }: ContentPostWithStory): Promise<boolean> {
   const settings = await repositories.contentSettings.findByOrganizationId(organizationId);
-  const isOn = settings?.isOn ?? true;
-
-  return discardedAt === null && isOn && (await isFeatureOn("free-content", userId));
+  return discardedAt === null && (settings?.isOn ?? true);
 }
 
 function waitingNetworks(
@@ -52,9 +48,16 @@ function waitingNetworks(
   );
 }
 
+async function speakerOf(organizationId: string): Promise<Speaker> {
+  const { linkedin: network } = ContentNetwork;
+  const account = await repositories.contentAccount.findConnected({ network, organizationId });
+
+  return account?.isCompanyPage === true ? "company" : "person";
+}
+
 async function writeVersion(
   network: ContentNetwork,
-  { company, post, productId, startedAt, story }: WritingJob,
+  { company, post, productId, speaker, startedAt, story }: WritingJob,
 ): Promise<boolean> {
   const { id: postId, organizationId, storyId } = post;
   const { answer: text, isFree } = await askWithinCap(
@@ -80,7 +83,7 @@ async function writeVersion(
 
       return writeText(
         network,
-        { company, postId, previousPosts, recentPosts, story },
+        { company, postId, previousPosts, recentPosts, speaker, startedAt, story },
         recordUsage,
       );
     },
@@ -106,9 +109,10 @@ async function writeAll(
   startedAt: Date,
 ): Promise<boolean> {
   const { organizationId, story } = post;
-  const [product, campaigns] = await Promise.all([
+  const [product, campaigns, speaker] = await Promise.all([
     repositories.product.findByOrganizationId(organizationId),
     repositories.campaign.listByOrganizationId(organizationId),
+    speakerOf(organizationId),
   ]);
 
   if (product === null) {
@@ -122,6 +126,7 @@ async function writeAll(
     company: { description: description ?? "", keyFeatures, name, offer, voice },
     post,
     productId,
+    speaker,
     startedAt,
     story: { ...story, text },
   };
@@ -130,7 +135,7 @@ async function writeAll(
   return isArticleFree && versions.every(Boolean);
 }
 
-export async function writeVersions(request: WritingRequest, userId: string): Promise<void> {
+export async function writeVersions(request: WritingRequest): Promise<void> {
   const post = await repositories.contentPost.findById(request.postId);
 
   if (
@@ -145,7 +150,7 @@ export async function writeVersions(request: WritingRequest, userId: string): Pr
   try {
     const networks = waitingNetworks(post, request);
 
-    if (networks.length > 0 && (await mayWrite(post, userId))) {
+    if (networks.length > 0 && (await mayWrite(post))) {
       isFree = await writeAll(post, networks, request.startedAt);
     }
   } finally {

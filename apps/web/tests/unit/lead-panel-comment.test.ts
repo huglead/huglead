@@ -14,6 +14,8 @@ import {
   ANSWERED_MS,
   answerWith,
   buttonsAt,
+  connectPopup,
+  emailRows,
   LEAD_ID,
   openLeadPanel,
   refuse,
@@ -212,16 +214,20 @@ describe("posting a comment from the lead", () => {
 });
 
 describe("a member who comments by hand", () => {
-  it("has the buttons of today and one link to connect LinkedIn", async () => {
+  it("is asked to connect LinkedIn when they press, and posts nothing", async () => {
     sending = sendingFrom("email", "connected");
     await openLeadPanel(answerCall);
+    expect(buttons()).toEqual(["Post comment", "Copy", "Mark as sent"]);
+    expect(emailRows()).toEqual([]);
 
-    expect(buttons()).toEqual([
-      "Copy",
-      "Open post",
-      "Mark as sent",
-      "Connect LinkedIn to post it from here",
-    ]);
+    click(buttonNamed("Post comment"));
+    await wait(ANSWERED_MS);
+
+    expect(connectPopup("LinkedIn")?.textContent).toBe(
+      "Your LinkedIn isn't connectedConnect it to send from Huglead.Connect LinkedIn",
+    );
+    expect(document.activeElement?.getAttribute("href")).toBe("/acme/settings/sending");
+    expect(presses).toEqual([]);
   });
 
   it("has only the buttons of today for a reply on another site", async () => {

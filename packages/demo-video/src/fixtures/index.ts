@@ -33,8 +33,15 @@ export interface DemoLead {
   source: SignalSource;
 }
 
+interface EarlierSignal {
+  hoursOld: number;
+  kind: SignalKind;
+  text: string;
+}
+
 interface LeadInput {
   company: string | null;
+  earlier?: readonly EarlierSignal[];
   hoursOld: number;
   industry?: string;
   kind: SignalKind;
@@ -106,8 +113,8 @@ const campaign: LeadSummaryDto["campaign"] = {
 };
 
 function buildLead(input: LeadInput, index: number): DemoLead {
-  const { company, hoursOld, industry, kind, location, message, name, post, role } = input;
-  const { score, signalText, source, whyNow } = input;
+  const { company, earlier = [], hoursOld, industry, kind, location, message, name } = input;
+  const { post, role, score, signalText, source, whyNow } = input;
   const username = slugOf(name);
   const profileUrl = `${SOURCE_SITES[source]}${username}`;
   const profile = { url: profileUrl, username };
@@ -139,6 +146,7 @@ function buildLead(input: LeadInput, index: number): DemoLead {
           company: null,
           email: null,
           linkedinUrl: null,
+          location: null,
           name: null,
           position: null,
           xUrl: null,
@@ -187,6 +195,15 @@ function buildLead(input: LeadInput, index: number): DemoLead {
           url: `${profileUrl}/post`,
           whyNow,
         },
+        ...earlier.map((signal, place) => ({
+          id: leadId(index, place + 2),
+          kind: signal.kind,
+          postedAt: hoursAgo(signal.hoursOld),
+          source,
+          text: signal.text,
+          url: `${profileUrl}/post-${String(place + 2)}`,
+          whyNow: null,
+        })),
       ],
       status: "ready",
       templateIssue: null,
@@ -201,6 +218,14 @@ function buildLead(input: LeadInput, index: number): DemoLead {
 const LEAD_INPUTS = {
   rachel: {
     company: "Brindlewick Cargo",
+    earlier: [
+      {
+        hoursOld: 140,
+        kind: "describing",
+        text: "Two hours of route planning before every shift.",
+      },
+      { hoursOld: 330, kind: "hiring", text: "We are hiring a dispatcher for our Portland depot." },
+    ],
     hoursOld: 2,
     industry: "Logistics and transport",
     kind: "asking",
@@ -217,7 +242,7 @@ const LEAD_INPUTS = {
       likes: 38,
       portrait: portraits.rachel,
       source: "linkedin",
-      text: "Our route spreadsheet breaks every Monday. What can replace it?",
+      text: "Our delivery routes live in a spreadsheet and it breaks every Monday. What can replace it?",
     },
     role: "Operations manager",
     score: 94,

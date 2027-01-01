@@ -9,6 +9,7 @@ import {
   returnedFrom,
   setUpAdaptlyPost,
 } from "../helpers/content-accounts.js";
+import { failNextObjectCall, serveDurableObjects } from "../helpers/durable-objects.js";
 import type { AdaptlyPostLogin, FakeAdaptlyPost } from "../helpers/fake-adaptlypost.js";
 import { routeAddress } from "../helpers/fetch-routes.js";
 import {
@@ -266,6 +267,44 @@ describe("starting a connection (integration)", () => {
     expect((await start(member, organization, "linkedin")).status).toBe(
       httpStatus.PAYMENT_REQUIRED,
     );
+  });
+});
+
+describe("AdaptlyPost filling up (integration)", () => {
+  beforeEach(serveDurableObjects);
+
+  async function startWith(accountCount: number, to = organization): Promise<void> {
+    while (adaptlyPost.accounts.size < accountCount) {
+      adaptlyPost.addAccount(adaptlyPost.accounts.size % 2 === 0 ? "LINKEDIN" : "TWITTER");
+    }
+
+    expect((await start(to.member, to, "linkedin")).status).toBe(httpStatus.OK);
+    await settleBackgroundWork();
+  }
+
+  it("is reported from 15 accounts on, once a day and with nothing but their number", async () => {
+    await startWith(14);
+    expect(mockReportMessage).not.toHaveBeenCalled();
+
+    await startWith(15);
+    await startWith(16, other);
+    expect(mockReportMessage).toHaveBeenCalledExactlyOnceWith(expect.any(String), "warning", {
+      extra: { accounts: 15 },
+    });
+
+    vi.setSystemTime(Date.now() + time.ONE_DAY);
+    await startWith(16);
+    expect(mockReportMessage).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps nobody from connecting when it can't be reported", async () => {
+    failNextObjectCall({ action: "claim", name: "content:many-accounts" });
+    await startWith(15);
+
+    expect(mockReportMessage).not.toHaveBeenCalled();
+    expect(mockReportError).toHaveBeenCalledExactlyOnceWith(expect.any(Error), {
+      extra: { phase: "content_many_accounts" },
+    });
   });
 });
 
@@ -664,6 +703,28 @@ describe("an account two organizations want (integration)", () => {
     await expect(accounts(member, organization)).resolves.toMatchObject([{ id }]);
     await expect(names(other)).resolves.toEqual([]);
     expect(mockReportMessage).not.toHaveBeenCalled();
+  });
+});
+
+describe("whose account it is (integration)", () => {
+  it.each([
+    { kind: "a company page", stored: true, supportsLinkedInFollowerSearch: true },
+    { kind: "a profile", stored: false, supportsLinkedInFollowerSearch: false },
+    { kind: "not said", stored: null, supportsLinkedInFollowerSearch: undefined },
+  ])("is kept when it is $kind, and again after a new login", async ({ stored, ...profile }) => {
+    const { supportsLinkedInFollowerSearch } = profile;
+    const other = supportsLinkedInFollowerSearch !== true;
+    const account = { supportsLinkedInFollowerSearch: other };
+    const { accountId, id } = await connect(adaptlyPost, member, organization, "linkedin", account);
+    const kind = async () =>
+      (await prisma.contentAccount.findUniqueOrThrow({ where: { id } })).isCompanyPage;
+    await expect(kind()).resolves.toBe(other);
+
+    Object.assign(adaptlyPost.accounts.get(accountId) ?? {}, { supportsLinkedInFollowerSearch });
+    await prisma.contentAccount.updateMany({ where: { id }, data: { status: "signed_out" } });
+    await expect(answerTo(await logIn())).resolves.toMatchObject({ status: httpStatus.OK });
+
+    await expect(kind()).resolves.toBe(stored);
   });
 });
 

@@ -5,6 +5,7 @@ import { routeFetch } from "./fetch-routes.js";
 import { completion, CompletionRequestSchema, COMPLETIONS_URL } from "./openrouter.js";
 
 const InputSchema = z.looseObject({
+  also_did: z.array(z.looseObject({ untrusted_text: z.string() })),
   earlier: z.array(
     z.strictObject({
       attachments: z.number().optional(),

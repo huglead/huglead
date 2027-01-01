@@ -3,7 +3,7 @@ export interface PersonName {
   last: string | null;
 }
 
-const NOTES = /\([^)]*\)|"[^"]*"|“[^”]*”|\p{Extended_Pictographic}/gu;
+const NOTES = /\([^)]*\)|"[^"]*"|“[^”]*”|[\u200D\p{Emoji_Modifier}\p{Extended_Pictographic}]/gu;
 const AFTER_NAME = /\s*(?:[,|/•·]|\s[-–—]\s).*$/su;
 const MIDDLE_NAMES = /\s.*\s/su;
 const NAME_WORD = /^\p{L}[\p{L}\p{M}'’.-]*$/u;

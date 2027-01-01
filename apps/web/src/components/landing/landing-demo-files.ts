@@ -28,27 +28,27 @@ export const LANDING_DEMO_CUTS: LandingDemoCuts = {
   desktop: {
     height: 1080,
     poster: {
-      avif: cdnFile("demo-desktop-poster.eac895f9.avif"),
-      jpeg: cdnFile("demo-desktop-poster.a73fbd8c.jpg"),
+      avif: cdnFile("demo-desktop-poster.89253316.avif"),
+      jpeg: cdnFile("demo-desktop-poster.cdb706c2.jpg"),
     },
     still: {
-      avif: cdnFile("demo-desktop-still.88c477ff.avif"),
-      jpeg: cdnFile("demo-desktop-still.60c89705.jpg"),
+      avif: cdnFile("demo-desktop-still.c0bf68e6.avif"),
+      jpeg: cdnFile("demo-desktop-still.0ff18a08.jpg"),
     },
-    video: cdnFile("demo-desktop.c5c9d135.mp4"),
+    video: cdnFile("demo-desktop.2ce913b0.mp4"),
     width: 1920,
   },
   phone: {
     height: 1350,
     poster: {
-      avif: cdnFile("demo-phone-poster.832c2329.avif"),
-      jpeg: cdnFile("demo-phone-poster.bc4b923c.jpg"),
+      avif: cdnFile("demo-phone-poster.266b3280.avif"),
+      jpeg: cdnFile("demo-phone-poster.306a5690.jpg"),
     },
     still: {
-      avif: cdnFile("demo-phone-still.f175c7d0.avif"),
-      jpeg: cdnFile("demo-phone-still.18ff6230.jpg"),
+      avif: cdnFile("demo-phone-still.97c63e0c.avif"),
+      jpeg: cdnFile("demo-phone-still.818e8f25.jpg"),
     },
-    video: cdnFile("demo-phone.877a4924.mp4"),
+    video: cdnFile("demo-phone.f23e1730.mp4"),
     width: 1080,
   },
 };

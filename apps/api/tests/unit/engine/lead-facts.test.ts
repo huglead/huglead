@@ -39,6 +39,7 @@ const CONTACT = {
 const TYPED = {
   editedEmail: "robin@typed.example",
   editedLinkedinUrl: "https://linkedin.com/in/robin-typed",
+  editedLocation: "Porto, Portugal",
   editedName: "Robin Typed",
   editedPosition: "Owner",
   editedXUrl: "https://x.com/robin_typed",
@@ -75,6 +76,7 @@ describe("who a lead is", () => {
       company: "Orbit",
       email: "robin@typed.example",
       linkedinUrl: "https://linkedin.com/in/robin-typed",
+      location: "Porto, Portugal",
       name: "Robin Typed",
       role: "Owner",
       xUrl: "https://x.com/robin_typed",

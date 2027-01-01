@@ -28,7 +28,6 @@ export const ADAPTLYPOST_SECRET = "adaptlypost-webhook-secret";
 type OrganizationId = Pick<OrganizationRoster, "organizationId">;
 
 export function setUpAdaptlyPost(): FakeAdaptlyPost {
-  env.FEATURE_FLAGS_ON = ["free-content"];
   env.ADAPTLYPOST_API_KEY = ADAPTLYPOST_KEY;
   env.ADAPTLYPOST_WEBHOOK_SECRET = ADAPTLYPOST_SECRET;
 

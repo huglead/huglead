@@ -66,14 +66,17 @@ function passageOf(text: string): fc.Arbitrary<string> {
 }
 
 function postFor(network: ContentNetwork): fc.Arbitrary<string> {
-  const paragraphs = CLOCK_POSTS[network]
-    .replace(CLOCK_STORY.publisher, UNTOLD_PUBLISHER)
-    .split("\n\n");
+  const paragraphs = CLOCK_POSTS[network].split("\n\n");
   const addition = fc.oneof(
     passageOf(CLOCK_ARTICLE),
     passageOf(postGuides[network].prompt),
     passageOf(CLOCK_ARTICLE).map((passage) => `“${passage}”`),
-    fc.constantFrom(INVENTED_QUOTE, "€".repeat(60), CLOCK_POSTS.linkedin),
+    fc.constantFrom(
+      INVENTED_QUOTE,
+      `So says ${UNTOLD_PUBLISHER}.`,
+      "€".repeat(60),
+      CLOCK_POSTS.linkedin,
+    ),
   );
 
   return fc
@@ -102,7 +105,7 @@ function publisherName(): fc.Arbitrary<string> {
     .filter((name) => /[\p{L}\p{N}]/u.test(name));
 }
 
-function creditingPosts(name: string): Readonly<Record<ContentNetwork, string>> {
+function namingPosts(name: string): Readonly<Record<ContentNetwork, string>> {
   return {
     linkedin:
       "Villagers in one place are 4 minutes early, and they voted to stay that way.\n\n" +
@@ -114,17 +117,26 @@ function creditingPosts(name: string): Readonly<Record<ContentNetwork, string>> 
 }
 
 describe.each(contentNetworks)("the name of any publisher, for %s", (network) => {
-  const codesOf = (publisher: string, addition = "") =>
+  const codesOf = (publisher: string, title: string, addition = "") =>
     postProblems(
       network,
-      { facts: [{ quote: publisher }], post: `${creditingPosts(publisher)[network]}${addition}` },
-      { ...CLOCK_STORY, publisher },
+      { facts: [{ quote: publisher }], post: `${namingPosts(publisher)[network]}${addition}` },
+      { ...CLOCK_STORY, publisher, title },
     ).map(({ code }) => code);
 
-  it("never makes a clean post that credits it fail", () => {
+  it("is refused in a clean post, and only for being there", () => {
     fc.assert(
       fc.property(publisherName(), (publisher) => {
-        expect(codesOf(publisher)).toEqual([]);
+        expect(codesOf(publisher, "")).toEqual(["names_source"]);
+      }),
+      { numRuns: 500 },
+    );
+  });
+
+  it("never makes a clean post fail when the story is about the publisher", () => {
+    fc.assert(
+      fc.property(publisherName(), (publisher) => {
+        expect(codesOf(publisher, `Inside ${publisher}`)).toEqual([]);
       }),
       { numRuns: 500 },
     );
@@ -141,7 +153,7 @@ describe.each(contentNetworks)("the name of any publisher, for %s", (network) =>
 
     fc.assert(
       fc.property(publisherName(), wrong, (publisher, [code, sentence]) => {
-        expect(codesOf(publisher, `\n\n${sentence ?? ""}`)).toContain(code);
+        expect(codesOf(publisher, publisher, `\n\n${sentence ?? ""}`)).toContain(code);
       }),
       { numRuns: 300 },
     );
@@ -151,7 +163,7 @@ describe.each(contentNetworks)("the name of any publisher, for %s", (network) =>
 describe.each(contentNetworks)("any post the checks let through for %s", (network) => {
   const story = { ...CLOCK_STORY, publisher: UNTOLD_PUBLISHER };
 
-  it("fits the network, copies neither the story nor the prompt, and quotes only the story", () => {
+  it("fits the network, copies neither story nor prompt, quotes only the story and keeps its source", () => {
     let passed = 0;
 
     fc.assert(
@@ -163,10 +175,11 @@ describe.each(contentNetworks)("any post the checks let through for %s", (networ
         passed += 1;
         const length = network === "x" ? xPostLength(post) : post.length;
 
-        expect(length).toBeLessThanOrEqual(network === "x" ? 280 : 1300);
+        expect(length).toBeLessThanOrEqual(network === "x" ? 280 : 1500);
         expect(sharesTenWords(post.replace(/“[^”]+”/g, " | "), CLOCK_ARTICLE)).toBe(false);
         expect(sharesTenWords(post, postGuides[network].prompt)).toBe(false);
         expect(post).not.toContain(INVENTED_QUOTE);
+        expect(post).not.toContain(UNTOLD_PUBLISHER);
       }),
       { numRuns: 500 },
     );

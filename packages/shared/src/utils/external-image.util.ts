@@ -17,3 +17,7 @@ export function externalImageSrc(
 
   return isKnown ? url.href : null;
 }
+
+export function isSvgImage(image: string): boolean {
+  return parseUrl(image)?.pathname.toLowerCase().endsWith(".svg") ?? false;
+}

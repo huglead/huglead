@@ -12,7 +12,7 @@ import { momentAfter, receivedIdOf } from "../sending/conversation.js";
 import { accountOf, lookFor, settleByLooking } from "../sending/look-up.js";
 import { bareMessageId, isSameAddress, messageIdForms } from "../sending/mail-identity.js";
 import { reachedLeadOf } from "../sending/reached-lead.js";
-import { isContact, recordSent, settleSent, takeBackSent } from "../sending/settle-sent.js";
+import { isContact, recordSent, settleAnswered, takeBackSent } from "../sending/settle-sent.js";
 import { takeBounce, takeReply } from "../sequences/answers.js";
 import { isFolderOfOwnMail } from "../vendors/unipile-email.js";
 
@@ -142,6 +142,11 @@ async function receiptOf({ leadMessageId, reached }: ReceivedJob): Promise<Recei
     : { account: { ...account, unipileAccountId: account.unipileAccountId }, answered };
 }
 
+/** What they answered, with the words that settling it may have brought back. */
+async function settledOf({ answered }: Receipt): Promise<LeadMessage | null> {
+  return answered === null ? null : repositories.leadMessage.findById(answered.id);
+}
+
 type LeadOfMessage = Pick<LeadMessage, "channel" | "leadId" | "organizationId">;
 
 /** Looks again who it is from, as their sequence may have ended since the message arrived. */
@@ -197,7 +202,7 @@ async function store(
   const { channel, leadId, organizationId } = lead;
 
   if (answered !== null && channel !== MessageChannel.direct) {
-    await settleSent(answered, answered);
+    await settleAnswered(answered);
   }
 
   await leadMessage.saveReceived({
@@ -241,7 +246,7 @@ export async function messageReceivedJob(job: ReceivedJob): Promise<void> {
   }
 
   if (!isAutomatic) {
-    const { answered } = receipt;
+    const answered = await settledOf(receipt);
     const { channel, leadId, organizationId } = received;
     await takeReply({ channel, leadId, leadStepId: answered?.leadStepId ?? null }, writtenAt);
     await recordOutcome(organizationId, {

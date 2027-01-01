@@ -2,12 +2,14 @@ import { type LeadStep, prisma } from "@huglead/db";
 import { httpStatus, time } from "@huglead/shared/constants";
 import type { SequenceStep } from "@huglead/shared/dtos";
 import { sequenceLimits, updateStep } from "@huglead/shared/sequence";
+import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { draftingConstants } from "../../src/engine/drafting/constants.js";
 import { reserveMonthly } from "../../src/engine/monthly-cap.js";
 import { env } from "../../src/env.js";
 import { claimPlaces } from "../../src/lib/claim-places.js";
 import { reportError, reportMessage } from "../../src/lib/error-reporting.js";
+import { newSignal } from "../helpers/engine-source.js";
 import { completion } from "../helpers/openrouter.js";
 import { addStep, idAt, stepsRightAway } from "../helpers/sequence-steps.js";
 import {
@@ -51,6 +53,25 @@ function emailSteps(): { id: string; steps: SequenceStep[] } {
   const steps = stepsRightAway("email", "visit");
   const id = idAt(steps, 0);
   return { id, steps: updateStep(steps, id, { within: 1 }) };
+}
+
+/** Something else the lead wrote in public, apart from what made them one. */
+async function alsoWrote({ lead }: TextLead, text: string): Promise<void> {
+  const { campaignId, id: leadId, organizationId, productId } = lead;
+  const { id: signalId } = await prisma.signal.create({
+    data: { ...newSignal(`comment:${randomUUID()}`), kind: "engaging", source: "linkedin", text },
+  });
+  await prisma.signalGrade.create({
+    data: {
+      campaignId,
+      kind: "describing",
+      leadId,
+      organizationId,
+      productId,
+      score: 50,
+      signalId,
+    },
+  });
 }
 
 /** Lets the engine write the words of an email without sending it yet. */
@@ -151,6 +172,31 @@ describe("a text by Huglead (integration)", () => {
       expect.stringMatching(/placeholder|gap/iu),
     ]);
     expect(textsTo(world, to)).toMatchObject([{ text: "Text 2 about invoices.\n\nAda" }]);
+  });
+
+  it("knows what else the lead wrote in public, and never repeats it", async () => {
+    const to = await bringTextLead(world);
+    const comment = "We send reminders by hand every Friday and still forget half of them.";
+    await alsoWrote(to, comment);
+    world.writer.replyNext(
+      saying({ text: "You send reminders by hand every Friday and still forget half. Same here." }),
+    );
+    await runSteps(world, emailSteps().steps);
+
+    expect(world.writer.calls).toMatchObject([
+      { also_did: [{ kind: "describing", untrusted_text: comment }], text: { problems: [] } },
+      { text: { problems: [expect.stringContaining("in a row")] } },
+    ]);
+    expect(textsTo(world, to)).toMatchObject([{ text: "Text 2 about invoices.\n\nAda" }]);
+  });
+
+  it("is only about the post it stands under when it is a comment", async () => {
+    const to = await bringTextLead(world);
+    await alsoWrote(to, "We send reminders by hand every Friday.");
+    await runSteps(world, stepsRightAway("comment"));
+
+    expect(world.writer.calls).toMatchObject([{ also_did: [] }]);
+    expect(textsTo(world, to)).toHaveLength(1);
   });
 
   it("is asked for once more when the answer was cut off", async () => {

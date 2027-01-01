@@ -12,7 +12,7 @@ const KEPT_MS = time.ONE_MINUTE;
 const ON = "on";
 const OFF = "off";
 
-export type FeatureFlag = "campaign-sequence" | "free-content" | "send-from-huglead";
+export type FeatureFlag = "campaign-sequence" | "send-from-huglead";
 
 const SEQUENCE_FLAGS: readonly FeatureFlag[] = ["campaign-sequence", "send-from-huglead"];
 

@@ -12,7 +12,6 @@ import { SidebarPageLink } from "./SidebarPageLink";
 interface SidebarNavProps {
   activeOrganization: OrganizationDto;
   draftCount: number;
-  isContentOffered: boolean;
   isSendingOffered: boolean;
   isSequenceOffered: boolean;
   onNavigate: () => void;
@@ -44,7 +43,6 @@ function SidebarNavGroup({ children, label }: Readonly<SidebarNavGroupProps>) {
 export function SidebarNav({
   activeOrganization,
   draftCount,
-  isContentOffered,
   isSendingOffered,
   isSequenceOffered,
   onNavigate,
@@ -52,7 +50,7 @@ export function SidebarNav({
 }: Readonly<SidebarNavProps>) {
   const pathname = usePathname();
   const campaignsLinkRef = useKeepElementFocus<HTMLAnchorElement>();
-  const viewer = { ...activeOrganization, isContentOffered, isSendingOffered, isSequenceOffered };
+  const viewer = { ...activeOrganization, isSendingOffered, isSequenceOffered };
   const campaignPages = isCampaignPage(pathname) ? openCampaignPages(viewer) : [];
 
   return (

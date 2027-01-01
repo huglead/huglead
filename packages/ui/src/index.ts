@@ -99,7 +99,7 @@ export { MenuItem, MenuPanel } from "./components/Menu.js";
 export type { MenuItemProps, MenuPanelProps, MenuPanelSide } from "./components/Menu.js";
 
 export { OptionsMenu } from "./components/OptionsMenu.js";
-export type { MenuOption, OptionsMenuProps } from "./components/OptionsMenu.js";
+export type { MenuOption, MenuOptionGroup, OptionsMenuProps } from "./components/OptionsMenu.js";
 
 export { SegmentedControl } from "./components/SegmentedControl.js";
 export type { SegmentOption, SegmentedControlProps } from "./components/SegmentedControl.js";

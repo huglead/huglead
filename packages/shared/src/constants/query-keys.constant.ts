@@ -2,6 +2,8 @@ export const queryKeys = {
   billing: (organizationId: string) => ["organizations", organizationId, "billing"] as const,
   companyDetails: (organizationId: string, company: Readonly<Record<string, string>>) =>
     ["organizations", organizationId, "company-details", company] as const,
+  companyLogo: (organizationId: string, company: Readonly<Record<string, string>>) =>
+    ["organizations", organizationId, "company-logo", company] as const,
   companySearch: (organizationId: string, query: string) =>
     ["organizations", organizationId, "companies", query] as const,
   connectedAccounts: () => ["account", "connected-accounts"] as const,

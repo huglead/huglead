@@ -105,13 +105,12 @@ export async function jobsOf(product: CampaignProduct): Promise<EngineMessage[]>
     { type: "sequence.step", leadStepId },
     { type: "content.look", versionId: "version-1" },
     { type: "content.send", versionId: "version-1" },
-    { type: "content.news", organizationId, requestedAt: changedAt, userId: "user-1" },
+    { type: "content.news", organizationId, requestedAt: changedAt },
     {
       type: "content.write",
       networks: ["x"],
       postId: (await seedPost(organizationId, { x: null })).id,
       startedAt: changedAt,
-      userId: "user-1",
     },
   ];
 }

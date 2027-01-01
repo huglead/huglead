@@ -10,18 +10,21 @@ export type ButtonVariant =
   | "inset"
   | "row"
   | "secondary"
+  | "tint"
   | "elevated"
   | "inverse"
   | "scene"
   | "marketing"
   | "marketing-chip"
-  | "marketing-flat"
   | "marketing-night"
+  | "marketing-scene"
+  | "marketing-scene-plain"
   | "marketing-tint";
 export type ButtonColor = "primary" | "neutral" | "strong" | "danger";
 export type ButtonSize =
   | "inset"
   | "xs"
+  | "compact"
   | "sm"
   | "md"
   | "lg"
@@ -30,6 +33,8 @@ export type ButtonSize =
   | "tile"
   | "marketing"
   | "marketing-chip"
+  | "marketing-lg"
+  | "marketing-line"
   | "marketing-sm";
 export type ButtonShape = "pill";
 
@@ -38,6 +43,7 @@ const pillStyles = cn("rounded-full px-4");
 const sizeStyles: Record<ButtonSize, string> = {
   inset: cn("h-5.25 gap-1.25 rounded-chip px-1.75 text-dense/4.5 [&_[data-slot=icon]]:size-3.5"),
   xs: cn("h-6 gap-1 rounded-chip px-2 text-xs/5 [&_[data-slot=icon]]:size-3.5"),
+  compact: cn("h-7 gap-1.5 rounded-control-sm px-2 text-chip/4.5 [&_[data-slot=icon]]:size-4"),
   sm: cn("h-8 rounded-control-sm px-3 text-label/5"),
   md: cn("h-9 rounded-control px-3.5 text-sm/5"),
   lg: cn("h-11 rounded-control-lg px-4.5 text-card/5 [&_[data-slot=icon]]:size-4.75"),
@@ -61,6 +67,11 @@ const sizeStyles: Record<ButtonSize, string> = {
     "h-12 rounded-landing-tile rounded-br-landing-tail px-4.75 text-card/5.5 tracking-landing-ui",
     "max-[22.5rem]:px-4 max-[22.5rem]:text-sm/5",
   ),
+  "marketing-lg": cn(
+    "h-14 gap-2 rounded-landing-control px-6 text-base/6 tracking-snug",
+    "[&_[data-slot=icon]]:size-5",
+  ),
+  "marketing-line": cn("gap-2 rounded-chip text-row/5.25 tracking-normal"),
   "marketing-sm": cn(
     "h-10 gap-1.5 rounded-landing-button-sm px-3.5 text-sm/5 tracking-normal lg:h-9",
   ),
@@ -69,6 +80,7 @@ const sizeStyles: Record<ButtonSize, string> = {
 const linkSizeStyles: Record<ButtonSize, string> = {
   inset: cn("text-dense"),
   xs: cn("text-xs"),
+  compact: cn("text-xs"),
   sm: cn("text-label/5"),
   md: cn("text-sm"),
   lg: cn("text-sm"),
@@ -77,6 +89,8 @@ const linkSizeStyles: Record<ButtonSize, string> = {
   tile: cn("text-sm"),
   marketing: cn("text-sm"),
   "marketing-chip": cn("text-sm"),
+  "marketing-lg": cn("text-sm"),
+  "marketing-line": cn("text-sm"),
   "marketing-sm": cn("text-sm"),
 };
 
@@ -95,6 +109,9 @@ const sceneStyles = cn(
   "active:bg-current/4 active:inset-ring active:inset-ring-current/32",
   "focus-visible:outline-current",
 );
+const accentTintStyles = cn("bg-accent-tint text-accent-ink hover:bg-accent-tint-hover");
+const dangerTintStyles = cn("bg-danger-tint text-danger-ink hover:bg-danger-tint-hover");
+const quietTintStyles = cn("bg-bg-chip text-fg-soft hover:text-fg");
 const secondaryNeutralStyles = cn(
   "bg-bg-hover text-fg hover:bg-bg-press data-popup-open:bg-bg-press",
 );
@@ -121,10 +138,17 @@ const marketingChipStyles = cn(
   "bg-glass/60 text-accent-ink inset-ring inset-ring-glass/85 hover:bg-glass",
   marketingFocusStyles,
 );
-const marketingFlatStyles = cn(marketingAccentStyles, "shadow-landing-cta-flat");
 const marketingNightStyles = cn(
   "bg-accent-fill text-accent-fg shadow-landing-cta-night hover:bg-landing-accent-hover",
   marketingNightFocusStyles,
+);
+const marketingSceneStyles = cn(
+  "bg-white/10 text-white hover:bg-white/20",
+  marketingNightFocusStyles,
+);
+const marketingScenePlainStyles = cn(
+  "text-white underline-offset-3 hover:underline",
+  "focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white",
 );
 const marketingTintStyles = cn(
   "bg-landing-tint text-fg hover:bg-landing-soon",
@@ -147,10 +171,14 @@ const variantStyles: Record<`${ButtonVariant}-${ButtonColor}`, string> = {
   ),
   "plain-strong": cn("text-fg hover:bg-bg-hover data-popup-open:bg-bg-hover"),
   "plain-danger": cn("text-danger hover:bg-danger-note"),
-  "secondary-primary": cn("bg-accent-tint text-accent-ink hover:bg-accent-tint-hover"),
+  "secondary-primary": accentTintStyles,
   "secondary-neutral": secondaryNeutralStyles,
   "secondary-strong": secondaryNeutralStyles,
-  "secondary-danger": cn("bg-danger-tint text-danger-ink hover:bg-danger-tint-hover"),
+  "secondary-danger": dangerTintStyles,
+  "tint-primary": accentTintStyles,
+  "tint-neutral": quietTintStyles,
+  "tint-strong": quietTintStyles,
+  "tint-danger": dangerTintStyles,
   "link-primary": cn("font-medium text-accent"),
   "link-neutral": cn("text-fg-muted hover:text-fg"),
   "link-strong": cn("text-fg"),
@@ -191,10 +219,6 @@ const variantStyles: Record<`${ButtonVariant}-${ButtonColor}`, string> = {
   "marketing-chip-neutral": marketingChipStyles,
   "marketing-chip-strong": marketingChipStyles,
   "marketing-chip-danger": marketingChipStyles,
-  "marketing-flat-primary": marketingFlatStyles,
-  "marketing-flat-neutral": cn(marketingWhiteStyles, "shadow-landing-button-flat"),
-  "marketing-flat-strong": marketingFlatStyles,
-  "marketing-flat-danger": marketingFlatStyles,
   "marketing-night-primary": marketingNightStyles,
   "marketing-night-neutral": cn(
     "bg-bg text-fg shadow-landing-button-night",
@@ -202,6 +226,14 @@ const variantStyles: Record<`${ButtonVariant}-${ButtonColor}`, string> = {
   ),
   "marketing-night-strong": marketingNightStyles,
   "marketing-night-danger": marketingNightStyles,
+  "marketing-scene-primary": marketingSceneStyles,
+  "marketing-scene-neutral": marketingSceneStyles,
+  "marketing-scene-strong": marketingSceneStyles,
+  "marketing-scene-danger": marketingSceneStyles,
+  "marketing-scene-plain-primary": marketingScenePlainStyles,
+  "marketing-scene-plain-neutral": marketingScenePlainStyles,
+  "marketing-scene-plain-strong": marketingScenePlainStyles,
+  "marketing-scene-plain-danger": marketingScenePlainStyles,
   "marketing-tint-primary": marketingTintStyles,
   "marketing-tint-neutral": marketingTintStyles,
   "marketing-tint-strong": marketingTintStyles,
@@ -221,6 +253,7 @@ const filledVariants: ReadonlySet<ButtonVariant> = new Set([
   "outline",
   "secondary",
   "solid",
+  "tint",
 ]);
 
 const textVariants: ReadonlySet<ButtonVariant> = new Set(["bare", "inline", "link", "row"]);

@@ -3,6 +3,7 @@
 import { routes } from "@huglead/shared/constants";
 import { useEffect } from "react";
 import { reportError } from "../../lib/error-reporting";
+import { runWhenLoadedAndIdle } from "../../lib/run-when-idle";
 import { savesData } from "../../lib/saves-data";
 import { resolveTheme } from "../../lib/theme";
 
@@ -10,10 +11,25 @@ const INTENTS = ["focusin", "pointerdown", "pointerover"] as const;
 const NEAR_SCREEN_PX = 100;
 const AUTH_PATHS: ReadonlySet<string> = new Set([routes.login, routes.signup]);
 
-function leadsToAuth(target: EventTarget | null): boolean {
-  const link = target instanceof Element ? target.closest("a") : null;
+function authWay(target: EventTarget | null): HTMLAnchorElement | HTMLFormElement | null {
+  const way =
+    target instanceof Element
+      ? target.closest<HTMLAnchorElement | HTMLFormElement>("a, form")
+      : null;
 
-  return link !== null && AUTH_PATHS.has(link.pathname);
+  if (way === null) {
+    return null;
+  }
+
+  const { pathname } = way instanceof HTMLFormElement ? new URL(way.action) : way;
+
+  return AUTH_PATHS.has(pathname) ? way : null;
+}
+
+async function warmFirstStill(): Promise<void> {
+  const { sceneKeeper } = await import("../living-range/scene-keeper");
+
+  await sceneKeeper.warmFirstStill(resolveTheme());
 }
 
 async function warmScene(): Promise<void> {
@@ -51,14 +67,17 @@ export function LandingAuthWarmup() {
   useEffect(() => {
     const leaving = new AbortController();
     const { signal } = leaving;
-    const onClick = ({ target }: Event) => {
-      if (leadsToAuth(target)) {
+    const onLeave = ({ target, type }: Event) => {
+      if (
+        type === "submit" ? authWay(target) !== null : authWay(target) instanceof HTMLAnchorElement
+      ) {
         markUnseenSections();
         window.addEventListener("scroll", markUnseenSections, { passive: true, signal });
       }
     };
 
-    document.addEventListener("click", onClick, { capture: true, passive: true, signal });
+    document.addEventListener("click", onLeave, { capture: true, passive: true, signal });
+    document.addEventListener("submit", onLeave, { capture: true, passive: true, signal });
 
     return () => leaving.abort();
   }, []);
@@ -68,9 +87,10 @@ export function LandingAuthWarmup() {
       return undefined;
     }
 
+    const cancelFirstStill = runWhenLoadedAndIdle(() => warmUp("living-range", warmFirstStill()));
     const listening = new AbortController();
     const onIntent = ({ target }: Event) => {
-      if (leadsToAuth(target)) {
+      if (authWay(target) !== null) {
         listening.abort();
         warmUp("living-range", warmScene());
         warmUp("auth-heading-font", warmHeadingFont());
@@ -81,7 +101,10 @@ export function LandingAuthWarmup() {
       document.addEventListener(intent, onIntent, { passive: true, signal: listening.signal });
     }
 
-    return () => listening.abort();
+    return () => {
+      cancelFirstStill();
+      listening.abort();
+    };
   }, []);
 
   return null;

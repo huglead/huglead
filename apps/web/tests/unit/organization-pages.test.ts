@@ -1,14 +1,8 @@
-import type {
-  ContentDto,
-  OrganizationDto,
-  SendingAccountDto,
-  SendingDto,
-} from "@huglead/shared/dtos";
+import type { OrganizationDto, SendingAccountDto, SendingDto } from "@huglead/shared/dtos";
 import { describe, expect, it } from "vitest";
 import { restartInStage, type Stage } from "../support/launch-stage";
 
 type Viewer = Pick<OrganizationDto, "accessState" | "onboardingRequired" | "viewerRole"> & {
-  isContentOffered?: boolean;
   isSendingOffered?: boolean;
   isSequenceOffered?: boolean;
 };
@@ -27,7 +21,7 @@ const unpaid: Pick<Viewer, "accessState" | "onboardingRequired"> = {
   onboardingRequired: true,
 };
 
-const HOME: Group = ["Home", ["Campaigns", "Leads"]];
+const HOME: Group = ["Home", ["Campaigns", "Leads", "News", "Social posts"]];
 const PROSPECTING: Group = ["Prospecting", ["Company profile", "Social accounts", "Competitors"]];
 const CAMPAIGN_PAGES = ["Goals", "Messages", "Targeting", "Signals", "Keywords"];
 const EVERYTHING: Group[] = [
@@ -71,7 +65,11 @@ describe("openPageGroups", () => {
     ["everything for the owner", paidOwner, EVERYTHING],
     ["everything for an admin", admin, EVERYTHING],
     ["everything but billing for a member", member, WITHOUT_BILLING],
-    ["everything for the owner after the plan ended", { ...paidOwner, ...ended }, EVERYTHING],
+    [
+      "everything but news and social posts for the owner after the plan ended",
+      { ...paidOwner, ...ended },
+      [["Home", ["Campaigns", "Leads"]], ...EVERYTHING.slice(1)],
+    ],
     [
       "the leads, the organization itself and MCP for the owner before the first payment",
       { ...paidOwner, ...unpaid },
@@ -96,13 +94,6 @@ describe("openPageGroups", () => {
     ]);
   });
 
-  it("lists the news and the free content after the leads once they are offered", async () => {
-    await expect(labelsAt("beta", { ...member, isContentOffered: true })).resolves.toEqual([
-      ["Home", ["Campaigns", "Leads", "News", "Free content"]],
-      ...WITHOUT_BILLING.slice(1),
-    ]);
-  });
-
   it("lists everything but billing for everybody during the beta", async () => {
     for (const viewer of [paidOwner, admin, member]) {
       await expect(labelsAt("beta", viewer)).resolves.toEqual(WITHOUT_BILLING);
@@ -110,7 +101,7 @@ describe("openPageGroups", () => {
   });
 
   it("gives every page its own address", async () => {
-    const groups = await groupsAt("paid", { ...paidOwner, isContentOffered: true });
+    const groups = await groupsAt("paid", paidOwner);
     const hrefs = Object.fromEntries(
       groups.flatMap(({ pages }) => pages.map(({ href, label }) => [label, href("acme")])),
     );
@@ -120,7 +111,7 @@ describe("openPageGroups", () => {
       Campaigns: "/acme/settings/campaigns",
       Competitors: "/acme/settings/competitors",
       "Company profile": "/acme/settings/profile",
-      "Free content": "/acme/free-content",
+      "Social posts": "/acme/free-content",
       Leads: "/acme",
       MCP: "/acme/settings/mcp",
       Members: "/acme/settings/members",
@@ -152,28 +143,6 @@ describe("offersSending", () => {
     const { offersSending } = await import("../../src/lib/organization-pages");
 
     expect(offersSending(viewer, sending)).toBe(expected);
-  });
-});
-
-describe("offersContent", () => {
-  const on: ContentDto = {
-    status: "on",
-    isOn: true,
-    connecting: "unavailable",
-    accounts: [],
-    draftCount: 0,
-  };
-
-  it.each<[boolean, string, Viewer, ContentDto | undefined]>([
-    [true, "a member with the feature", member, on],
-    [false, "a member without it", member, { status: "off" }],
-    [false, "an answer that isn't there yet", member, undefined],
-    [false, "an ended plan", { ...paidOwner, ...ended }, on],
-    [false, "an unfinished onboarding", { ...paidOwner, onboardingRequired: true }, on],
-  ])("is %s for %s", async (expected, _name, viewer, content) => {
-    const { offersContent } = await import("../../src/lib/organization-pages");
-
-    expect(offersContent(viewer, content)).toBe(expected);
   });
 });
 

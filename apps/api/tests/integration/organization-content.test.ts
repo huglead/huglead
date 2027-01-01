@@ -16,8 +16,8 @@ import {
   endPlan,
   type OrganizationRoster,
   removeSeededOrganizations,
+  seedBetaOrganization,
   seedPaidOrganization,
-  seedUser,
 } from "../helpers/organization-roster.js";
 import { answerImage, answerPage, clearPages } from "../helpers/pinned-pages.js";
 import { sessionClient, type SessionTestUser } from "../helpers/session-client.js";
@@ -60,27 +60,19 @@ const { consumeEngineBatch } = await import("../../src/engine/consumer.js");
 const { deleteOldNews } = await import("../../src/engine/news/cleanup.js");
 const { storageService } = await import("../../src/services/storage.service.js");
 const { addCampaign, createProduct } = await import("../helpers/campaign-product.js");
+const { connectNetwork, seedPost } = await import("../helpers/content-posts.js");
 const { resetEngine } = await import("../helpers/engine-source.js");
 
 const web = sessionClient(app, mockGetSession);
 const putObject = vi.spyOn(storageService, "putPublicObject");
 const deleteObject = vi.spyOn(storageService, "deletePublicObject");
 
-const FLAGS_URL = "https://eu.i.posthog.com/flags?v=2";
 const NEWS_URL = "https://api.context.dev/v1/news/search";
-const FLAG = "free-content";
 const ON = { status: "on", isOn: true, connecting: "unavailable", accounts: [], draftCount: 0 };
 const PRICE = 4_000;
 const { cost, requestLifetimeMs, refreshMs, retentionMs } = engineConstants.contentNews;
 
 let organization: OrganizationRoster;
-
-function flagsFor(...userIds: string[]): void {
-  routeFetch(FLAGS_URL, async (request) => {
-    const enabled = userIds.includes(Object(await request.json()).distinct_id);
-    return Response.json({ flags: { [FLAG]: { key: FLAG, enabled } } });
-  });
-}
 
 async function get(user: SessionTestUser, path = ""): Promise<Response> {
   const response = await web(
@@ -186,13 +178,10 @@ beforeEach(async () => {
   deleteObject.mockReset().mockResolvedValue(undefined);
   installFetchRoutes();
   clearPages();
-  env.POSTHOG_KEY = "phc_test";
   env.CONTEXT_DEV_API_KEY = "context-test-key";
-  env.FEATURE_FLAGS_ON = [];
   await resetEngine();
   await prisma.newsStory.deleteMany();
   organization = await seedPaidOrganization();
-  flagsFor(organization.member.id);
 });
 
 afterEach(async () => {
@@ -206,43 +195,30 @@ afterAll(async () => {
   await prisma.$disconnect();
 });
 
-describe("who has news and free content (integration)", () => {
-  it("is one member with the flag, not the owner next to them", async () => {
-    const requests = answerNews();
-    const { member, owner } = organization;
+describe("who has news and social posts (integration)", () => {
+  it.each([
+    ["with a plan", seedPaidOrganization],
+    ["in the beta", seedBetaOrganization],
+  ])("is everybody in an organization %s", async (_name, seed) => {
+    organization = await seed();
+    const { admin, member, owner } = organization;
 
-    await expect(read(member)).resolves.toEqual(ON);
-    await expect(statusOf(member, "/news")).resolves.toBe(httpStatus.OK);
-    await expect(read(owner)).resolves.toEqual({ status: "off" });
-    await expect(statusOf(owner, "/news")).resolves.toBe(httpStatus.NOT_FOUND);
-    expect(requests).toEqual([]);
-  });
-
-  it("is nobody outside the organization, whether their flag is on or off", async () => {
-    const [on, off] = await Promise.all([seedUser(), seedUser()]);
-    flagsFor(on.id);
-
-    for (const stranger of [on, off]) {
-      await expect(statusOf(stranger)).resolves.toBe(httpStatus.NOT_FOUND);
-      await expect(statusOf(stranger, "/news")).resolves.toBe(httpStatus.NOT_FOUND);
+    for (const user of [owner, admin, member]) {
+      await expect(read(user)).resolves.toEqual(ON);
+      await expect(statusOf(user, "/news")).resolves.toBe(httpStatus.OK);
     }
   });
 
-  it("is nobody while PostHog can't be asked, and nothing is fetched", async () => {
-    const requests = answerNews(found("a"));
-    await seedProduct({ industry: "Fintech" });
-    routeFetch(FLAGS_URL, async () => Promise.reject(new TypeError("fetch failed")));
-
-    await expect(read(organization.member)).resolves.toEqual({ status: "off" });
-    await expect(statusOf(organization.member, "/news")).resolves.toBe(httpStatus.NOT_FOUND);
-    expect(sentJobs).toEqual([]);
-    expect(requests).toEqual([]);
-  });
-
-  it("is nobody without a plan", async () => {
+  it("is nobody once the plan ended, and they read no names and no number of drafts", async () => {
+    await connectNetwork(organization, "linkedin");
+    await seedPost(organization.organizationId, { linkedin: "A village keeps its clock wrong." });
+    const { admin, member, owner } = organization;
+    await expect(read(member)).resolves.toMatchObject({ accounts: [{}], draftCount: 1 });
     await endPlan(organization);
 
-    await expect(statusOf(organization.member, "/news")).resolves.toBe(httpStatus.PAYMENT_REQUIRED);
+    for (const user of [owner, admin, member]) {
+      await expect(read(user)).resolves.toEqual({ status: "off" });
+    }
   });
 });
 
@@ -265,7 +241,6 @@ describe("the news of an organization (integration)", () => {
         type: "content.news",
         organizationId: organization.organizationId,
         requestedAt: expect.any(String),
-        userId: organization.member.id,
       },
     ]);
     await expect(wait()).resolves.toEqual({ status: "searching", stories: [] });
@@ -388,12 +363,36 @@ describe("the news of an organization (integration)", () => {
     await seedProduct({ industry: "Fintech" });
     refuseNews(httpStatus.PAYMENT_REQUIRED);
     await visitAndFetch();
-    env.CONTEXT_DEV_API_KEY = undefined;
-    await visitAndFetch();
     await expect(visitAndFetch()).resolves.toEqual({ status: "failed", stories: [] });
+    expect(mockReportMessage).toHaveBeenCalledOnce();
 
+    await visit();
+    env.CONTEXT_DEV_API_KEY = undefined;
+    await runJobs();
+    await visit();
     expect(mockReportError).not.toHaveBeenCalled();
     expect(mockReportMessage).toHaveBeenCalledTimes(2);
+    expect(mockReportMessage).toHaveBeenLastCalledWith(expect.any(String), "warning", {
+      extra: { missing: ["CONTEXT_DEV_API_KEY"] },
+    });
+  });
+
+  it("isn't searched without a key, and keeps the stories it has", async () => {
+    await seedProduct({ industry: "Fintech" });
+    env.CONTEXT_DEV_API_KEY = undefined;
+    await expect(visit()).resolves.toEqual({ status: "unavailable", stories: [] });
+    expect(sentJobs).toEqual([]);
+
+    env.CONTEXT_DEV_API_KEY = "context-test-key";
+    answerNews(found("old"));
+    await visitAndFetch();
+    env.CONTEXT_DEV_API_KEY = undefined;
+    pass(refreshMs);
+    await expect(visit()).resolves.toMatchObject({
+      status: "unavailable",
+      stories: [{ title: "old" }],
+    });
+    expect(sentJobs).toEqual([]);
   });
 
   it("says when nothing was found, and when there is nothing to search with", async () => {
@@ -411,22 +410,15 @@ describe("the news of an organization (integration)", () => {
     await expect(visit()).resolves.toEqual({ status: "ready", stories: [] });
   });
 
-  it("asks nobody when the flag, the switch or the profile went away before the search", async () => {
+  it("asks nobody when the switch or the profile went away before the search", async () => {
     const product = await seedProduct({ industry: "Fintech" });
     const requests = answerNews(found("a"));
     const { organizationId } = organization;
 
     await visit();
-    flagsFor();
-    pass(time.ONE_MINUTE);
-    await runJobs();
-    flagsFor(organization.member.id);
-    pass(time.ONE_MINUTE);
-    await expect(wait()).resolves.toEqual({ status: "failed", stories: [] });
-
-    await visit();
     await prisma.product.update({ where: { id: product.id }, data: { industry: null } });
     await runJobs();
+    await expect(wait()).resolves.toEqual({ status: "failed", stories: [] });
     await prisma.product.update({ where: { id: product.id }, data: { industry: "Fintech" } });
 
     await visit();

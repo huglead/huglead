@@ -9,7 +9,7 @@ import { CAPPED_PAGE_CLASS } from "../shell/app-page.constant";
 
 const BAR = cn("skeleton rounded-chip");
 const NAV_GROUPS = [
-  { label: cn("w-10"), rows: [cn("w-18"), cn("w-10")] },
+  { label: cn("w-10"), rows: [cn("w-18"), cn("w-10"), cn("w-9"), cn("w-21")] },
   { label: cn("w-19"), rows: [cn("w-28"), cn("w-27"), cn("w-21")] },
   {
     label: cn("w-20"),

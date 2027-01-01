@@ -15,6 +15,7 @@ export interface PopoverProps {
   className?: string;
   initialFocus?: RefObject<HTMLElement | null>;
   onOpenChange?: (isOpen: boolean) => void;
+  open?: boolean;
   sideOffset?: number;
   trigger: ReactElement;
 }
@@ -32,11 +33,12 @@ export function Popover({
   className,
   initialFocus,
   onOpenChange,
+  open,
   sideOffset = 8,
   trigger,
 }: Readonly<PopoverProps>) {
   return (
-    <BasePopover.Root onOpenChange={onOpenChange}>
+    <BasePopover.Root onOpenChange={onOpenChange} open={open}>
       <BasePopover.Trigger render={trigger} />
       <BasePopover.Portal>
         <BasePopover.Positioner

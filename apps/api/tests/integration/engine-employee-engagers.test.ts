@@ -9,6 +9,7 @@ import { httpStatus, time } from "@huglead/shared/constants";
 import assert from "node:assert/strict";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { deleteOldSignals } from "../../src/engine/cleanup.js";
+import { engineConstants } from "../../src/engine/constants.js";
 import { countLead } from "../../src/engine/grading/count-lead.js";
 import { removePerson } from "../../src/engine/person.js";
 import { storeSignals } from "../../src/engine/signals.js";
@@ -38,7 +39,14 @@ import {
 } from "../helpers/engine-source.js";
 import { installFetchRoutes, routeAddress, routeFetch } from "../helpers/fetch-routes.js";
 import { answerGrades, gradeFor } from "../helpers/grader.js";
-import { person, tregPage } from "../helpers/linkedin-answers.js";
+import {
+  answerPeople,
+  person,
+  postUrl,
+  queueIsFull,
+  reaction,
+  tregPage,
+} from "../helpers/linkedin-answers.js";
 import { COMPLETIONS_URL } from "../helpers/openrouter.js";
 
 const { mockReportError, mockReportMessage } = vi.hoisted(() => ({
@@ -144,7 +152,9 @@ function keysOf(requests: readonly Request[]): Array<string | null> {
 
 async function gradeEveryone(): Promise<void> {
   sentJobs.push(...sentJobs.splice(0).filter(({ type }) => type === "signals.grade"));
-  answerGrades((asked) => asked.map((signal) => gradeFor(signal, { fit: 90, kind: "engaging" })));
+  answerGrades((asked) =>
+    asked.map((signal) => gradeFor(signal, { kind: "engaging", place: "match" })),
+  );
   await deliverGradeJobs();
 }
 
@@ -295,13 +305,13 @@ describe("people who engage with the posts of a competitor's employees, on D1 (i
       { filterReason: "competitor_employee", leadId: null, whyNow: null },
       {
         filterReason: null,
-        leadId: expect.any(String),
+        leadId: null,
         whyNow: expect.stringMatching(
           /^Reacted to a post by ada Example, VP Sales at Orbit: \u201COur notes write/,
         ),
       },
     ]);
-    await expect(prisma.productQuery.findFirstOrThrow()).resolves.toMatchObject({ leadCount: 2 });
+    await expect(prisma.productQuery.findFirstOrThrow()).resolves.toMatchObject({ leadCount: 1 });
     await expect(storedQuery(query)).resolves.toMatchObject({
       intervalMinutes: before.intervalMinutes,
       lastLeadAt: null,
@@ -318,7 +328,7 @@ describe("people who engage with the posts of a competitor's employees, on D1 (i
     await pollAndCollect();
     await gradeEveryone();
     const leads = async () => (await prisma.productQuery.findFirstOrThrow()).leadCount;
-    await expect(leads()).resolves.toBe(2);
+    await expect(leads()).resolves.toBe(1);
     await expect(storedQuery(query)).resolves.toMatchObject({ lastLeadAt: null, leadCount: 0 });
 
     const reacted = (name: string, id: string, daysAgo: number) =>
@@ -327,12 +337,14 @@ describe("people who engage with the posts of a competitor's employees, on D1 (i
         authorHeadline: "Operations lead at Example Works",
         authorProfileUrl: publicAddress(`${name.toLowerCase()}-example`),
         kind: "engaging",
+        parentUrl: `https://www.linkedin.com/posts/${String(id.split(":")[1])}`,
         postedAt: daysFromNow(-daysAgo),
       });
     await storeSignals(
       query,
       [
         reacted("Kim", "reaction:9:Kim", 1),
+        reacted("Pat", "reaction:8:Pat", 1),
         reacted("Pat", "reaction:9:Pat", 1),
         reacted("Zoe", "reaction:72:Zoe:employee", 2),
         reacted("Zoe", "reaction:9:Zoe", 1),
@@ -341,20 +353,20 @@ describe("people who engage with the posts of a competitor's employees, on D1 (i
     );
     await gradeEveryone();
 
-    await expect(leads()).resolves.toBe(4);
+    await expect(leads()).resolves.toBe(3);
     await expect(storedQuery(query)).resolves.toMatchObject({ lastLeadAt: NOW, leadCount: 3 });
-    await expect(prisma.lead.count()).resolves.toBe(4);
+    await expect(prisma.lead.count()).resolves.toBe(3);
     expect(employees.lists).toHaveLength(2);
   });
 
   it("are counted for the pace by the next try when that failed", async () => {
-    const reacted = newSignal("reaction:9:Kim", {
+    const commented = newSignal("comment:9", {
       authorHeadline: "Operations lead at Example Works",
       authorName: "Kim",
       authorProfileUrl: publicAddress("kim-example"),
       kind: "engaging",
     });
-    await storeSignals(query, [reacted], NOW);
+    await storeSignals(query, [commented], NOW);
     vi.spyOn(repositories.signalQuery, "recordLead").mockRejectedValueOnce(new Error("D1 is down"));
 
     await gradeEveryone();
@@ -420,6 +432,35 @@ describe("people who engage with the posts of a competitor's employees, on D1 (i
     await expect(pollAndCollect()).resolves.toEqual(["acknowledged"]);
 
     expect(employees.lists.toSorted()).toEqual(["reactions:71", "reactions:73"]);
+  });
+
+  it("are asked about although the same run already asked about the company page's posts", async () => {
+    const employees = new FakeEmployees([employee("ada", [post("71", 3, { reactors: ["Kim"] })])]);
+    routeAddress("https://treg.to/call/harvestapi.linkedin.company.posts", async () =>
+      tregPage([
+        {
+          id: "81",
+          linkedinUrl: postUrl("81"),
+          content: "Orbit now writes summaries.",
+          author: { type: "company", name: "Orbit" },
+          postedAt: { timestamp: daysFromNow(-3).getTime() },
+          engagement: { likes: 1, comments: 0 },
+        },
+      ]),
+    );
+    const pageReactions = answerPeople("reactions", "81", () =>
+      tregPage([reaction(person("Sam"))]),
+    );
+    const topics = answerTopics();
+
+    await expect(pollAndCollect()).resolves.toEqual(["acknowledged"]);
+
+    expect(topics.map(({ posts }) => posts.map(({ untrusted_text: text }) => text))).toEqual([
+      ["Orbit now writes summaries."],
+      ["Invented words on 71"],
+    ]);
+    expect(pageReactions).toHaveLength(1);
+    expect(employees.lists).toEqual(["reactions:71"]);
   });
 
   it("are not paid for once nobody follows the competitor any more", async () => {
@@ -730,6 +771,45 @@ describe("reads that fail or are refused, on D1 (integration)", () => {
     await expect(taken()).resolves.toEqual(
       ["ada", "bo", "cy"].map((slug) => `reaction ${slug} Sam`),
     );
+  });
+
+  it.each([
+    ["person's page of posts", { free: "bo", isPage: true, missing: [] }],
+    ["post's list", { free: "reactions:bo", isPage: false, missing: [] }],
+    [
+      "post's list, but give it up in the last try,",
+      { free: "nothing", isPage: false, missing: ["reaction bo Sam"] },
+    ],
+  ])("wait for a %s while its queue is full for free", async (_, { free, isPage, missing }) => {
+    const employees = new FakeEmployees(
+      ["ada", "bo", "cy"].map((slug) => employee(slug, [post(slug, 1, { reactors: ["Sam"] })])),
+    );
+    answerTopics();
+    await pollAndCollect();
+    let isBusy = true;
+    const busy = isPage ? "bo" : "reactions:bo";
+    employees[isPage ? "onPage" : "onList"] = (name) =>
+      name === busy && isBusy ? queueIsFull() : null;
+    vi.setSystemTime(daysFromNow(3));
+    await expect(poll(query)).resolves.toBe("acknowledged");
+    const jobs = sentJobs.splice(0);
+
+    for (let turn = 1; turn < engineConstants.triesPerJob; turn += 1) {
+      sentJobs.push(...jobs);
+      await expect(collect()).resolves.toEqual([RETRIED]);
+      await expect(taken()).resolves.toEqual([]);
+    }
+
+    isBusy = free !== busy;
+    mockReportError.mockClear();
+    sentJobs.push(...jobs);
+    await expect(collect()).resolves.toEqual(["acknowledged"]);
+
+    const everyone = ["ada", "bo", "cy"].map((slug) => `reaction ${slug} Sam`);
+    await expect(taken()).resolves.toEqual(everyone.filter((one) => !missing.includes(one)));
+    expect(mockReportError).toHaveBeenCalledTimes(missing.length);
+    const paid = employees.listRequests.filter(({ url }) => !url.includes("bo"));
+    expect(new Set(keysOf(paid)).size).toBe(2);
   });
 
   it("keep what was read once the balance is empty, and skip who opted out", async () => {

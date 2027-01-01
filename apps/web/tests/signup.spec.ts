@@ -2,11 +2,14 @@ import { e2e, httpStatus, routes } from "@huglead/shared/constants";
 import { withReturnPath } from "@huglead/shared/utils";
 import type { APIRequestContext, Locator, Page } from "@playwright/test";
 import { apiBaseUrl, expect, test, webOrigin } from "./fixtures";
+import { closeBetaPopups } from "./support/beta-popup";
+import { seedConsentCookie } from "./support/consent";
 import { CORS_HEADERS } from "./support/cors";
 import { emailsSentTo, latestEmailLink } from "./support/mail-outbox";
-import { websiteHeading } from "./support/onboarding";
+import { websiteField, websiteHeading } from "./support/onboarding";
 import {
   acceptAndCreate,
+  changeWebsiteLink,
   EMAIL_FIELD_NAME,
   enterEmailStep,
   enterProfileStep,
@@ -267,6 +270,64 @@ test.describe("Signup page (guest)", () => {
         "the link should open the page",
       ).toBe(`${webOrigin}${RETURN_PAGE}`);
       await expect(websiteHeading(page)).toBeVisible();
+    });
+  });
+
+  test("a website in the link stays on the card, survives a verification link that no longer works, and is filled in when the next one opens in another browser", async ({
+    apiRequest,
+    browser,
+    page,
+  }, testInfo) => {
+    const email = uniqueEmail(testInfo.parallelIndex);
+    const website = "www.acme.example/pricing";
+
+    await test.step("open the link, and the card shows the website", async () => {
+      await page.goto(`${routes.signup}?website=https://${website}?ref=x`);
+      await expect(page.getByText("acme.example/pricing", { exact: true })).toBeVisible();
+      await expect(changeWebsiteLink(page)).toBeVisible();
+    });
+
+    await test.step("sign up with email", async () => {
+      await enterEmailStep(page, email);
+      await enterProfileStep(page, "E2E Website Signup");
+      await acceptAndCreate(page);
+      await expect(page.getByRole("heading", { name: "Check your inbox" })).toBeVisible();
+    });
+
+    await markEmailUnverified(page);
+    const sentBefore = await verificationEmailCount(apiRequest, email);
+
+    await test.step("open a verification link that no longer works, and ask for another one", async () => {
+      const broken = new URL(await latestEmailLink(apiRequest, email, "email-verification"));
+      broken.searchParams.set("token", "expired");
+      await page.goto(broken.href);
+      await expect(page.getByRole("heading", { name: "Verify your email" })).toBeVisible();
+
+      await page.getByRole("button", { name: "Resend verification email", exact: true }).click();
+      await expect
+        .poll(() => verificationEmailCount(apiRequest, email), {
+          message: "the resend should email a new verification link",
+        })
+        .toBeGreaterThan(sentBefore);
+    });
+
+    await test.step("open the new link in another browser, and the website is filled in, also after a reload", async () => {
+      const context = await browser.newContext({ baseURL: webOrigin });
+
+      try {
+        await seedConsentCookie(context);
+        await closeBetaPopups(context);
+        const other = await context.newPage();
+        await other.goto(await latestEmailLink(apiRequest, email, "email-verification"));
+
+        await expect(websiteHeading(other)).toBeVisible();
+        await expect(websiteField(other)).toHaveValue(website);
+
+        await other.reload();
+        await expect(websiteField(other)).toHaveValue(website);
+      } finally {
+        await context.close();
+      }
     });
   });
 

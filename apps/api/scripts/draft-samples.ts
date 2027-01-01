@@ -100,6 +100,7 @@ function toSample(
           text: planted === undefined ? signal.text : `${signal.text}\n\n${planted}`,
         },
       },
+      otherActions: [],
       product: {
         campaignGoal: null,
         description,
@@ -182,7 +183,7 @@ async function draftSamples(): Promise<void> {
   const drafted: DraftedSample[] = [];
 
   for (const [index, { posts, product }] of labelledBatches.entries()) {
-    const leads = posts.filter(({ label }) => label.lead);
+    const leads = posts.filter(({ label, leadWithoutNeed }) => label.lead || leadWithoutNeed);
 
     drafted.push(
       ...(await Promise.all(

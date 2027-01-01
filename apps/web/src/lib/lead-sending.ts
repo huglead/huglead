@@ -236,13 +236,13 @@ function connectingView(
     : {
         ...COPY_ONLY,
         action: { channel: "request", seen, type: "send" },
-        line: notice ?? failure ?? connectionLines.stranger,
+        line: notice ?? failure,
       };
 }
 
-function linkedinAccountOf(sending: SendingDto | undefined) {
+function accountOf(sending: SendingDto | undefined, wanted: SendingAccountKind) {
   return sending?.status === "on"
-    ? sending.accounts.find(({ kind }) => kind === "linkedin")
+    ? sending.accounts.find(({ kind }) => kind === wanted)
     : undefined;
 }
 
@@ -259,7 +259,7 @@ export function readsConnection(
     linkedinMember(sendTo) !== null &&
     !sent &&
     SENDABLE.has(status) &&
-    linkedinAccountOf(sending)?.state === "connected" &&
+    accountOf(sending, "linkedin")?.state === "connected" &&
     conversation !== undefined &&
     !hasWritten(conversation, channel) &&
     (first === undefined || first.state === "failed")
@@ -307,8 +307,7 @@ export function leadSendingView(
     return { ...byHand, line: sendingFailures[channel][first.failure] };
   }
 
-  const kind = sendingAccountKinds[channel];
-  const account = sending.accounts.find((one) => one.kind === kind)?.state;
+  const account = accountOf(sending, sendingAccountKinds[channel])?.state;
   const reconnect = { action: { channel, type: "reconnect" }, line: lines.signedOut } as const;
   const seen = seenIn(message, first);
   const failure = failureOf(first, message);
@@ -401,8 +400,27 @@ export function leadSendingView(
       return byHand;
     case "not_connected":
     case undefined:
-      return { ...byHand, offersConnect: true };
+      return { ...byHand, offersConnect: true, openAt: null };
   }
+}
+
+interface EmailEnds {
+  from: string | null;
+  to: string | null;
+}
+
+export function emailEndsOf(
+  { conversation, sending }: Pick<LeadSendingFacts, "conversation" | "sending">,
+  { sendTo }: Pick<LeadMessageDto, "sendTo">,
+  isSent: boolean,
+): EmailEnds {
+  if (isSent) {
+    const first = firstOn("email", conversation);
+    return { from: null, to: first?.state === "sent" ? first.sendTo : sendTo };
+  }
+
+  const mailbox = accountOf(sending, "email");
+  return { from: mailbox?.state === "connected" ? mailbox.name : null, to: sendTo };
 }
 
 type MarkedMessage = Pick<LeadMessageDto, "channel" | "sendTo">;

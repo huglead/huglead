@@ -22,6 +22,10 @@ function haveSameEmployer(lead: LeadWithContext, signal: Signal): boolean {
   return employer !== null && stated !== null && isSameCompanyName(employer, stated);
 }
 
+export function canHaveOtherKey(signal: Signal): boolean {
+  return signal.kind === SignalKind.engaging_own || isLinkedInPerson(personKey(signal));
+}
+
 export async function knownPersonKey(productId: string, signal: Signal): Promise<string> {
   const key = personKey(signal);
   const name = signal.kind === SignalKind.engaging_own ? signal.authorName : null;
