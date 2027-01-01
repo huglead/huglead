@@ -1310,10 +1310,12 @@ describe("a lead that two jobs change at the same moment on D1 (integration)", (
     const lead = await onlyLead();
     const { signalGrade } = repositories;
     const list = signalGrade.listByLeadIds.bind(signalGrade);
-    vi.spyOn(signalGrade, "listByLeadIds").mockImplementationOnce(async (...input) => {
-      await prisma.campaign.delete({ where: { id: second.campaignId } });
-      return list(...input);
-    });
+    vi.spyOn(signalGrade, "listByLeadIds")
+      .mockImplementationOnce(list)
+      .mockImplementationOnce(async (...input) => {
+        await prisma.campaign.delete({ where: { id: second.campaignId } });
+        return list(...input);
+      });
 
     await expect(lookUp(lead)).resolves.toBe("acknowledged");
 
