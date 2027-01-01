@@ -16,6 +16,7 @@ import { isRuledOut, withLinkedInNames } from "./employer.js";
 import { isFitting } from "./mismatch.js";
 import { findNewEmployer, findWorthLookingUp } from "./new-employer.js";
 import { findSettledProduct } from "./settle-targeting.js";
+import { throwawayRank } from "./throwaway.js";
 
 const PLACE_TRIES = 3;
 const NO_DRAFT = {
@@ -39,18 +40,30 @@ interface Ranking {
 
 export type Placement = LeadWithContext | "fitting" | "hidden" | null;
 
+function rankOf({ person }: LeadWithContext, { signal }: LeadGrade): number {
+  return throwawayRank({ person, topSignal: signal });
+}
+
+function leastThrowaway(lead: LeadWithContext, grades: readonly LeadGrade[]): LeadGrade[] {
+  const lowest = Math.min(...grades.map((grade) => rankOf(lead, grade)));
+  return grades.filter((grade) => rankOf(lead, grade) === lowest);
+}
+
 function placeIn(
   campaignId: string,
   lead: LeadWithContext,
   [best]: readonly LeadGrade[],
 ): LeadPlace | null {
-  if (campaignId === lead.campaignId) {
-    return { campaignId, topScore: lead.topScore, topSignalId: lead.topSignalId };
-  }
+  const place =
+    best === undefined || best.score === null
+      ? null
+      : { campaignId, topScore: best.score, topSignalId: best.signalId };
+  const isCurrent = campaignId === lead.campaignId;
+  const isBetter = best !== undefined && rankOf(lead, best) < throwawayRank(lead);
 
-  return best === undefined || best.score === null
-    ? null
-    : { campaignId, topScore: best.score, topSignalId: best.signalId };
+  return isCurrent && (place === null || !isBetter)
+    ? { campaignId, topScore: lead.topScore, topSignalId: lead.topSignalId }
+    : place;
 }
 
 function gradesIn(
@@ -59,12 +72,13 @@ function gradesIn(
   linked: readonly LeadGrade[],
 ): LeadGrade[] {
   const shownId = campaignId === lead.campaignId ? lead.topSignalId : null;
-
-  return linked.filter(
+  const own = linked.filter(
     (grade) =>
       grade.campaignId === campaignId &&
       (grade.signalId === shownId || !isCopiedPost(grade, lead, linked)),
   );
+
+  return leastThrowaway(lead, own);
 }
 
 function placedIn(
@@ -208,8 +222,7 @@ export async function placeLead(
       { ...lead, statuses: [waiting] },
       {
         ...place,
-        ...(isSamePost ? {} : { keysAt: null }),
-        ...(place.campaignId === lead.campaignId ? {} : NO_DRAFT),
+        ...(isSamePost ? {} : { keysAt: null, ...NO_DRAFT }),
         ...(isShown ? whenFitting : { status: hidden }),
       },
     );

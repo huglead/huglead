@@ -34,6 +34,13 @@ export function isCopiedPost(
   );
 }
 
+export function ownPosts<T extends SignalGradeWithSignal>(
+  lead: Pick<Lead, "personKey">,
+  linked: readonly T[],
+): T[] {
+  return linked.filter((grade) => !isCopiedPost(grade, lead, linked));
+}
+
 export async function leadsByPost(productId: string, now: Date): Promise<Map<string, LeadText>> {
   const stored = await repositories.lead.listPostTexts({
     foundSince: new Date(now.getTime() - engineConstants.signalMaxAgeMs),

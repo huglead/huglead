@@ -9,6 +9,7 @@ import {
 import { time } from "@huglead/shared/constants";
 import { claimOnce, releaseClaim } from "../../lib/claims.js";
 import { engineConstants } from "../constants.js";
+import { ownPosts } from "../grading/copied-posts.js";
 import {
   isCompanyKey,
   isReadableLinkedIn,
@@ -22,7 +23,7 @@ import { copyLogo, copyPhoto } from "../pictures.js";
 import { currentUnpaidRun } from "../preview/unpaid-run.js";
 import { isSameCompanyName } from "../targeting/company-name.js";
 import { queueRechecks } from "../targeting/recheck.js";
-import { accountAfterRead } from "../targeting/throwaway.js";
+import { accountAfterRead, hasLittleKarma, isReadTooEarly } from "../targeting/throwaway.js";
 import { usageRecorder } from "../usage.js";
 import { resolvedBio, shortLinkResolver } from "./bio.js";
 import {
@@ -287,6 +288,18 @@ export async function linkKnown(lead: LeadWithContext, profileUrl: string): Prom
   }
 }
 
+async function mustBeReadAgain(lead: LeadWithContext, person: Person): Promise<boolean> {
+  if (!hasLittleKarma(person)) {
+    return false;
+  }
+
+  const { id, topSignal } = lead;
+  const linked = ownPosts(lead, await repositories.signalGrade.listByLeadIds([id]));
+  const shown = topSignal === null ? [] : [topSignal];
+
+  return isReadTooEarly(person, [...shown, ...linked.map(({ signal }) => signal)]);
+}
+
 async function linkIfFresh(
   lead: LeadWithContext,
   profileUrl: string,
@@ -295,7 +308,7 @@ async function linkIfFresh(
   const stored = await repositories.person.findByProfileUrl(profileUrl);
   const isKept = keepsProfile && stored !== null && stored.enrichedAt !== null;
 
-  if (!isKept && !isFresh(stored)) {
+  if ((!isKept && !isFresh(stored)) || (await mustBeReadAgain(lead, stored))) {
     return false;
   }
 

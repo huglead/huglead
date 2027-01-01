@@ -15,6 +15,7 @@ import { findCampaignProduct } from "../../src/engine/campaign-product.js";
 import { engineConstants } from "../../src/engine/constants.js";
 import { consumeEngineBatch } from "../../src/engine/consumer.js";
 import { ensurePerson } from "../../src/engine/enrichment/lead-person.js";
+import { createLeads } from "../../src/engine/grading/create-leads.js";
 import { nameCompany } from "../../src/engine/grading/name-company.js";
 import { applyTargetingJob } from "../../src/engine/jobs/apply-targeting.job.js";
 import { buildProfileJob } from "../../src/engine/jobs/build-profile.job.js";
@@ -653,6 +654,7 @@ describe("hiding a throwaway or suspended Reddit account on D1 (integration)", (
     enrichedAt: new Date(),
     redditJoinedAt: new Date(THIRTY_DAYS_BEFORE),
     redditKarma: 9,
+    redditKarmaReadAt: new Date(),
     redditSuspended: false,
   };
   const onReddit = {
@@ -671,6 +673,29 @@ describe("hiding a throwaway or suspended Reddit account on D1 (integration)", (
     await expect(deliver({ type: "lead.enrich", leadId, factsOnly: true })).resolves.toBe(
       "acknowledged",
     );
+  }
+
+  async function postAgain(postedAt: Date, score: number): Promise<string> {
+    const { campaignId, id: productId, organizationId } = product;
+    const { id: signalId } = await prisma.signal.create({
+      data: {
+        ...newSignal(randomUUID(), { authorProfileUrl: REDDIT_URL, postedAt }),
+        source: "reddit",
+      },
+    });
+    await prisma.signalGrade.create({
+      data: { campaignId, gradedAt: new Date(), organizationId, productId, score, signalId },
+    });
+    await createLeads({ campaignId, now: new Date(), productId, signalIds: [signalId] });
+
+    return signalId;
+  }
+
+  async function spendReadBudget(): Promise<void> {
+    const { monthlyMaxMicros: costMicros, operation } = engineConstants.profileLookups.reddit;
+    await prisma.providerUsage.create({
+      data: { costMicros, operation, productId: product.id, provider: "context_dev", units: 1 },
+    });
   }
 
   beforeEach(async () => {
@@ -903,6 +928,290 @@ describe("hiding a throwaway or suspended Reddit account on D1 (integration)", (
       });
     },
   );
+
+  describe("whose author posts again", () => {
+    const WHEN_OLDER = new Date(POSTED_AT.getTime() + time.ONE_DAY);
+    const WHEN_STILL_NEW = new Date(POSTED_AT.getTime() - time.ONE_DAY);
+
+    it.each<{ score: number; what: string }>([
+      { score: 95, what: "higher" },
+      { score: 72, what: "lower" },
+    ])(
+      "comes back for a post from when the account was older that scores $what",
+      async ({ score }) => {
+        const profiles = answerAccount(THROWAWAY);
+        const { id } = await seedLead(product, onReddit);
+        await enrich(id);
+        await expect(statusOf(id)).resolves.toBe("hidden");
+
+        const topSignalId = await postAgain(WHEN_OLDER, score);
+
+        expect(lookedUpAgain()).toEqual([id]);
+        await deliverJobs(sentJobs.splice(0));
+        await expect(storedLead(id)).resolves.toMatchObject({
+          status: "ready",
+          topScore: score,
+          topSignalId,
+        });
+        expect(profiles).toHaveLength(1);
+      },
+    );
+
+    it("comes back also when the account has enough karma by then", async () => {
+      const { id } = await seedLead(product, {
+        ...onReddit,
+        lead: { ...onReddit.lead, status: "hidden" },
+        person: { ...STORED_THROWAWAY, profileUrl: REDDIT_URL, redditKarma: 800 },
+      });
+
+      await postAgain(WHEN_OLDER, 72);
+      await deliverJobs(sentJobs.splice(0));
+
+      await expect(statusOf(id)).resolves.toBe("ready");
+    });
+
+    it("is shown with that post when it was not looked up before", async () => {
+      answerAccount(THROWAWAY);
+      const { id } = await seedLead(product, onReddit);
+      const topSignalId = await postAgain(WHEN_OLDER, 72);
+
+      await enrich(id);
+
+      await expect(storedLead(id)).resolves.toMatchObject({
+        status: "ready",
+        topScore: 72,
+        topSignalId,
+      });
+    });
+
+    it("is shown with that post, without the draft for the first, when its account is read late", async () => {
+      answerAccount(THROWAWAY);
+      const { id } = await seedLead(product, {
+        ...readyOnReddit,
+        lead: { ...readyOnReddit.lead, channel: "reply", messages: { reply: written("Hi Robin") } },
+      });
+      const topSignalId = await postAgain(WHEN_OLDER, 72);
+
+      await readAgain(id);
+
+      await expect(storedLead(id)).resolves.toMatchObject({
+        channel: null,
+        messages: {},
+        status: "ready",
+        topSignalId,
+      });
+    });
+
+    it("comes back with that post when a change of the targeting lets it", async () => {
+      await change({ targetLocations: ["Germany"] });
+      const { id } = await seedLead(product, {
+        ...onReddit,
+        person: { ...STORED_THROWAWAY, location: "Lyon, France", profileUrl: REDDIT_URL },
+      });
+      const topSignalId = await postAgain(WHEN_OLDER, 72);
+      await enrich(id);
+      await expect(statusOf(id)).resolves.toBe("hidden");
+      sentJobs.length = 0;
+
+      await change({ targetLocations: ["France"] });
+      await applyChange();
+      await deliverJobs(sentJobs.splice(0));
+
+      await expect(storedLead(id)).resolves.toMatchObject({ status: "ready", topSignalId });
+    });
+
+    it.each<{
+      again?: Date;
+      lead?: LeadSeed["lead"];
+      person?: LeadSeed["person"];
+      signal?: LeadSeed["signal"];
+      targets?: ProductChange;
+      what: string;
+    }>([
+      { what: "the account was still new", again: WHEN_STILL_NEW },
+      { what: "the account is suspended", person: { redditSuspended: true } },
+      { what: "the founder rejected it", lead: { status: "rejected" } },
+      {
+        what: "the account was older at the first post too",
+        person: { redditJoinedAt: new Date(OVER_THIRTY_DAYS_BEFORE) },
+      },
+      {
+        what: "the first post names an excluded company",
+        signal: { companyName: "Tern" },
+        targets: { exclusions: ["Tern"] },
+      },
+      {
+        what: "the person is in another country",
+        person: { location: "Lyon, France" },
+        targets: { targetLocations: ["Germany"] },
+      },
+      {
+        what: "the person works at an excluded company",
+        person: { company: "Tern" },
+        targets: { exclusions: ["Tern"] },
+      },
+    ])("does not come back when $what", async ({ again = WHEN_OLDER, targets, ...seed }) => {
+      await change(targets ?? {});
+      const { id, status } = await seedLead(product, {
+        lead: { ...onReddit.lead, status: "hidden", ...seed.lead },
+        person: { ...STORED_THROWAWAY, profileUrl: REDDIT_URL, ...seed.person },
+        signal: { ...onReddit.signal, ...seed.signal },
+      });
+
+      await postAgain(again, 95);
+
+      await expect(statusOf(id)).resolves.toBe(status);
+      expect(lookedUpAgain()).toEqual([]);
+    });
+  });
+
+  describe("whose account was read before the post", () => {
+    const READ_BEFORE = new Date(POSTED_AT.getTime() - time.ONE_DAY);
+    const OUTDATED = {
+      ...STORED_THROWAWAY,
+      enrichedAt: READ_BEFORE,
+      profileUrl: REDDIT_URL,
+      redditKarmaReadAt: READ_BEFORE,
+    };
+
+    async function enrichTwice(id: string): Promise<void> {
+      await enrich(id);
+      await prisma.lead.update({ data: { status: "new" }, where: { id } });
+      await enrich(id);
+    }
+
+    it.each<{ account: object; expected: LeadStatus; what: string }>([
+      { account: { ...THROWAWAY, total_karma: 800 }, expected: "ready", what: "800 karma" },
+      { account: THROWAWAY, expected: "hidden", what: "9 karma" },
+      {
+        account: { ...THROWAWAY, total_karma: null },
+        expected: "ready",
+        what: "no karma",
+      },
+    ])("makes it $expected when one more read shows $what", async ({ account, expected }) => {
+      const profiles = answerAccount(account);
+      const { id } = await seedLead(product, { ...onReddit, person: OUTDATED });
+
+      await enrichTwice(id);
+
+      await expect(statusOf(id)).resolves.toBe(expected);
+      expect(profiles).toHaveLength(1);
+    });
+
+    it.each<{ answer: () => Response; what: string }>([
+      {
+        answer: () => Response.json({ parsed: { success: false, error_code: "NOT_FOUND" } }),
+        what: "finds no account",
+      },
+      {
+        answer: () =>
+          new Response(null, {
+            headers: { "X-Credits-Used": "1" },
+            status: httpStatus.BAD_REQUEST,
+          }),
+        what: "fails after it was paid for",
+      },
+    ])("keeps it, and asks no more, when that read $what", async ({ answer }) => {
+      vi.spyOn(console, "error").mockImplementation(() => undefined);
+      const profiles = answerFetch(SCRAPE_URL, answer);
+      const { id } = await seedLead(product, { ...onReddit, person: OUTDATED });
+
+      await enrichTwice(id);
+
+      await expect(statusOf(id)).resolves.toBe("ready");
+      expect(profiles).toHaveLength(1);
+    });
+
+    it("keeps it, and asks nothing, when the month's money for reads is spent", async () => {
+      await spendReadBudget();
+      const profiles = answerAccount(THROWAWAY);
+      const { id } = await seedLead(product, { ...onReddit, person: OUTDATED });
+
+      await enrichTwice(id);
+
+      await expect(statusOf(id)).resolves.toBe("ready");
+      expect(profiles).toEqual([]);
+    });
+
+    it("reads it no more than twice a week, whoever finds it", async () => {
+      const profiles = answerAccount({ ...THROWAWAY, total_karma: null });
+      const statuses: LeadStatus[] = [];
+      await prisma.person.create({ data: OUTDATED });
+
+      for (const reader of ["first", "second", "third"]) {
+        const { id } = await seedLead(await seedReadySubscriber(`${reader}-reader`), onReddit);
+        await prisma.person.updateMany({ data: { enrichedAt: READ_BEFORE } });
+        await enrich(id);
+        statuses.push(await statusOf(id));
+      }
+
+      expect(statuses).toEqual(["ready", "ready", "ready"]);
+      expect(profiles).toHaveLength(2);
+    });
+
+    it.each<Pick<LeadSeed, "person" | "signal"> & { expected: LeadStatus; what: string }>([
+      { expected: "hidden", person: { redditSuspended: true }, what: "it was suspended" },
+      { expected: "ready", person: { redditKarma: 10 }, what: "it had enough karma" },
+      {
+        expected: "ready",
+        person: { redditJoinedAt: new Date(OVER_THIRTY_DAYS_BEFORE) },
+        what: "it was older at the post",
+      },
+      { expected: "ready", signal: null, what: "its post is gone" },
+    ])("makes it $expected without another read when $what", async ({ expected, ...seed }) => {
+      const profiles = answerAccount(THROWAWAY);
+      const { id } = await seedLead(product, {
+        ...onReddit,
+        ...seed,
+        person: { ...OUTDATED, ...seed.person },
+      });
+
+      await enrich(id);
+
+      await expect(statusOf(id)).resolves.toBe(expected);
+      expect(profiles).toEqual([]);
+    });
+
+    describe("but after an earlier post that hid the lead", () => {
+      async function seedHiddenBefore(): Promise<string> {
+        const { id } = await seedLead(product, {
+          ...onReddit,
+          lead: { ...onReddit.lead, status: "hidden" },
+          person: OUTDATED,
+          signal: { ...onReddit.signal, postedAt: READ_BEFORE },
+        });
+
+        return id;
+      }
+
+      it.each<{ expected: LeadStatus; karma: number }>([
+        { expected: "ready", karma: 800 },
+        { expected: "hidden", karma: 9 },
+      ])("is $expected when it has $karma karma by now", async ({ expected, karma }) => {
+        const profiles = answerAccount({ ...THROWAWAY, total_karma: karma });
+        const id = await seedHiddenBefore();
+
+        await postAgain(POSTED_AT, 72);
+        await deliverJobs(sentJobs.splice(0));
+
+        await expect(statusOf(id)).resolves.toBe(expected);
+        expect(profiles).toHaveLength(1);
+      });
+
+      it.each([72, 95])(
+        "stays hidden when the account cannot be read again, for a post with score %i",
+        async (score) => {
+          await spendReadBudget();
+          const id = await seedHiddenBefore();
+
+          await postAgain(POSTED_AT, score);
+          await deliverJobs(sentJobs.splice(0));
+
+          await expect(statusOf(id)).resolves.toBe("hidden");
+        },
+      );
+    });
+  });
 
   it("is shown in a preview only until its account is read", async () => {
     const unpaid = await seedUnpaid({ ...NO_TARGETS, previewEndsAt: previewTimes.searching() });

@@ -25,6 +25,7 @@ export function newPerson(data: Partial<Person> = {}): Person {
     profileUrl: "https://linkedin.com/in/robin-orbit",
     redditJoinedAt: null,
     redditKarma: null,
+    redditKarmaReadAt: null,
     redditSuspended: null,
     role: null,
     updatedAt: CREATED_AT,

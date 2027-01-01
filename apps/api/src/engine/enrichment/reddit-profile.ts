@@ -64,6 +64,7 @@ async function readProfile(profileUrl: string, recordUsage: RecordUsage): Promis
       headline: user.bio,
       redditJoinedAt: user.created_at,
       redditKarma: user.total_karma,
+      redditKarmaReadAt: user.total_karma === null ? null : new Date(),
       redditSuspended: user.is_suspended,
     };
   }

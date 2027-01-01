@@ -43,6 +43,7 @@ export const NOTHING_FOUND: FoundPerson = {
   profileUrls: [],
   redditJoinedAt: null,
   redditKarma: null,
+  redditKarmaReadAt: null,
   redditSuspended: null,
 };
 
