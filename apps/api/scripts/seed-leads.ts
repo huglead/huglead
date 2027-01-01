@@ -3,6 +3,7 @@ import {
   type Prisma,
   prisma,
   type Product,
+  repositories,
   type SignalKind,
   type SignalSource,
 } from "@huglead/db";
@@ -492,11 +493,8 @@ async function seedCompany(name: string): Promise<string | null> {
   }
 
   const data = { ...company, brandCheckedAt: new Date(), enrichedAt: new Date(), name };
-  const { id } = await prisma.company.upsert({
-    where: { domain: company.domain },
-    create: data,
-    update: data,
-  });
+  const { id } = await repositories.company.findOrCreate({ domain: company.domain });
+  await prisma.company.update({ data, where: { id } });
 
   return id;
 }

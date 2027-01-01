@@ -14,6 +14,7 @@ import {
 } from "../person.js";
 import { copyPhoto } from "../pictures.js";
 import { refreshLeadKeys } from "../refresh-lead-keys.js";
+import { queueRechecks } from "../targeting/recheck.js";
 import { askAboutAuthor, type AuthorWords, canAskAbout, mayUseAccount } from "./author-question.js";
 import { mustBeLeftAlone } from "./left-alone.js";
 import { askForLinks } from "./links-ask.js";
@@ -245,6 +246,12 @@ async function store(
   findings: Findings,
 ): Promise<boolean> {
   const { siteEmail, siteUrl } = findings;
+
+  if (proven !== null) {
+    await queueRechecks({ leadId: id });
+    await queueRechecks({ profileUrl: proven.owner.profileUrl }, { exceptId: id });
+  }
+
   const person = proven === null ? null : await storeAccount(proven, findings);
   const isSaved = await repositories.lead.updateIfContactUnchanged(
     { ...NOTHING_TYPED, contactPersonId: null, id, statuses: foundLeadStatuses },

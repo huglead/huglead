@@ -123,6 +123,7 @@ async function accessOf(message: EngineMessage, now: Date): Promise<JobAccess> {
     case "content.look":
     case "content.send":
     case "digest.send":
+    case "lead.recheck":
     case "message.bounced":
     case "message.look":
     case "message.received":

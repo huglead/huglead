@@ -6,8 +6,8 @@ import assert from "node:assert/strict";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { engineConstants } from "../../src/engine/constants.js";
 import { answerAuthor, QUESTION_MICROS } from "../helpers/author-question.js";
-import { addCampaign } from "../helpers/campaign-product.js";
-import { sentJobs } from "../helpers/cloudflare-workers.js";
+import { addCampaign, changeProduct } from "../helpers/campaign-product.js";
+import { jobDelays, sentJobs } from "../helpers/cloudflare-workers.js";
 import { type LeadSeed, seedLead, storedLead, written } from "../helpers/engine-leads.js";
 import { deliverJobs } from "../helpers/engine-profile.js";
 import { resetEngine, type Subscriber } from "../helpers/engine-source.js";
@@ -491,6 +491,31 @@ describe("checking what somebody on Reddit published, on D1 (integration)", () =
       contactFromSite: "acmely.example",
       messages,
     });
+  });
+});
+
+describe("an account on X that names an excluded company (integration)", () => {
+  it("hides the ready lead it is proven for, and the one that another customer found on X", async () => {
+    answerHtml(SITE, LINKS_X);
+    answerXAccount({ description: "CTO at Orbit Labs", name: "Robin Orbit" });
+    await changeProduct(product.id, { exclusions: ["Orbit Labs"] });
+    await changeProduct(strangerProduct.id, { exclusions: ["Orbit Labs"] });
+    const lead = await seedLead(product, redditSeed({ post: OWN_SITE }));
+    const onX = await seedLead(strangerProduct, {
+      lead: { personKey: X_URL, status: "ready" },
+      person: { profileUrl: X_URL },
+      signal: { authorProfileUrl: X_URL, source: "x" },
+    });
+
+    await runCron();
+    expect(sentJobs.map((job) => jobDelays.get(job))).toEqual([60, 60]);
+    await deliverJobs(sentJobs.splice(0));
+
+    await expect(storedLead(lead.id)).resolves.toMatchObject({
+      contactFromSite: "acmely.example",
+      status: "hidden",
+    });
+    await expect(storedLead(onX.id)).resolves.toMatchObject({ status: "hidden" });
   });
 });
 

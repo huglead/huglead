@@ -17,6 +17,7 @@ import {
   type LeadPageInput,
   type LeadUpsert,
   type MessageRecipient,
+  type RecheckScope,
 } from "../../src/repositories/lead.repository.js";
 import {
   pick,
@@ -69,7 +70,14 @@ async function seedOwnLead(
 }
 
 function writtenFor(id: string, recipient: Partial<MessageRecipient> = {}): MessageRecipient {
-  return { contactPersonId: null, editedName: null, id, personId: null, ...recipient };
+  return {
+    campaignId: "p_1",
+    contactPersonId: null,
+    editedName: null,
+    id,
+    personId: null,
+    ...recipient,
+  };
 }
 
 function idsOf(rows: readonly { id: string }[]): string[] {
@@ -336,6 +344,28 @@ describe("LeadRepository places on D1", () => {
     });
   });
 
+  it("drops the draft that the campaign which had the lead wrote", async () => {
+    await seedOwnLead("l_1", {
+      channel: "direct",
+      channelReason: "Writes there",
+      draftFailedAt: LONG_AGO,
+      draftRequestedAt: LONG_AGO,
+      messages: DRAFT,
+      status: "hidden",
+    });
+
+    await leads().moveToCampaign("l_1", PLACE);
+
+    const moved = await leads().findById("l_1");
+    expect(moved?.messages).toEqual({});
+    expect(moved).toMatchObject({
+      channel: null,
+      channelReason: null,
+      draftFailedAt: null,
+      draftRequestedAt: null,
+    });
+  });
+
   it("writes only over the status, campaign, score and post it was decided on", async () => {
     const seen = { campaignId: "p_1", id: "l_1", topScore: 80, topSignalId: "s_1" };
     await seedOwnLead("l_1", { campaignId: null, topScore: 80, topSignalId: "s_1" });
@@ -456,6 +486,22 @@ describe("LeadRepository messages on D1", () => {
     const isSaved = { channel: "direct", channelReason: "Writes there", messages: DRAFT };
     const isRefused = { channel: null, channelReason: null, messages: {} };
     expect(saved).toMatchObject([isSaved, isRefused, isRefused, isRefused, isSaved]);
+  });
+
+  it("saves no message that was written before another campaign took the lead", async () => {
+    await seedSecondCampaign();
+    await seedOwnLead("l_before", { campaignId: null, status: "ready" });
+    await seedOwnLead("l_moved", { campaignId: "c_2", status: "ready" });
+
+    for (const id of ["l_before", "l_moved"]) {
+      await leads().saveMessages(writtenFor(id), { best: null, messages: DRAFT });
+    }
+
+    const saved = await leads().listByIds(["l_before", "l_moved"], "t_1");
+    expect(Object.fromEntries(saved.map(({ id, messages }) => [id, messages]))).toEqual({
+      l_before: DRAFT,
+      l_moved: {},
+    });
   });
 
   it("keeps the channel a lead has when more messages are written", async () => {
@@ -748,6 +794,23 @@ describe("LeadRepository and approached leads on D1", () => {
     expect(hidden.statusChangedAt.getTime()).toBeGreaterThan(LONG_AGO.getTime());
   });
 
+  it("takes back only a ready lead that nobody approached, in one statement", async () => {
+    await seedOwnLead("hidden", { status: "hidden" });
+    d1.resetStatements();
+
+    const taken = await Promise.all(
+      [...all, "hidden"].map(async (id) => leads().takeBackUnlessApproached(id)),
+    );
+
+    expect(d1.statements).toHaveLength(taken.length);
+    expect(taken.filter(Boolean)).toHaveLength(UNAPPROACHED.length);
+    const waiting = await d1.client.lead.findMany({
+      orderBy: { id: "asc" },
+      where: { status: "new" },
+    });
+    expect(idsOf(waiting)).toEqual(UNAPPROACHED);
+  });
+
   it("tells which leads somebody approached", async () => {
     const unapproached: string[] = [];
 
@@ -930,6 +993,137 @@ describe("LeadRepository.listIdsWithoutFacts on D1", () => {
 
     expect(plans).toHaveLength(1);
     expect(plans.flat().filter((step) => /^SCAN p\b/.test(step))).toEqual([]);
+  });
+});
+
+describe("LeadRepository.listForRecheck on D1", () => {
+  const PAGE = "https://linkedin.com/company/orbit";
+  const BO = "https://forum.example/user/bo";
+  const ORBIT = { companyId: "orbit", domains: ["orbit.example"], linkedinUrls: [PAGE] };
+  const stranger = { organizationId: "t_2", productId: "p_2" };
+
+  async function exclude(exclusions: string[], id = "p_1"): Promise<void> {
+    await d1.client.campaign.update({ where: { id }, data: { exclusions } });
+  }
+
+  async function listed(scope: RecheckScope): Promise<Record<string, string[]>> {
+    const found = await leads().listForRecheck(scope);
+    return Object.fromEntries(
+      found.map(({ exclusions, id }) => [id, exclusions.toSorted()]).toSorted(),
+    );
+  }
+
+  beforeEach(async () => {
+    await exclude(["Orbit", "Tern"]);
+    await exclude(["Rival"], "p_2");
+    await seedPerson(d1.client, "ada", { profileUrl: ADA });
+    await seedPerson(d1.client, "bo", { profileUrl: BO });
+  });
+
+  it("lists who waits for a person, is linked to them, or has them as the proven account", async () => {
+    await seedOwnLead("linked", { personId: "ada", status: "ready" });
+    await seedOwnLead("placed", { personId: "ada", status: "new" });
+    await seedLead(d1.client, "unlinked", stranger, { personKey: ADA, status: "ready" });
+    await seedOwnLead("proven", {
+      contactFromSite: "ada.example",
+      contactPersonId: "ada",
+      status: "ready",
+    });
+    await seedOwnLead("searched", { contactPersonId: "ada", status: "ready" });
+    await seedOwnLead("another", { personId: "bo", personKey: ADA, status: "ready" });
+    await seedOwnLead("typed", { editedLinkedinUrl: ADA, editedXUrl: ADA, status: "ready" });
+    await seedOwnLead("hidden", { personId: "ada", status: "hidden" });
+    await seedOwnLead("contacted", { personId: "ada", status: "contacted" });
+
+    await expect(listed({ profileUrl: ADA })).resolves.toEqual({
+      linked: ["Orbit", "Tern"],
+      placed: ["Orbit", "Tern"],
+      proven: ["Orbit", "Tern"],
+      unlinked: ["Rival"],
+    });
+  });
+
+  it("lists whose employer a company is proven to be, and nobody by a guess", async () => {
+    await d1.client.company.createMany({
+      data: [
+        { domain: "orbit-old.example", id: "orbit" },
+        { domain: "orbit.example", id: "same_site" },
+        { id: "same_page", linkedinUrl: PAGE },
+        { domain: "tern.example", id: "tern" },
+      ],
+    });
+    const at = async (id: string, companyId: string, foundCompanyId: string | null = companyId) => {
+      await seedPerson(d1.client, id, { companyId, foundCompanyId });
+      await seedOwnLead(id, { personId: id, status: "ready" });
+    };
+    const after = async (id: string, post: Partial<Prisma.SignalUncheckedCreateInput>) => {
+      await seedSignal(d1.client, `s_${id}`, post);
+      await seedOwnLead(id, { status: "ready", topSignalId: `s_${id}` });
+    };
+    await at("at_orbit", "orbit");
+    await at("at_same_site", "same_site");
+    await at("at_same_page", "same_page");
+    await at("at_tern", "tern");
+    await at("guessed", "orbit", null);
+    await seedOwnLead("is_page", { personKey: PAGE, status: "new" });
+    await after("joined", { companyDomain: "https://www.Orbit.example/", kind: "job_change" });
+    await after("hiring", {
+      kind: "hiring",
+      parentUrl: "https://www.linkedin.com/company/Orbit/?trk=jobs",
+    });
+    await after("asked", { companyDomain: "orbit.example", kind: "asking", parentUrl: PAGE });
+    await seedOwnLead("contacted", { personKey: `${PAGE}/`, status: "contacted" });
+
+    const found = await listed(ORBIT);
+
+    expect(Object.keys(found)).toEqual([
+      "at_orbit",
+      "at_same_page",
+      "at_same_site",
+      "hiring",
+      "is_page",
+      "joined",
+    ]);
+  });
+
+  it("lists whose top post it is, whoever wrote that", async () => {
+    await seedSignal(d1.client, "s_named");
+    await seedOwnLead("of_post", { status: "ready", topSignalId: "s_named" });
+    await seedOwnLead("of_another", { status: "ready", topSignalId: "s_1" });
+    await seedOwnLead("contacted", { status: "contacted", topSignalId: "s_named" });
+
+    await expect(listed({ signalId: "s_named" })).resolves.toEqual({ of_post: ["Orbit", "Tern"] });
+  });
+
+  it("lists one lead whatever its status, with what each of its campaigns excludes", async () => {
+    await seedSecondCampaign();
+    await exclude(["Tern", "Nova"], "c_2");
+    await seedOwnLead("both", { campaignId: null, status: "rejected" });
+    await d1.client.signalGrade.create({
+      data: { ...OWNER, campaignId: "c_2", leadId: "both", signalId: "s_1" },
+    });
+
+    await expect(listed({ leadId: "both" })).resolves.toEqual({ both: ["Nova", "Orbit", "Tern"] });
+  });
+
+  it("lists nobody whose campaigns exclude nothing", async () => {
+    await exclude([]);
+    await seedOwnLead("linked", { personId: "ada", status: "ready" });
+
+    await expect(listed({ profileUrl: ADA })).resolves.toEqual({});
+  });
+
+  it.each<{ scanned: string[]; scope: RecheckScope; what: string }>([
+    { scanned: [], scope: { leadId: "l_1" }, what: "one lead" },
+    { scanned: [], scope: { profileUrl: ADA }, what: "the leads of a person" },
+    { scanned: [], scope: { signalId: "s_1" }, what: "the leads of a post" },
+    { scanned: ["SCAN l"], scope: ORBIT, what: "the leads, for a company that a post can name" },
+  ])("reads only $what", async ({ scanned, scope }) => {
+    const plans = await readPlans(d1, async () => leads().listForRecheck(scope));
+
+    expect(plans).toHaveLength(1);
+    const scans = plans.flat().filter((step) => /^SCAN (?!CONSTANT|e\b|json_each\b)/.test(step));
+    expect(scans).toEqual(scanned);
   });
 });
 

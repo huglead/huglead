@@ -18,6 +18,13 @@ import { findNewEmployer, findWorthLookingUp } from "./new-employer.js";
 import { findSettledProduct } from "./settle-targeting.js";
 
 const PLACE_TRIES = 3;
+const NO_DRAFT = {
+  channel: null,
+  channelReason: null,
+  draftFailedAt: null,
+  draftRequestedAt: null,
+  messages: {},
+} satisfies LeadUpdate;
 
 interface Candidate {
   grades: readonly LeadGrade[];
@@ -177,7 +184,10 @@ export async function placeLead(
     );
     const ranked = candidates.toSorted((left, right) => right.place.topScore - left.place.topScore);
     const fitting = await fittingOf(lead, ranked);
-    const chosen = fitting ?? ranked[0];
+    const withDraft = ranked.find(
+      ({ place }) => Object.keys(lead.messages).length > 0 && place.campaignId === lead.campaignId,
+    );
+    const chosen = fitting ?? withDraft ?? ranked[0];
 
     if (chosen === undefined) {
       return null;
@@ -199,6 +209,7 @@ export async function placeLead(
       {
         ...place,
         ...(isSamePost ? {} : { keysAt: null }),
+        ...(place.campaignId === lead.campaignId ? {} : NO_DRAFT),
         ...(isShown ? whenFitting : { status: hidden }),
       },
     );
