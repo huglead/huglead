@@ -101,7 +101,6 @@ function isTheirs(person: PersonAddresses, address: Prisma.Sql, memberId: Prisma
 }
 
 function isTheirMessage(person: PersonAddresses): Prisma.Sql {
-  // Our own messages have the customer's mailbox in `sentFrom`.
   const address = Prisma.sql`iif(m."direction" = 'incoming', m."sentFrom", m."sendTo")`;
   return isTheirs(person, address, Prisma.sql`m."personId"`);
 }

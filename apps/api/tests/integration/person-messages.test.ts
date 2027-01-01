@@ -741,9 +741,9 @@ describe("one person in every place at once (integration)", () => {
       ),
     );
     await expect(prisma.leadConnection.findMany()).resolves.toMatchObject([{ address: sam.link }]);
-    await expect(prisma.lead.count({ where: { organizationId: lead.organizationId } }))
-      .resolves //
-      .toBe(2);
+    await expect(
+      prisma.lead.count({ where: { organizationId: lead.organizationId } }),
+    ).resolves.toBe(2);
     await expect(prisma.lead.findUniqueOrThrow({ where: { id: lead.id } })).resolves.toMatchObject({
       approachedAt: expect.any(Date),
       messages: { direct: { text: sam.text } },
