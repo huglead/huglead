@@ -2,6 +2,7 @@ import { cn, Text } from "@huglead/ui";
 import type { ComponentType, ReactNode } from "react";
 
 const TONES = {
+  accent: cn("bg-accent-wash text-accent-ink"),
   danger: cn("bg-danger-note text-danger-ink"),
   warning: cn("bg-warning-note text-warning-ink"),
 };

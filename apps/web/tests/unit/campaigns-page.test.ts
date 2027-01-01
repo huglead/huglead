@@ -311,6 +311,16 @@ describe("with a sequence for each campaign", () => {
     expect(pageText()).not.toContain("Owners of small studios");
   });
 
+  it("shows that somebody is editing one, also while an account is signed out", async () => {
+    const summary = { ...SUMMARIES[0], isEditing: true, signedOut: ["email"] };
+    await open({
+      answers: { "GET sequences": () => ({ campaigns: [summary], status: "on" }) },
+    });
+
+    expect(rowTexts()[0]).toContain("Editing");
+    expect(rowTexts()[0]).not.toContain("Signed out");
+  });
+
   it("names the search in the menu", async () => {
     const paused: CampaignDto = { ...FIRST, state: "paused" };
     const api = await open({ answers: { ...sequencesOn, "PUT status": () => paused } });

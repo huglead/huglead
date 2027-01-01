@@ -2,6 +2,7 @@
 
 import type { CampaignDto, SequenceDto } from "@huglead/shared/dtos";
 import { channelsOf } from "@huglead/shared/sequence";
+import { Presence } from "@huglead/ui";
 import { useFreshPeople } from "../../../hooks/useFreshPeople";
 import { useLeadInSequence } from "../../../hooks/useLeadInSequence";
 import { useSending } from "../../../hooks/useSending";
@@ -18,12 +19,15 @@ import { RunActions } from "./RunActions";
 import { RunningCanvas } from "./RunningCanvas";
 import { SequenceFrame } from "./SequenceFrame";
 import { SequenceNotes } from "./SequenceNotes";
+import { StartDialog } from "./StartDialog";
 
 interface StartedSequenceProps {
   campaign: CampaignDto;
   canManage: boolean;
   countedAt: number;
+  isStartingAgain: boolean;
   onRecount: () => void;
+  onStartAgain: (isStartingAgain: boolean) => void;
   organizationId: string;
   sequence: SequenceDto;
 }
@@ -32,14 +36,16 @@ export function StartedSequence({
   campaign,
   canManage,
   countedAt,
+  isStartingAgain,
   onRecount,
+  onStartAgain,
   organizationId,
   sequence,
 }: Readonly<StartedSequenceProps>) {
   const { id: campaignId } = campaign;
   const { slug } = useActiveOrganization();
   const user = useSessionUser();
-  const { people, sender, status, steps } = sequence;
+  const { newLeads, people, sender, status, steps, version } = sequence;
   const isOwn = sender !== null && sender.id === user?.id;
   const canSignIn = canManage && isOwn;
   const { data: sending } = useSending(organizationId, {
@@ -72,7 +78,14 @@ export function StartedSequence({
     <SequenceFrame
       actions={
         canManage ? (
-          <RunActions campaignId={campaignId} organizationId={organizationId} status={status} />
+          <RunActions
+            campaignId={campaignId}
+            isOwn={isOwn}
+            onEdit={close}
+            onStartAgain={() => onStartAgain(true)}
+            organizationId={organizationId}
+            status={status}
+          />
         ) : null
       }
       campaign={campaign}
@@ -131,6 +144,19 @@ export function StartedSequence({
         place={place}
         steps={steps}
       />
+      <Presence>
+        {canManage && isStartingAgain ? (
+          <StartDialog
+            campaignId={campaignId}
+            desk={null}
+            newLeads={newLeads}
+            onClose={() => onStartAgain(false)}
+            organizationId={organizationId}
+            steps={steps}
+            version={version}
+          />
+        ) : null}
+      </Presence>
     </SequenceFrame>
   );
 }

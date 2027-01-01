@@ -12,12 +12,14 @@ import { StepTile } from "./StepTile";
 import { TimingPopover } from "./TimingPopover";
 
 export const MOVING_HELP_ID = "how-to-move-a-step";
+export const PASSED_HELP_ID = "why-a-step-stays";
 
 interface EditableStepCardProps {
   desk: SequenceDesk;
   height: number;
   id: string;
   isNew: boolean;
+  isPassed: boolean;
   look: CardLook;
   onLift: (id: string) => void;
   onPress: (event: PointerEvent<HTMLElement>, id: string) => void;
@@ -33,6 +35,7 @@ export const EditableStepCard = memo(function EditableStepCard({
   height,
   id,
   isNew,
+  isPassed,
   look,
   onLift,
   onPress,
@@ -69,20 +72,20 @@ export const EditableStepCard = memo(function EditableStepCard({
       ) : null}
       <div className="relative min-h-0 flex-1">
         <Button
-          aria-describedby={MOVING_HELP_ID}
-          aria-keyshortcuts="Space Delete"
+          aria-describedby={isPassed ? PASSED_HELP_ID : MOVING_HELP_ID}
+          aria-keyshortcuts={isPassed ? undefined : "Space Delete"}
           className={cn("size-full gap-2.75 rounded-card pl-2", isInHead ? "pr-3" : "pr-10.75")}
           color="strong"
           insetFocus
           onClick={() => desk.choose(id)}
           onKeyDown={(event) => {
-            if (event.key === " ") {
+            if (event.key === " " && !isPassed) {
               event.preventDefault();
               onLift(id);
             }
           }}
           onKeyUp={(event) => {
-            if (event.key === " ") {
+            if (event.key === " " && !isPassed) {
               event.preventDefault();
             }
           }}

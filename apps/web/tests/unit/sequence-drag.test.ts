@@ -1,6 +1,7 @@
 import type { SequenceStep, SequenceStepType, SequenceTemplate } from "@huglead/shared/dtos";
 import {
   entryOf,
+  NOTHING_LOCKED,
   ROOT_LINE,
   sequenceTemplates,
   templateSteps,
@@ -38,7 +39,7 @@ function firstOf(steps: readonly SequenceStep[], type: SequenceStepType): Sequen
 
 function heldOf(template: SequenceTemplate, type: SequenceStepType): HeldStep {
   const steps = templateSteps(template);
-  const held = holdStep(steps, firstOf(steps, type), measureText);
+  const held = holdStep(steps, firstOf(steps, type), NOTHING_LOCKED, measureText);
 
   if (held === null) {
     throw new Error(`The ${type} can't be held`);
@@ -65,7 +66,7 @@ describe("holding a step", () => {
   it("starts where the step is, with every other place ready", () => {
     const steps = templateSteps("warm");
     const entry = firstOf(steps, "like");
-    const held = holdStep(steps, entry, measureText);
+    const held = holdStep(steps, entry, NOTHING_LOCKED, measureText);
     const placed = layoutSequence(steps, measureText).steps.find(
       ({ entry: { step } }) => step.id === entry.step.id,
     );
@@ -82,10 +83,23 @@ describe("holding a step", () => {
     expect(held?.spots.length).toBeGreaterThan(5);
   });
 
+  it("keeps the others behind a step that leads came to", () => {
+    const steps = templateSteps("warm");
+    const locked = new Set([firstOf(steps, "visit").step.id, firstOf(steps, "like").step.id]);
+    const held = holdStep(steps, firstOf(steps, "email"), locked, measureText);
+    const passed = held?.spots
+      .filter(({ reason }) => reason === "Leads already came through here")
+      .map(({ index, line }) => `${line}/${String(index)}`);
+
+    expect(passed).toEqual([`${ROOT_LINE}/0`, `${ROOT_LINE}/1`]);
+  });
+
   it("isn't possible once the step and its path are gone", () => {
     const entry = firstOf(templateSteps("warm"), "message");
 
-    expect(holdStep(templateSteps("direct"), { ...entry, line: "gone" }, measureText)).toBeNull();
+    expect(
+      holdStep(templateSteps("direct"), { ...entry, line: "gone" }, NOTHING_LOCKED, measureText),
+    ).toBeNull();
   });
 });
 
@@ -218,7 +232,7 @@ describe("any step of any ready-made sequence", () => {
   it("can be dropped anywhere without losing a step or breaking a rule", () => {
     fc.assert(
       fc.property(anyHeld, ({ entry, points, steps }) => {
-        const start = holdStep(steps, entry, measureText);
+        const start = holdStep(steps, entry, NOTHING_LOCKED, measureText);
         const dropped = points.reduce<HeldStep | null>(
           (held, point) => (held === null ? null : movedTo(held, nearestSpot(held, point))),
           start,

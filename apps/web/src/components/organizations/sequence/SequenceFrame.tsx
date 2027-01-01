@@ -16,6 +16,7 @@ interface SequenceFrameProps {
   campaign: CampaignDto | null;
   children: ReactNode;
   held?: HeldChannels;
+  isEditing?: boolean;
   isLoading?: boolean;
   notes?: ReactNode;
   status?: SequenceStatus | null;
@@ -26,6 +27,7 @@ export function SequenceFrame({
   campaign,
   children,
   held = NOTHING_HELD,
+  isEditing = false,
   isLoading = false,
   notes = null,
   status,
@@ -63,7 +65,7 @@ export function SequenceFrame({
             </Heading>
             {status === undefined ? null : (
               <span className="ml-1 flex shrink-0">
-                <SequenceStatusChip held={held} status={status} />
+                <SequenceStatusChip held={held} isEditing={isEditing} status={status} />
               </span>
             )}
           </nav>

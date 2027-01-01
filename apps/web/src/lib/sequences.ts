@@ -4,7 +4,7 @@ import { PASSED } from "@huglead/shared/sequence";
 import { ApiError } from "./api-response";
 
 interface SequenceChip {
-  color: "danger" | "neutral" | "success" | "warning";
+  color: "accent" | "danger" | "neutral" | "success" | "warning";
   isLive: boolean;
   label: string;
 }
@@ -39,13 +39,19 @@ const CHIPS: Readonly<Record<SequenceStatus, SequenceChip>> = {
   running: { color: "success", isLive: true, label: "Running" },
 };
 
+const EDITING: SequenceChip = { color: "accent", isLive: false, label: "Editing" };
 const INTERRUPTED: SequenceChip = { color: "danger", isLive: false, label: "Interrupted" };
 const SIGNED_OUT: SequenceChip = { ...INTERRUPTED, label: "Signed out" };
 
 export function sequenceChip(
   status: SequenceStatus | null,
+  isEditing: boolean,
   { signedOut, unavailable }: HeldChannels,
 ): SequenceChip {
+  if (isEditing) {
+    return EDITING;
+  }
+
   if (status === "running" && signedOut.length > 0) {
     return SIGNED_OUT;
   }

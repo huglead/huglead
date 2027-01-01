@@ -6,6 +6,7 @@ import { useSequence } from "../../../hooks/useSequence";
 import { sequenceSummaryOf } from "../../../lib/sequences";
 import { Note } from "../../Note";
 import type { ProductSection } from "../product/ProductGate";
+import { EditingNote } from "./EditingNote";
 import { PickSequencePage } from "./PickSequencePage";
 import { SequenceCanvas } from "./SequenceCanvas";
 import { SequenceEditor } from "./SequenceEditor";
@@ -31,6 +32,7 @@ export function CampaignSequence({
   summaries,
 }: Readonly<CampaignSequenceProps>) {
   const [isJustPicked, setIsJustPicked] = useState(false);
+  const [isStartingAgain, setIsStartingAgain] = useState(isBackFromLogin);
   const summary = sequenceSummaryOf(summaries, campaign.id);
   const {
     data: sequence,
@@ -40,6 +42,11 @@ export function CampaignSequence({
   } = useSequence({ campaignId: campaign.id, enabled: !isLapsed, organizationId });
   const isPicked = sequence === undefined ? summary.status !== null : sequence !== null;
   const status = sequence?.status ?? summary.status;
+  const isEditing = sequence?.isEditing ?? summary.isEditing;
+
+  if (isStartingAgain && sequence !== undefined && (status !== "paused" || isEditing)) {
+    setIsStartingAgain(false);
+  }
 
   if (isError && sequence === undefined) {
     return <SequenceLoadError campaign={campaign} onRetry={() => void refetch()} />;
@@ -58,7 +65,7 @@ export function CampaignSequence({
 
   if (isPicked && isLapsed) {
     return (
-      <SequenceFrame campaign={campaign} held={summary} status={status}>
+      <SequenceFrame campaign={campaign} held={summary} isEditing={isEditing} status={status}>
         <div className="p-3.5">
           <Note tone="neutral">
             The steps are kept, and show again when your plan is active again.
@@ -68,7 +75,7 @@ export function CampaignSequence({
     );
   }
 
-  if (canManage && !isLapsed && sequence?.status === "draft") {
+  if (canManage && !isLapsed && sequence != null && (status === "draft" || isEditing)) {
     return (
       <SequenceEditor
         campaign={campaign}
@@ -80,13 +87,15 @@ export function CampaignSequence({
     );
   }
 
-  if (sequence != null && sequence.status !== "draft") {
+  if (sequence != null && status !== "draft" && !isEditing) {
     return (
       <StartedSequence
         campaign={campaign}
         canManage={canManage}
         countedAt={dataUpdatedAt}
+        isStartingAgain={isStartingAgain}
         onRecount={() => void refetch()}
+        onStartAgain={setIsStartingAgain}
         organizationId={organizationId}
         sequence={sequence}
       />
@@ -94,7 +103,13 @@ export function CampaignSequence({
   }
 
   return (
-    <SequenceFrame campaign={campaign} held={summary} status={status}>
+    <SequenceFrame
+      campaign={campaign}
+      held={summary}
+      isEditing={isEditing}
+      notes={isEditing ? <EditingNote /> : null}
+      status={status}
+    >
       {isPicked && sequence === undefined ? (
         <SequenceSkeleton />
       ) : (

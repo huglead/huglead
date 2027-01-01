@@ -16,8 +16,9 @@ import { LoadErrorRetry } from "../../LoadErrorRetry";
 import { FactRow } from "./FactRow";
 import { StartChannel } from "./StartChannel";
 
-interface StartDialogProps extends CampaignOfSequence, Pick<SequenceDto, "newLeads"> {
-  desk: SequenceDesk;
+interface StartDialogProps extends CampaignOfSequence, Pick<SequenceDto, "newLeads" | "version"> {
+  /** Nobody edits the steps of a sequence that goes on after a pause. */
+  desk: SequenceDesk | null;
   onClose: () => void;
   steps: readonly SequenceStep[];
 }
@@ -27,6 +28,7 @@ export function StartDialog({
   newLeads,
   onClose,
   steps,
+  version: shownVersion,
   ...campaign
 }: Readonly<StartDialogProps>) {
   const titleId = useId();
@@ -52,14 +54,14 @@ export function StartDialog({
 
   const start = async () => {
     setIsSaving(true);
-    const version = await desk.saved();
+    const version = desk === null ? shownVersion : await desk.saved();
     setIsSaving(false);
 
     if (version === null) {
       onClose();
     } else {
       const { timeZone } = Intl.DateTimeFormat().resolvedOptions();
-      run({ timeZone, version });
+      run({ kind: "start", timeZone, version });
     }
   };
 
@@ -98,9 +100,11 @@ export function StartDialog({
         titleId={titleId}
       />
       <DialogBody>
-        <dl className="px-4">
-          <FactRow name="Today">{todayText(newLeads, steps)}</FactRow>
-        </dl>
+        {desk === null ? null : (
+          <dl className="px-4">
+            <FactRow name="Today">{todayText(newLeads, steps)}</FactRow>
+          </dl>
+        )}
         {channelsBody()}
       </DialogBody>
       <DialogFooter>
@@ -111,7 +115,7 @@ export function StartDialog({
           size="dialog"
           variant="outline"
         >
-          Keep editing
+          {desk === null ? "Cancel" : "Keep editing"}
         </Button>
         <Button
           autoFocus

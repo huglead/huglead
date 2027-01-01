@@ -4,11 +4,12 @@ import { type HeldChannels, sequenceChip } from "../../../lib/sequences";
 
 interface SequenceStatusChipProps {
   held: HeldChannels;
+  isEditing: boolean;
   status: SequenceStatus | null;
 }
 
-export function SequenceStatusChip({ held, status }: Readonly<SequenceStatusChipProps>) {
-  const { color, isLive, label } = sequenceChip(status, held);
+export function SequenceStatusChip({ held, isEditing, status }: Readonly<SequenceStatusChipProps>) {
+  const { color, isLive, label } = sequenceChip(status, isEditing, held);
 
   return (
     <Chip color={color}>

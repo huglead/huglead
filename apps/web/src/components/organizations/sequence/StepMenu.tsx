@@ -6,7 +6,14 @@ import {
   PencilSquareIcon,
   TrashIcon,
 } from "@heroicons/react/24/outline";
-import { deleteCost, duplicateReason, entryOf, hasSettings } from "@huglead/shared/sequence";
+import {
+  deleteCost,
+  duplicateReason,
+  entryOf,
+  hasSettings,
+  isLocked,
+  PASSED,
+} from "@huglead/shared/sequence";
 import { ButtonIcon, cn, OptionsMenu, type MenuOption } from "@huglead/ui";
 import { useState } from "react";
 import type { SequenceDesk } from "../../../hooks/useSequenceDesk";
@@ -27,7 +34,9 @@ function optionsFor(desk: SequenceDesk, id: string): MenuOption[] {
     return [];
   }
 
-  const others = deleteCost(steps, entry) - 1;
+  const locked = desk.locked();
+  const isPassed = isLocked(locked, id);
+  const others = isPassed ? 0 : deleteCost(steps, entry) - 1;
   const edit = {
     icon: <PencilSquareIcon className="text-sidebar-icon" />,
     label: "Edit",
@@ -40,7 +49,7 @@ function optionsFor(desk: SequenceDesk, id: string): MenuOption[] {
       icon: <DocumentDuplicateIcon className="text-sidebar-icon" />,
       label: "Duplicate",
       onPick: () => desk.duplicate(id),
-      reasonAgainst: duplicateReason(steps, entry),
+      reasonAgainst: duplicateReason(steps, entry, locked),
     },
     {
       hint: others > 0 ? `and ${String(others)} more` : undefined,
@@ -48,6 +57,7 @@ function optionsFor(desk: SequenceDesk, id: string): MenuOption[] {
       isDanger: true,
       label: "Delete",
       onPick: () => desk.deleteStep(id),
+      reasonAgainst: isPassed ? PASSED : null,
     },
   ];
 }

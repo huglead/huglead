@@ -429,6 +429,31 @@ describe("somebody else's changes", () => {
   });
 });
 
+describe("the steps that leads came to", () => {
+  it("are those of the newest answer, whoever gave it", async () => {
+    const server = createServer();
+    const { saver } = openSaver(server, { isEditing: true, passed: ["visit"] });
+    const locked = () => [...saver.store.getState().locked];
+    expect(locked()).toEqual(["visit"]);
+
+    saver.receive({ ...server.stored(), passed: ["visit", "like"] });
+    expect(locked()).toEqual(["visit", "like"]);
+
+    server.save.mockResolvedValueOnce({
+      ...server.stored(),
+      passed: ["visit", "like", "connect"],
+      steps: stepsAt(2),
+      version: 2,
+    });
+    saver.change(stepsAt(2));
+    await settle();
+    expect(locked()).toEqual(["visit", "like", "connect"]);
+
+    saver.receive({ ...server.stored(), passed: ["visit"], version: 3 });
+    expect(locked()).toEqual(["visit"]);
+  });
+});
+
 describe("a save that failed", () => {
   it("brings back the last saved steps, and saves the edits with Retry", async () => {
     const server = createServer();

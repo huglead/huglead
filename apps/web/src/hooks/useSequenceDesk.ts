@@ -7,9 +7,11 @@ import {
   entryOf,
   hasSettings,
   insertStep,
+  isLocked,
   removeStep,
   sequenceStepDefinitions,
   updateStep,
+  type LockedSteps,
   type SequencePlace,
   type SequenceStepSettings,
 } from "@huglead/shared/sequence";
@@ -39,6 +41,7 @@ export interface SequenceDesk {
   deleteStep: (id: string) => void;
   duplicate: (id: string) => void;
   leaveField: () => void;
+  locked: () => LockedSteps;
   move: (steps: readonly SequenceStep[]) => void;
   redo: () => void;
   saved: () => Promise<number | null>;
@@ -98,6 +101,7 @@ export function useSequenceDesk({
   useEffect(() => saver.receive(sequence), [saver, sequence]);
 
   const desk = useMemo<SequenceDesk>(() => {
+    const locked = () => saver.store.getState().locked;
     const steps = () => saver.store.getState().steps;
     const change = (next: readonly SequenceStep[], field?: string) => {
       dismissAll(notices);
@@ -134,7 +138,7 @@ export function useSequenceDesk({
       deleteStep: (id) => {
         const entry = entryOf(steps(), id);
 
-        if (entry === null) {
+        if (entry === null || isLocked(locked(), id)) {
           return;
         }
 
@@ -157,6 +161,7 @@ export function useSequenceDesk({
         }
       },
       leaveField: () => saver.flush(),
+      locked,
       move: change,
       redo: () => {
         dismissAll(notices);

@@ -1,7 +1,14 @@
 "use client";
 
 import type { SequenceStep } from "@huglead/shared/dtos";
-import { sequenceLimits, type SequenceProblem } from "@huglead/shared/sequence";
+import {
+  isLocked,
+  isShut,
+  PASSED,
+  sequenceLimits,
+  type LockedSteps,
+  type SequenceProblem,
+} from "@huglead/shared/sequence";
 import { useLayoutEffect, useMemo, useRef, type ReactNode } from "react";
 import { useCanvasView, type CanvasFocus } from "../../../hooks/useCanvasView";
 import type { SequenceDesk } from "../../../hooks/useSequenceDesk";
@@ -16,7 +23,7 @@ import {
 } from "../../../lib/sequence-layout";
 import { wordsBefore } from "../../../lib/sequence-words";
 import { CanvasStage } from "./CanvasStage";
-import { EditableStepCard, MOVING_HELP_ID } from "./EditableStepCard";
+import { EditableStepCard, MOVING_HELP_ID, PASSED_HELP_ID } from "./EditableStepCard";
 import { FirstCard } from "./FirstCard";
 import { PathPill } from "./PathPill";
 import type { CardLook } from "./SequenceCard";
@@ -30,6 +37,7 @@ interface SequenceTreeProps {
   campaignId: string;
   chosenId: string | null;
   desk: SequenceDesk;
+  locked: LockedSteps;
   onOpenPlace: (placeId: string | null) => void;
   onPress: () => void;
   openPlace: string | null;
@@ -67,6 +75,7 @@ export function SequenceTree({
   campaignId,
   chosenId,
   desk,
+  locked,
   onOpenPlace,
   onPress,
   openPlace,
@@ -80,6 +89,7 @@ export function SequenceTree({
   const { drag, lift, press, showOn, spoken } = useStepDrag({
     canvasRef,
     copyRef,
+    locked,
     measureText,
     onDrop: desk.move,
     steps,
@@ -122,6 +132,7 @@ export function SequenceTree({
         height={height}
         id={step.id}
         isNew={addedId === step.id}
+        isPassed={isLocked(locked, step.id)}
         key={step.id}
         look={lookOf(step.id, problem)}
         onLift={lift}
@@ -139,7 +150,7 @@ export function SequenceTree({
     const placed = layout.steps.find(({ entry }) => wireIdOf(entry) === wire.id);
 
     return [
-      isFull ? null : (
+      isFull || isShut(steps, wire, locked) ? null : (
         <StepGap
           desk={desk}
           index={wire.index}
@@ -164,6 +175,11 @@ export function SequenceTree({
       <p className="sr-only" id={MOVING_HELP_ID}>
         Space picks the step up, the arrow keys move it.
       </p>
+      {locked.size === 0 ? null : (
+        <p className="sr-only" id={PASSED_HELP_ID}>
+          {PASSED}
+        </p>
+      )}
       <p aria-live="polite" className="sr-only">
         {spoken}
       </p>

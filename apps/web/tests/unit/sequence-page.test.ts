@@ -15,6 +15,7 @@ import {
   ROOT_LINE,
   templateSteps,
   updateStep,
+  walkSequence,
   type SequenceStepSettings,
 } from "@huglead/shared/sequence";
 import { ChangeSequenceBodySchema, SequenceStatusBodySchema } from "@huglead/shared/validators";
@@ -143,6 +144,7 @@ async function open({
         {
           campaignId: campaign.id,
           channels: [],
+          isEditing: sequence?.isEditing ?? false,
           numbers: NOBODY,
           signedOut: sequence?.signedOut ?? [],
           status: sequence?.status ?? null,
@@ -214,6 +216,34 @@ function checkboxNamed(name: string): HTMLElement {
   }
 
   return box;
+}
+
+function card(name: string): HTMLElement {
+  const found = [...document.querySelectorAll<HTMLElement>("[data-step] [aria-describedby]")].find(
+    ({ textContent }) => textContent.startsWith(name),
+  );
+
+  if (found === undefined) {
+    throw new Error(`No card "${name}"`);
+  }
+
+  return found;
+}
+
+function menuItem(name: string): HTMLElement | undefined {
+  return [...document.querySelectorAll<HTMLElement>("[role=menuitem]")].find(({ textContent }) =>
+    textContent.startsWith(name),
+  );
+}
+
+async function pick(name: string): Promise<void> {
+  await wait(time.ONE_SECOND);
+  act(() => menuItem(name)?.click());
+  await wait(time.ONE_SECOND);
+}
+
+function bodiesOf(api: Awaited<ReturnType<typeof open>>, name: string): unknown[] {
+  return api.calls.filter((call) => call.name === name).map(({ body }) => body);
 }
 
 beforeEach(() => {
@@ -384,27 +414,6 @@ describe("editing the steps", () => {
       saves: () => api.names().filter((name) => !name.startsWith("GET")),
       steps: () => stored.steps,
     };
-  }
-
-  async function pick(name: string): Promise<void> {
-    await wait(time.ONE_SECOND);
-    const option = [...document.querySelectorAll<HTMLElement>("[role=menuitem]")].find(
-      ({ textContent }) => textContent.startsWith(name),
-    );
-    act(() => option?.click());
-    await wait(time.ONE_SECOND);
-  }
-
-  function card(name: string): HTMLElement {
-    const found = [
-      ...document.querySelectorAll<HTMLElement>("[data-step] [aria-describedby]"),
-    ].find(({ textContent }) => textContent.startsWith(name));
-
-    if (found === undefined) {
-      throw new Error(`No card "${name}"`);
-    }
-
-    return found;
   }
 
   function area(): HTMLTextAreaElement {
@@ -1037,6 +1046,382 @@ describe("a sequence that was started", () => {
     await wait(time.THIRTY_SECONDS);
     expect(notes()).toEqual([]);
     expect(pageText()).toContain("Running");
+  });
+});
+
+describe("editing a started sequence", () => {
+  const STEPS = templateSteps("warm");
+  const idOf = (type: SequenceStepType) =>
+    walkSequence(STEPS).find(({ step }) => step.type === type)?.step.id ?? "";
+  const PASSED = ["visit", "like", "connect"] as const;
+  const running = sequenceFixture({
+    people: { ...NOWHERE, all: 3, steps: { [idOf("connect")]: 3 } },
+    sender: SENDER,
+    status: "running",
+    steps: STEPS,
+  });
+  const editing: SequenceDto = { ...running, isEditing: true, passed: PASSED.map(idOf) };
+  const WAITS = "Sending waits while you edit.";
+
+  async function edit(
+    start: SequenceDto = editing,
+    { answers = {}, ...options }: OpenOptions = {},
+  ) {
+    let stored = start;
+    const store = (next: Partial<SequenceDto>) => {
+      stored = { ...stored, ...next };
+      return stored;
+    };
+    const api = await open({
+      answers: {
+        "GET sequence": () => stored,
+        "POST done": () => store({ isEditing: false, passed: [] }),
+        "POST edit": () => store({ isEditing: true, passed: editing.passed }),
+        "PUT steps": (body) =>
+          store({
+            canUndo: true,
+            steps: ChangeSequenceBodySchema.parse(body).steps,
+            version: stored.version + 1,
+          }),
+        ...answers,
+      },
+      ...options,
+      sequence: start,
+    });
+
+    return { api, store };
+  }
+
+  function addPlaces(): (string | null)[] {
+    return [...document.querySelectorAll("[data-place]")].map((button) =>
+      button.getAttribute("data-place"),
+    );
+  }
+
+  it("opens the steps with Edit steps, and shows the people again after Done", async () => {
+    const { api } = await edit(running);
+    click(buttonNamed("Edit steps"));
+    await wait(1);
+    await wait(1);
+
+    expect(notes()).toEqual([WAITS]);
+    expect(pageText()).toContain("Editing");
+    expect(pageText()).not.toContain("Running");
+    expect(cards()).toHaveLength(6);
+    expect(document.querySelector("[data-people]")).toBeNull();
+    expect(pageText()).not.toContain("Check and start");
+
+    click(buttonNamed("Done"));
+    await wait(1);
+    await wait(1);
+
+    expect(bodiesOf(api, "POST done")).toEqual([{ version: 1 }]);
+    expect(toast.success).toHaveBeenCalledExactlyOnceWith("Saved");
+    expect(notes()).toEqual([]);
+    expect(pageText()).toContain("Running");
+    expect(document.querySelectorAll("[data-people]")).not.toHaveLength(0);
+  });
+
+  it("stays paused after Done", async () => {
+    await edit({ ...editing, status: "paused" });
+    expect(notes()).toEqual([WAITS]);
+
+    click(buttonNamed("Done"));
+    await wait(1);
+    await wait(1);
+
+    expect(notes()).toEqual(["Paused."]);
+    expect(dialogText()).toBeNull();
+  });
+
+  it("goes on running when nobody can edit it, and says so", async () => {
+    await edit(running, {
+      answers: {
+        "POST edit": () => refusal(errors.INTERNAL_SERVER_ERROR, httpStatus.BAD_REQUEST),
+      },
+    });
+    click(buttonNamed("Edit steps"));
+    await wait(1);
+
+    expect(toast.error).toHaveBeenCalledExactlyOnceWith("That didn't work. Try again.");
+    expect(pageText()).toContain("Running");
+    expect(buttonNamed("Edit steps").disabled).toBe(false);
+  });
+
+  it("offers a place only behind the steps that leads came to", async () => {
+    await edit();
+
+    expect(new Set(addPlaces())).toEqual(
+      new Set([
+        `${ROOT_LINE}/3`,
+        `${ROOT_LINE}/4`,
+        `${ROOT_LINE}/5`,
+        `${idOf("connect")}/0`,
+        `${idOf("connect")}/1`,
+        `${idOf("message")}/0`,
+        `${idOf("email")}/0`,
+      ]),
+    );
+  });
+
+  it("keeps a step that leads came to, and says why", async () => {
+    const { api } = await edit();
+    const why = "Leads already came through here";
+    const connect = card("Connect");
+    act(() => connect.focus());
+    press("Delete");
+    press(" ");
+    press("ArrowDown");
+    press(" ");
+    expect(connect.getAttribute("aria-describedby")).toBe(
+      [...document.querySelectorAll("p")].find(({ textContent }) => textContent === why)?.id,
+    );
+
+    click(buttonNamed("More for Visit profile"));
+    await wait(time.ONE_SECOND);
+    expect(menuItem("Delete")?.getAttribute("aria-disabled")).toBe("true");
+    expect(menuItem("Delete")?.textContent).toBe(`Delete${why}`);
+    expect(menuItem("Duplicate")?.getAttribute("aria-disabled")).toBe("true");
+
+    click(connect);
+    await wait(time.ONE_SECOND);
+    const panel = document.querySelector("aside[aria-label=Connect]") ?? document;
+    expect(buttonNamed("Delete", panel).getAttribute("aria-disabled")).toBe("true");
+    click(buttonNamed("Delete", panel));
+    await wait(time.ONE_SECOND);
+
+    expect(cards()).toHaveLength(6);
+    expect(api.names()).not.toContain("PUT steps");
+  });
+
+  it("changes the settings of a step that leads came to", async () => {
+    const { api } = await edit();
+    click(card("Connect"));
+    click(buttonNamed("More"));
+    click(buttonNamed("Done", document.querySelector("header") ?? document));
+    await wait(1);
+    await wait(1);
+    await wait(1);
+
+    expect(api.names().filter((name) => !name.startsWith("GET"))).toEqual([
+      "PUT steps",
+      "POST done",
+    ]);
+    expect(bodiesOf(api, "POST done")).toEqual([{ version: 2 }]);
+    expect(pageText()).toContain("not accepted after 8 days");
+  });
+
+  it("stays open when the last change can't be saved", async () => {
+    const { api } = await edit(editing, {
+      answers: {
+        "PUT steps": () => refusal(errors.INTERNAL_SERVER_ERROR, httpStatus.BAD_REQUEST),
+      },
+    });
+    click(card("Connect"));
+    click(buttonNamed("More"));
+    click(buttonNamed("Done", document.querySelector("header") ?? document));
+    await wait(1);
+    await wait(1);
+
+    expect(api.names()).not.toContain("POST done");
+    expect(toast.error.mock.lastCall?.[0]).toBe("Couldn't save. Try again.");
+    expect(notes()).toEqual([WAITS]);
+  });
+
+  it("lists what is left to fix instead of going on", async () => {
+    const broken = updateStep(STEPS, idOf("email"), { mode: "own", subject: "" });
+    const { api } = await edit({ ...editing, steps: broken });
+    click(buttonNamed("Done"));
+    await wait(1);
+
+    expect(dialogText()).toContain("1 thing to fix");
+    expect(api.names()).not.toContain("POST done");
+  });
+
+  it("lets nobody change a step while it is finishing", async () => {
+    const answer = Promise.withResolvers<unknown>();
+    const { api } = await edit(
+      { ...editing, canUndo: true },
+      {
+        answers: { "POST done": () => answer.promise },
+      },
+    );
+    click(buttonNamed("Done"));
+    await wait(1);
+
+    expect(card("Message").closest("[inert]")).not.toBeNull();
+    expect(buttonNamed("Undo").getAttribute("aria-disabled")).toBe("true");
+    press("z", { ctrlKey: true });
+    await wait(1);
+    expect(api.names()).not.toContain("POST undo");
+
+    answer.resolve(running);
+    await wait(1);
+    await wait(1);
+    expect(pageText()).toContain("Running");
+  });
+
+  it("shows the people as soon as somebody else is done", async () => {
+    const { store } = await edit();
+    store({ isEditing: false, passed: [] });
+    await wait(time.THIRTY_SECONDS);
+
+    expect(notes()).toEqual([]);
+    expect(pageText()).toContain("Running");
+    expect(toast.error).not.toHaveBeenCalled();
+  });
+
+  it("says that somebody else was done before a change was saved", async () => {
+    const { store } = await edit(editing, {
+      answers: { "PUT steps": () => refusal(errors.SEQUENCE_STARTED, httpStatus.CONFLICT) },
+    });
+    store({ isEditing: false, passed: [] });
+    act(() => card("Email").focus());
+    press("Delete");
+    await wait(time.ONE_SECOND);
+
+    expect(toast.error).toHaveBeenCalledExactlyOnceWith("Somebody else is done editing.");
+    expect(document.querySelectorAll("[data-people]")).not.toHaveLength(0);
+  });
+
+  it("shows a member the steps without anything to press", async () => {
+    await edit(editing, { organization: { viewerRole: "member" } });
+
+    expect(notes()).toEqual([WAITS]);
+    expect(pageText()).toContain("Editing");
+    expect(spokenSteps()).toContain("Not accepted after 7 days: Withdraw invitation");
+    expect(document.querySelectorAll("[data-people], [data-place], [data-step]")).toHaveLength(0);
+    expect(pageText()).not.toContain("Done");
+  });
+
+  it("doesn't ask to start it after a login that somebody else's edit came between", async () => {
+    await edit(editing, {
+      answers: { "POST confirm": () => null },
+      search: `campaign=${FIRST.id}&account_id=acc_1&state=s_1`,
+    });
+    await wait(1);
+
+    expect(notes()).toEqual([WAITS]);
+    expect(dialogText()).toBeNull();
+  });
+});
+
+describe("going on from other accounts", () => {
+  const { steps } = insertStep([], { index: 0, line: ROOT_LINE }, "connect");
+  const paused = sequenceFixture({
+    newLeads: 2,
+    sender: SENDER,
+    status: "paused",
+    steps,
+    version: 4,
+  });
+  const ANOTHER = "0d9f4f64-5f0c-4b07-9a63-6f0c7f0f6a52";
+
+  async function resume({ answers = {}, ...options }: OpenOptions = {}) {
+    let stored = paused;
+    const api = await open({
+      answers: {
+        "GET sending": () => sendingWith({ name: "Grace Hopper" }),
+        "GET sequence": () => stored,
+        "POST start": () => {
+          stored = {
+            ...stored,
+            sender: { id: ANOTHER, name: "Grace Hopper" },
+            status: "running",
+          };
+          return stored;
+        },
+        ...answers,
+      },
+      sequence: paused,
+      ...options,
+    });
+    click(buttonNamed("Resume"));
+    await wait(1);
+    await wait(1);
+
+    return api;
+  }
+
+  it("asks another admin first, and sends from their accounts then", async () => {
+    const api = await resume({ userId: ANOTHER });
+    expect(dialogText()).toBe(
+      "Ready to start?LinkedInDaily limit10 invitationsSent fromGrace HopperCancelStart",
+    );
+    expect(api.names()).not.toContain("PUT status");
+
+    click(buttonNamed("Start"));
+    await wait(1);
+    await wait(1);
+
+    expect(bodiesOf(api, "POST start")).toEqual([
+      { timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, version: 4 },
+    ]);
+    expect(dialogText()).toBeNull();
+    expect(pageText()).toContain("Running");
+  });
+
+  it("stays paused with Cancel", async () => {
+    const api = await resume({ userId: ANOTHER });
+    click(buttonNamed("Cancel"));
+    await wait(time.ONE_SECOND);
+
+    expect(dialogText()).toBeNull();
+    expect(notes()).toEqual(["Paused."]);
+    expect(api.names()).not.toContain("POST start");
+  });
+
+  it.each([errors.SEQUENCE_ACCOUNTS_NEEDED, errors.SEQUENCE_OTHER_SENDER])(
+    "shows the accounts when Resume answers %s",
+    async (code) => {
+      await resume({
+        answers: {
+          "GET sending": () => sendingWith({ name: null, state: "not_connected" }),
+          "PUT status": () => refusal(code, httpStatus.CONFLICT),
+        },
+      });
+
+      expect(toast.error).not.toHaveBeenCalled();
+      expect(dialogText()).toContain("Sent fromNot connectedConnect");
+      expect(buttonNamed("Start").disabled).toBe(true);
+    },
+  );
+
+  it("is over when somebody else went on meanwhile", async () => {
+    let stored = paused;
+    await resume({
+      answers: {
+        "GET sequence": () => stored,
+        "POST start": () => {
+          stored = { ...paused, status: "running" };
+          return refusal(errors.SEQUENCE_STARTED, httpStatus.CONFLICT);
+        },
+      },
+      userId: ANOTHER,
+    });
+    click(buttonNamed("Start"));
+    await wait(1);
+    await wait(1);
+
+    expect(toast.error).toHaveBeenCalledExactlyOnceWith("Somebody else started it already.");
+    expect(dialogText()).toBeNull();
+    expect(pageText()).toContain("Running");
+  });
+
+  it.each([
+    { isAsked: true, status: "paused" },
+    { isAsked: false, status: "running" },
+  ] as const)("asks after the login when it is $status: $isAsked", async ({ isAsked, status }) => {
+    const back = `campaign=${FIRST.id}&account_id=acc_1&state=s_1`;
+    window.history.replaceState(null, "", `/acme/settings/sequence?${back}`);
+    await open({
+      answers: { "GET sending": () => sendingWith(), "POST confirm": () => null },
+      search: back,
+      sequence: { ...paused, status },
+    });
+    await wait(1);
+
+    expect(dialogText()?.startsWith("Ready to start?") ?? false).toBe(isAsked);
   });
 });
 

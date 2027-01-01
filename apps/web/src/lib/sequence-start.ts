@@ -12,14 +12,23 @@ import {
   waitMs,
   walkSequence,
 } from "@huglead/shared/sequence";
-import type { StartSequenceBody } from "@huglead/shared/validators";
+import type { SequenceVersionBody, StartSequenceBody } from "@huglead/shared/validators";
 import { ApiError } from "./api-response";
 import { campaignErrorText } from "./campaigns";
 import { firstNameOf } from "./lead-conversation";
 import { sendingAccountNames } from "./sending";
 import { type HeldChannels, OUTDATED_TEXT, STARTED_TEXT } from "./sequences";
 
-export type SequenceRun = StartSequenceBody | { status: Exclude<SequenceStatus, "draft"> };
+export type SequenceRun =
+  | { kind: "edit" }
+  | { kind: "switch"; status: Exclude<SequenceStatus, "draft"> }
+  | (SequenceVersionBody & { kind: "done" })
+  | (StartSequenceBody & { kind: "start" });
+
+const SENDER_ERRORS: readonly string[] = [
+  errors.SEQUENCE_ACCOUNTS_NEEDED,
+  errors.SEQUENCE_OTHER_SENDER,
+];
 
 const RUN_ERRORS: ReadonlyMap<string, string> = new Map([
   [errors.SEQUENCE_ACCOUNTS_NEEDED, "Sign in to your accounts first."],
@@ -96,6 +105,11 @@ export function stillHeld(held: HeldChannels, sending: SendingDto | undefined): 
     });
 
   return { signedOut: channelsHeldAs("signedOut"), unavailable: channelsHeldAs("unavailable") };
+}
+
+/** Whether a sequence can't just go on, but has to be started again from the accounts of whoever asks. */
+export function needsNewStart(error: unknown, { kind }: SequenceRun): boolean {
+  return kind === "switch" && error instanceof ApiError && SENDER_ERRORS.includes(error.message);
 }
 
 export function runErrorText(error: unknown): string {

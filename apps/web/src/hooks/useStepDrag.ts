@@ -1,7 +1,7 @@
 "use client";
 
 import type { SequenceStep } from "@huglead/shared/dtos";
-import { entryOf } from "@huglead/shared/sequence";
+import { entryOf, isLocked, type LockedSteps } from "@huglead/shared/sequence";
 import { prefersReducedMotion } from "@huglead/ui";
 import {
   useCallback,
@@ -68,6 +68,7 @@ interface Press extends Point {
 interface UseStepDragOptions {
   canvasRef: RefObject<HTMLElement | null>;
   copyRef: RefObject<HTMLElement | null>;
+  locked: LockedSteps;
   measureText: MeasureText;
   onDrop: (steps: readonly SequenceStep[]) => void;
   steps: readonly SequenceStep[];
@@ -103,6 +104,7 @@ function ignoreNextClick(): void {
 export function useStepDrag({
   canvasRef,
   copyRef,
+  locked,
   measureText,
   onDrop,
   steps,
@@ -114,11 +116,11 @@ export function useStepDrag({
   const planeRef = useRef<CanvasPlane | null>(null);
   const pointerRef = useRef<Point>({ x: 0, y: 0 });
   const pressRef = useRef<Press | null>(null);
-  const optionsRef = useRef({ measureText, onDrop, steps });
+  const optionsRef = useRef({ locked, measureText, onDrop, steps });
 
   useLayoutEffect(() => {
-    optionsRef.current = { measureText, onDrop, steps };
-  }, [measureText, onDrop, steps]);
+    optionsRef.current = { locked, measureText, onDrop, steps };
+  }, [locked, measureText, onDrop, steps]);
 
   const moves = useMemo(() => {
     const update = (next: StepDrag | null) => {
@@ -134,9 +136,9 @@ export function useStepDrag({
     };
 
     const hold = (id: string): HeldStep | null => {
-      const { measureText: measure, steps: current } = optionsRef.current;
+      const { locked: passed, measureText: measure, steps: current } = optionsRef.current;
       const entry = entryOf(current, id);
-      return entry === null ? null : holdStep(current, entry, measure);
+      return entry === null ? null : holdStep(current, entry, passed, measure);
     };
 
     const cancel = () => {
@@ -270,7 +272,12 @@ export function useStepDrag({
     const press = (event: ReactPointerEvent<HTMLElement>, id: string) => {
       const { button, clientX, clientY, currentTarget, pointerType, target } = event;
 
-      if (button !== 0 || dragRef.current !== null || !isOnCard(currentTarget, target)) {
+      if (
+        button !== 0 ||
+        dragRef.current !== null ||
+        isLocked(optionsRef.current.locked, id) ||
+        !isOnCard(currentTarget, target)
+      ) {
         return;
       }
 

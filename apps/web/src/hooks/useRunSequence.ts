@@ -5,7 +5,7 @@ import type { SequenceDto } from "@huglead/shared/dtos";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { unwrapJson } from "../lib/api-response";
-import { runErrorText, type SequenceRun } from "../lib/sequence-start";
+import { needsNewStart, runErrorText, type SequenceRun } from "../lib/sequence-start";
 import { useApiClient } from "../providers/ApiClientProvider";
 import type { CampaignOfSequence } from "./useSequence";
 
@@ -17,19 +17,31 @@ export function useRunSequence(param: CampaignOfSequence) {
   const queryKey = queryKeys.organizationSequence(organizationId, campaignId);
 
   return useMutation<SequenceDto, Error, SequenceRun>({
-    mutationFn: async (json) => {
-      const body = await unwrapJson(
-        () =>
-          "status" in json
-            ? sequence.status.$put({ json, param })
-            : sequence.start.$post({ json, param }),
-        "Failed to run the sequence",
-      );
+    mutationFn: async (run) => {
+      const ask = async () => {
+        switch (run.kind) {
+          case "done":
+            return sequence.done.$post({ json: { version: run.version }, param });
+          case "edit":
+            return sequence.edit.$post({ param });
+          case "start":
+            return sequence.start.$post({
+              json: { timeZone: run.timeZone, version: run.version },
+              param,
+            });
+          case "switch":
+            return sequence.status.$put({ json: { status: run.status }, param });
+        }
+      };
+      const body = await unwrapJson(ask, "Failed to run the sequence");
 
       return body.data;
     },
-    onError: async (err) => {
-      toast.error(runErrorText(err));
+    onError: async (err, run) => {
+      if (!needsNewStart(err, run)) {
+        toast.error(runErrorText(err));
+      }
+
       await Promise.all([
         queryClient.invalidateQueries({ queryKey }),
         queryClient.invalidateQueries({
@@ -37,9 +49,14 @@ export function useRunSequence(param: CampaignOfSequence) {
         }),
       ]);
     },
-    onSuccess: async (run) => {
+    onSuccess: async (sequenceNow, { kind }) => {
       await queryClient.cancelQueries({ queryKey });
-      queryClient.setQueryData<SequenceDto | null>(queryKey, run);
+      queryClient.setQueryData<SequenceDto | null>(queryKey, sequenceNow);
+
+      if (kind === "done") {
+        toast.success("Saved");
+      }
+
       await queryClient.invalidateQueries({
         queryKey: queryKeys.organizationSequences(organizationId),
       });

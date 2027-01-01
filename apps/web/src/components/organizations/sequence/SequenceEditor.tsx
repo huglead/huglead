@@ -10,10 +10,12 @@ import {
 } from "@huglead/shared/sequence";
 import { Presence } from "@huglead/ui";
 import { useMemo, useRef, useState } from "react";
+import { useFinishEditing } from "../../../hooks/useFinishEditing";
 import { useSequenceDesk } from "../../../hooks/useSequenceDesk";
 import { useSequenceKeys } from "../../../hooks/useSequenceKeys";
 import { cardButton } from "../../../lib/sequence-focus";
 import { EditHtmlDialog } from "./EditHtmlDialog";
+import { EditingNote } from "./EditingNote";
 import { SequenceActions } from "./SequenceActions";
 import { SequenceFrame } from "./SequenceFrame";
 import { SequenceTree } from "./SequenceTree";
@@ -40,14 +42,13 @@ export function SequenceEditor({
   organizationId,
   sequence,
 }: Readonly<SequenceEditorProps>) {
-  const { addedId, chosenId, desk, draft } = useSequenceDesk({
-    campaignId: campaign.id,
-    organizationId,
-    sequence,
-  });
-  const { canRedo, canUndo, leads, steps } = draft;
+  const campaignOfSequence = { campaignId: campaign.id, organizationId };
+  const { isEditing, newLeads, status, version } = sequence;
+  const { addedId, chosenId, desk, draft } = useSequenceDesk({ ...campaignOfSequence, sequence });
+  const { finish, isFinishing } = useFinishEditing(campaignOfSequence, desk);
+  const { canRedo, canUndo, leads, locked, steps } = draft;
   const rootRef = useRef<HTMLDivElement>(null);
-  const [dialog, setDialog] = useState<OpenDialog>(isBackFromLogin ? "start" : null);
+  const [dialog, setDialog] = useState<OpenDialog>(isBackFromLogin && !isEditing ? "start" : null);
   const [fixing, setFixing] = useState<SequenceProblem | null>(null);
   const [openPlace, setOpenPlace] = useState<string | null>(
     isJustPicked && steps.length === 0 ? FIRST_PLACE : null,
@@ -69,12 +70,19 @@ export function SequenceEditor({
     setFixing(null);
   }
 
-  useSequenceKeys({ chosenId, desk, isOff: dialog !== null, rootRef });
+  useSequenceKeys({ chosenId, desk, isOff: dialog !== null || isFinishing, rootRef });
 
   const check = () => {
     desk.leaveField();
     desk.choose(null);
-    setDialog(problems.length > 0 ? "fix" : "start");
+
+    if (problems.length > 0) {
+      setDialog("fix");
+    } else if (isEditing) {
+      void finish();
+    } else {
+      setDialog("start");
+    }
   };
 
   const fix = (problem: SequenceProblem) => {
@@ -98,20 +106,25 @@ export function SequenceEditor({
         <SequenceActions
           canRedo={canRedo}
           canUndo={canUndo}
+          isEditing={isEditing}
+          isFinishing={isFinishing}
           onCheck={check}
           onRedo={desk.redo}
           onUndo={desk.undo}
         />
       }
       campaign={campaign}
-      status={sequence.status}
+      isEditing={isEditing}
+      notes={isEditing ? <EditingNote /> : null}
+      status={status}
     >
-      <div className="contents" ref={rootRef}>
+      <div className="contents" inert={isFinishing} ref={rootRef}>
         <SequenceTree
           addedId={addedId}
           campaignId={campaign.id}
           chosenId={chosenId}
           desk={desk}
+          locked={locked}
           onOpenPlace={setOpenPlace}
           onPress={() => desk.choose(null)}
           openPlace={openPlace}
@@ -139,12 +152,12 @@ export function SequenceEditor({
       <Presence>
         {dialog === "start" ? (
           <StartDialog
-            campaignId={campaign.id}
+            {...campaignOfSequence}
             desk={desk}
-            newLeads={sequence.newLeads}
+            newLeads={newLeads}
             onClose={close}
-            organizationId={organizationId}
             steps={steps}
+            version={version}
           />
         ) : null}
       </Presence>

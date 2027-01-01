@@ -34,7 +34,20 @@ describe("sequenceChip", () => {
   ] satisfies [SequenceStatus | null, HeldChannels, string, string, boolean][])(
     "shows %s with %j as %s",
     (status, held, label, color, isLive) => {
-      expect(sequenceChip(status, held)).toEqual({ color, isLive, label });
+      expect(sequenceChip(status, false, held)).toEqual({ color, isLive, label });
+    },
+  );
+
+  it.each(["paused", "running"] as const)(
+    "shows %s as Editing while somebody edits it",
+    (status) => {
+      const held: HeldChannels = { signedOut: ["linkedin"], unavailable: ["email"] };
+
+      expect(sequenceChip(status, true, held)).toEqual({
+        color: "accent",
+        isLive: false,
+        label: "Editing",
+      });
     },
   );
 });

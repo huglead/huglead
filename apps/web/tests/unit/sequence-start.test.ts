@@ -10,6 +10,7 @@ import { describe, expect, it } from "vitest";
 import { ApiError } from "../../src/lib/api-response";
 import {
   dailyLimitText,
+  needsNewStart,
   runErrorText,
   signedOutText,
   stillHeld,
@@ -104,6 +105,27 @@ describe("stillHeld", () => {
   it("stays as it was until the accounts are known", () => {
     expect(stillHeld(HELD, undefined)).toEqual(HELD);
     expect(stillHeld(HELD, { status: "unavailable" })).toEqual(HELD);
+  });
+});
+
+describe("needsNewStart", () => {
+  const RESUME = { kind: "switch", status: "running" } as const;
+
+  it.each([
+    [errors.SEQUENCE_ACCOUNTS_NEEDED, true],
+    [errors.SEQUENCE_OTHER_SENDER, true],
+    [errors.SEQUENCE_NOT_STARTED, false],
+  ])("is for %s on Resume %s", (message, expected) => {
+    expect(needsNewStart(new ApiError(message, httpStatus.CONFLICT), RESUME)).toBe(expected);
+  });
+
+  it("is never so for an answer that never came, or for a start", () => {
+    const accountsNeeded = new ApiError(errors.SEQUENCE_ACCOUNTS_NEEDED, httpStatus.CONFLICT);
+
+    expect(needsNewStart(new TypeError("Failed to fetch"), RESUME)).toBe(false);
+    expect(
+      needsNewStart(accountsNeeded, { kind: "start", timeZone: "Europe/Berlin", version: 1 }),
+    ).toBe(false);
   });
 });
 

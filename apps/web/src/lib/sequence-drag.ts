@@ -4,6 +4,7 @@ import {
   placesOf,
   sequenceStepDefinitions,
   walkSequence,
+  type LockedSteps,
   type SequenceDrop,
   type SequenceEntry,
   type SequencePlace,
@@ -42,10 +43,11 @@ function isSamePlace(one: SequencePlace, other: SequencePlace): boolean {
 export function holdStep(
   steps: readonly SequenceStep[],
   entry: SequenceEntry,
+  locked: LockedSteps,
   measureText: MeasureText,
 ): HeldStep | null {
   const { id, type } = entry.step;
-  const spots = placesOf(liftStep(steps, entry)).flatMap((drop) =>
+  const spots = placesOf(liftStep(steps, entry), locked).flatMap((drop) =>
     layoutSequence(drop.steps, measureText)
       .steps.filter((placed) => placed.entry.step.id === id)
       .map(({ height, x, y }) => ({ ...drop, height, x, y: y + height / 2 })),

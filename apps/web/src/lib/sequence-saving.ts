@@ -1,4 +1,5 @@
 import type { SequenceDto, SequenceStep } from "@huglead/shared/dtos";
+import type { LockedSteps } from "@huglead/shared/sequence";
 import { createStore, type StoreApi } from "zustand/vanilla";
 import { isSame } from "./autosave";
 import { outdatedText } from "./sequences";
@@ -14,6 +15,7 @@ export type SequenceSave = SequenceAction & { version: number };
 
 export interface SequenceDraft extends Pick<SequenceDto, "canRedo" | "canUndo" | "leads"> {
   isCatchingUp: boolean;
+  locked: LockedSteps;
   steps: Steps;
 }
 
@@ -32,6 +34,15 @@ interface Typing {
 
 const TYPING_WAIT_MS = 1500;
 
+function lockedOf({ passed }: SequenceDto): LockedSteps {
+  return new Set(passed);
+}
+
+function draftOf(sequence: SequenceDto): SequenceDraft {
+  const { canRedo, canUndo, leads, steps } = sequence;
+  return { canRedo, canUndo, isCatchingUp: false, leads, locked: lockedOf(sequence), steps };
+}
+
 export class SequenceSaver {
   public readonly store: StoreApi<SequenceDraft>;
   private readonly future: Steps[] = [];
@@ -48,18 +59,11 @@ export class SequenceSaver {
   private typingTimer: ReturnType<typeof setTimeout> | undefined;
 
   public constructor(sequence: SequenceDto, input: SequenceSaverInput) {
-    const { canRedo, canUndo, leads, steps } = sequence;
-    this.hasNewer = canRedo;
-    this.hasOlder = canUndo;
+    this.hasNewer = sequence.canRedo;
+    this.hasOlder = sequence.canUndo;
     this.input = input;
     this.saved = sequence;
-    this.store = createStore<SequenceDraft>()(() => ({
-      canRedo,
-      canUndo,
-      isCatchingUp: false,
-      leads,
-      steps,
-    }));
+    this.store = createStore<SequenceDraft>()(() => draftOf(sequence));
   }
 
   public open(): () => void {
@@ -91,7 +95,7 @@ export class SequenceSaver {
       this.input.onNewer();
     } else {
       this.saved = sequence;
-      this.store.setState({ leads: sequence.leads });
+      this.store.setState({ leads: sequence.leads, locked: lockedOf(sequence) });
     }
   }
 
@@ -214,7 +218,7 @@ export class SequenceSaver {
   private settle(): void {
     const { isCatchingUp, steps } = this.state;
     const { canRedo, canUndo, leads } = this.saved;
-    this.store.setState({ leads });
+    this.store.setState({ leads, locked: lockedOf(this.saved) });
 
     if (this.typing !== null || this.queue.length > 0) {
       return;
@@ -272,13 +276,12 @@ export class SequenceSaver {
   }
 
   private show(sequence: SequenceDto): void {
-    const { canRedo, canUndo, leads, steps } = sequence;
     this.saved = sequence;
-    this.hasNewer = canRedo;
-    this.hasOlder = canUndo;
+    this.hasNewer = sequence.canRedo;
+    this.hasOlder = sequence.canUndo;
     this.past.splice(0);
     this.future.splice(0);
-    this.store.setState({ canRedo, canUndo, isCatchingUp: false, leads, steps });
+    this.store.setState(draftOf(sequence));
   }
 
   private async finish(): Promise<boolean> {

@@ -4,7 +4,9 @@ import { DocumentDuplicateIcon, TrashIcon } from "@heroicons/react/24/outline";
 import type { SequenceLeadsDto } from "@huglead/shared/dtos";
 import {
   duplicateReason,
+  isLocked,
   isSplitStep,
+  PASSED,
   sequenceLimits,
   sequenceStepDefinitions,
   type SequenceEntry,
@@ -50,7 +52,9 @@ export function StepPanel({
   const { name } = sequenceStepDefinitions[type];
   const panelRef = useRef<HTMLElement>(null);
   const misplaced = problems.find(({ field }) => field === "place");
-  const reason = duplicateReason(desk.steps(), entry);
+  const locked = desk.locked();
+  const isPassed = isLocked(locked, id);
+  const reason = duplicateReason(desk.steps(), entry, locked);
 
   const close = useCallback(() => {
     const hasFocus = panelRef.current?.contains(document.activeElement) === true;
@@ -77,11 +81,12 @@ export function StepPanel({
     <CanvasPanel
       footer={
         <>
-          <ActionHint hint="Delete">
+          <ActionHint hint={isPassed ? PASSED : "Delete"}>
             <ButtonIcon
               aria-label="Delete"
               onClick={() => desk.deleteStep(id)}
               size="base"
+              softDisabled={isPassed}
               variant="danger-hover"
             >
               <TrashIcon />

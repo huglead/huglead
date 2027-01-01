@@ -45,7 +45,7 @@ export const StepGap = memo(function StepGap({
     setWasOpen(isOpen);
 
     if (isOpen) {
-      setChoices(choicesAt(desk.steps(), { index, line }));
+      setChoices(choicesAt(desk.steps(), { index, line }, desk.locked()));
     }
   }
 
