@@ -189,10 +189,13 @@ export const organizationSequenceLeadNotFoundResponse = {
 export const organizationSequenceConflictResponse = {
   content: { "application/json": { schema: ErrorResponseSchema } },
   description:
-    "Somebody else changed the sequence since that version, leads came to a step that would move, " +
-    "or the caller isn't the sender who can resume it (`SEQUENCE_CHANGED`); it is started and " +
-    "nobody edits it (`SEQUENCE_STARTED`); or it can't start: a step has problems " +
-    "(`SEQUENCE_HAS_PROBLEMS`), or an account isn't signed in (`SEQUENCE_ACCOUNTS_NEEDED`)",
+    "Somebody else changed the steps since that version (`SEQUENCE_CHANGED`); it is started and " +
+    "nobody edits it (`SEQUENCE_STARTED`), or it isn't started yet (`SEQUENCE_NOT_STARTED`); " +
+    "somebody still edits it (`SEQUENCE_EDITING`); leads came to a step that would move " +
+    "(`SEQUENCE_STEP_PASSED`); a step has problems (`SEQUENCE_HAS_PROBLEMS`); the caller's own " +
+    "accounts aren't signed in (`SEQUENCE_ACCOUNTS_NEEDED`); or it sends from the accounts of " +
+    "somebody else, who alone can resume it, while the caller can start it from theirs " +
+    "(`SEQUENCE_OTHER_SENDER`)",
 } as const;
 
 export const organizationUnpaidResponse = {

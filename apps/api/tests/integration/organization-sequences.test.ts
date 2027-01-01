@@ -126,6 +126,17 @@ async function start(
   return web(user, "POST", `${sequencePath()}/start`, { timeZone, version });
 }
 
+async function edit(user: SessionTestUser = organization.admin): Promise<Response> {
+  return web(user, "POST", `${sequencePath()}/edit`);
+}
+
+async function done(
+  version: number,
+  user: SessionTestUser = organization.admin,
+): Promise<Response> {
+  return web(user, "POST", `${sequencePath()}/done`, { version });
+}
+
 async function switchTo(
   status: SequenceStatus,
   user: SessionTestUser = organization.admin,
@@ -223,6 +234,11 @@ async function storedChanges(): Promise<number> {
 const NOT_FOUND = { message: errors.NOT_FOUND, status: httpStatus.NOT_FOUND };
 const CHANGED = { message: errors.SEQUENCE_CHANGED, status: httpStatus.CONFLICT };
 const STARTED = { message: errors.SEQUENCE_STARTED, status: httpStatus.CONFLICT };
+const NOT_STARTED = { message: errors.SEQUENCE_NOT_STARTED, status: httpStatus.CONFLICT };
+const EDITING = { message: errors.SEQUENCE_EDITING, status: httpStatus.CONFLICT };
+const STEP_PASSED = { message: errors.SEQUENCE_STEP_PASSED, status: httpStatus.CONFLICT };
+const OTHER_SENDER = { message: errors.SEQUENCE_OTHER_SENDER, status: httpStatus.CONFLICT };
+const HAS_PROBLEMS = { message: errors.SEQUENCE_HAS_PROBLEMS, status: httpStatus.CONFLICT };
 const NEEDS_ACCOUNTS = {
   message: errors.SEQUENCE_ACCOUNTS_NEEDED,
   status: httpStatus.CONFLICT,
@@ -261,6 +277,8 @@ describe("who has sequences (integration)", () => {
       await expect(refusalOf(pick({ template: "warm", version: 0 }))).resolves.toEqual(NOT_FOUND);
       await expect(refusalOf(start(1))).resolves.toEqual(NOT_FOUND);
       await expect(refusalOf(switchTo("paused"))).resolves.toEqual(NOT_FOUND);
+      await expect(refusalOf(edit())).resolves.toEqual(NOT_FOUND);
+      await expect(refusalOf(done(1))).resolves.toEqual(NOT_FOUND);
       await expect(storedChanges()).resolves.toBe(0);
     },
   );
@@ -296,6 +314,25 @@ describe("who has sequences (integration)", () => {
       refusalOf(pick({ template: "warm", version: 0 }, organization.admin, other.campaignId)),
     ).resolves.toEqual(NOT_FOUND);
     await expect(prisma.sequenceChange.count()).resolves.toBe(before);
+
+    await prisma.sequenceChange.create({
+      data: {
+        campaignId: other.campaignId,
+        sequence: { create: { campaignId: other.campaignId, status: "running" } },
+        steps: [],
+        template: "blank",
+      },
+    });
+    const theirs = sequencePath(other.campaignId);
+    await expect(refusalOf(web(organization.admin, "POST", `${theirs}/edit`))).resolves.toEqual(
+      NOT_FOUND,
+    );
+    await expect(
+      refusalOf(web(organization.admin, "POST", `${theirs}/done`, { version: 1 })),
+    ).resolves.toEqual(NOT_FOUND);
+    await expect(
+      prisma.campaignSequence.findUnique({ where: { campaignId: other.campaignId } }),
+    ).resolves.toMatchObject({ editingSince: null, status: "running", version: 1 });
   });
 
   it("is an organization that pays", async () => {
@@ -309,6 +346,8 @@ describe("who has sequences (integration)", () => {
     ).resolves.toEqual(UNPAID);
     await expect(refusalOf(start(1, organization.owner))).resolves.toEqual(UNPAID);
     await expect(refusalOf(switchTo("paused", organization.owner))).resolves.toEqual(UNPAID);
+    await expect(refusalOf(edit(organization.owner))).resolves.toEqual(UNPAID);
+    await expect(refusalOf(done(1, organization.owner))).resolves.toEqual(UNPAID);
   });
 });
 
@@ -643,13 +682,31 @@ describe("starting a sequence (integration)", () => {
     await expect(read()).resolves.toMatchObject({ sender: null, status: "draft" });
   });
 
+  it("refuses when somebody edits it between the check and the start", async () => {
+    const { campaignSequence } = repositories;
+    await connect(organization.admin);
+    const { version } = await draftOf(stepsRightAway("visit"));
+    await saved(start(version));
+    await saved(switchTo("paused"));
+    const begin = campaignSequence.start.bind(campaignSequence);
+    vi.spyOn(campaignSequence, "start").mockImplementationOnce(async (sequence) => {
+      await saved(edit(organization.owner));
+      return begin(sequence);
+    });
+    await expect(refusalOf(start(version))).resolves.toEqual(EDITING);
+    await saved(done(version));
+
+    vi.spyOn(campaignSequence, "start").mockResolvedValueOnce(false);
+    await expect(refusalOf(start(version))).resolves.toEqual(CHANGED);
+    await expect(read()).resolves.toMatchObject({ status: "paused" });
+  });
+
   it("refuses without steps and with steps that have problems", async () => {
     await connect(organization.admin);
     await expect(refusalOf(start(1))).resolves.toEqual(NOT_FOUND);
 
-    const problems = { message: errors.SEQUENCE_HAS_PROBLEMS, status: httpStatus.CONFLICT };
     await picked({ template: "blank", version: 0 });
-    await expect(refusalOf(start(1))).resolves.toEqual(problems);
+    await expect(refusalOf(start(1))).resolves.toEqual(HAS_PROBLEMS);
     await expect(read()).resolves.toMatchObject({ status: "draft" });
   });
 
@@ -694,11 +751,6 @@ describe("starting a sequence (integration)", () => {
 });
 
 describe("changing a started sequence (integration)", () => {
-  async function edit(editingSince: Date | null = new Date()): Promise<void> {
-    const { campaignId } = organization;
-    await prisma.campaignSequence.update({ where: { campaignId }, data: { editingSince } });
-  }
-
   /** Somebody stands on the first of two steps, whose sequence had no steps before. */
   async function startedWithLead(): Promise<SequenceDto> {
     await connect(organization.admin);
@@ -715,7 +767,9 @@ describe("changing a started sequence (integration)", () => {
     expect(running).toMatchObject({ canUndo: true, isEditing: false, passed: [] });
     await expect(refusalOf(change({ steps: longer, version }))).resolves.toEqual(STARTED);
 
-    await edit();
+    const edited = { ...running, canUndo: false, isEditing: true, passed: [idAt(steps, 0)] };
+    await expect(saved(edit())).resolves.toEqual(edited);
+    await expect(saved(edit(organization.owner))).resolves.toEqual(edited);
     const changed = await saved(change({ steps: longer, version }, organization.owner));
     expect(changed).toMatchObject({
       isEditing: true,
@@ -733,19 +787,84 @@ describe("changing a started sequence (integration)", () => {
       STARTED,
     );
 
-    await edit(null);
+    const after = { ...changed, isEditing: false, passed: [] };
+    await expect(saved(done(version + 1))).resolves.toEqual(after);
+    await expect(saved(done(version + 1, organization.owner))).resolves.toEqual(after);
     await expect(refusalOf(travel("undo", version + 1))).resolves.toEqual(STARTED);
+  });
+
+  it("is over only with the steps that were seen, and without problems", async () => {
+    const { steps, version } = await startedWithLead();
+    await saved(edit());
+    const broken = insertStep(steps, { index: steps.length, line: ROOT_LINE }, "comment");
+    const next = updateStep(broken.steps, broken.id, { mode: "own", text: "" });
+    await saved(change({ steps: next, version }));
+
+    await expect(refusalOf(done(version))).resolves.toEqual(CHANGED);
+    await expect(refusalOf(done(version + 1))).resolves.toEqual(HAS_PROBLEMS);
+    await expect(read()).resolves.toMatchObject({ isEditing: true, steps: next });
+
+    await saved(travel("undo", version + 1));
+    await expect(saved(done(version + 2))).resolves.toMatchObject({ isEditing: false, steps });
+  });
+
+  it("stays open when somebody changes the steps right before it is over", async () => {
+    const { campaignSequence } = repositories;
+    const { steps, version } = await startedWithLead();
+    await saved(edit());
+    const finish = campaignSequence.finishEditing.bind(campaignSequence);
+    vi.spyOn(campaignSequence, "finishEditing").mockImplementationOnce(async (sequence) => {
+      await saved(change({ steps: withVisit(steps), version }, organization.owner));
+      return finish(sequence);
+    });
+
+    await expect(refusalOf(done(version))).resolves.toEqual(CHANGED);
+    await expect(read()).resolves.toMatchObject({ isEditing: true, version: version + 1 });
+  });
+
+  it("says that somebody else is done when a change comes too late", async () => {
+    const { campaignSequence } = repositories;
+    const { steps, version } = await startedWithLead();
+    await saved(edit());
+    const longer = withVisit(steps);
+    await saved(change({ steps: longer, version }));
+    const moveTo = campaignSequence.moveTo.bind(campaignSequence);
+    const doneFirst = () =>
+      vi.spyOn(campaignSequence, "moveTo").mockImplementationOnce(async (move) => {
+        await saved(done(version + 1, organization.owner));
+        return moveTo(move);
+      });
+
+    doneFirst();
+    await expect(
+      refusalOf(change({ steps: withVisit(longer), version: version + 1 })),
+    ).resolves.toEqual(STARTED);
+    await saved(edit());
+    doneFirst();
+    await expect(refusalOf(travel("undo", version + 1))).resolves.toEqual(STARTED);
+    await expect(read()).resolves.toMatchObject({ isEditing: false, steps: longer });
+  });
+
+  it("is only for one that was started", async () => {
+    await expect(refusalOf(edit())).resolves.toEqual(NOT_FOUND);
+    await expect(refusalOf(done(1))).resolves.toEqual(NOT_FOUND);
+    const { version } = await draftOf(stepsRightAway("visit"));
+
+    await expect(refusalOf(edit())).resolves.toEqual(NOT_STARTED);
+    await expect(refusalOf(done(version))).resolves.toEqual(NOT_STARTED);
+    await expect(read()).resolves.toMatchObject({ isEditing: false, status: "draft" });
+    expect((await done(0)).status).toBe(httpStatus.BAD_REQUEST);
   });
 
   it("keeps the steps that leads came to in their place, and changes what they say", async () => {
     const { steps, version } = await startedWithLead();
     const [visit, follow] = [idAt(steps, 0), idAt(steps, 1)];
-    await edit();
+    await saved(edit());
     const stored = await storedChanges();
     const inFront = insertStep(steps, { index: 0, line: ROOT_LINE }, "like").steps;
 
     for (const moved of [inFront, steps.toReversed(), steps.slice(1), []]) {
-      await expect(refusalOf(change({ steps: moved, version }))).resolves.toEqual(CHANGED);
+      await expect(refusalOf(change({ steps: moved, version }))).resolves.toEqual(STEP_PASSED);
     }
 
     await expect(read()).resolves.toMatchObject({ passed: [visit], steps, version });
@@ -760,9 +879,9 @@ describe("changing a started sequence (integration)", () => {
 
   it("goes back and forth only as far as no step moves that leads came to", async () => {
     const { steps, version } = await startedWithLead();
-    await edit();
+    await saved(edit());
     await expect(read()).resolves.toMatchObject({ canRedo: false, canUndo: false });
-    await expect(refusalOf(travel("undo", version))).resolves.toEqual(CHANGED);
+    await expect(refusalOf(travel("undo", version))).resolves.toEqual(STEP_PASSED);
 
     const longer = withVisit(steps);
     await expect(saved(change({ steps: longer, version }))).resolves.toMatchObject({
@@ -777,7 +896,7 @@ describe("changing a started sequence (integration)", () => {
   it("doesn't go to a change that somebody else dropped meanwhile", async () => {
     const { sequenceChange } = repositories;
     const { steps, version } = await startedWithLead();
-    await edit();
+    await saved(edit());
     await saved(change({ steps: withVisit(steps), version }));
     const findSteps = sequenceChange.findSteps.bind(sequenceChange);
     const dropFirst = () =>
@@ -833,7 +952,7 @@ describe("pausing a sequence (integration)", () => {
     const { owner } = organization;
     const { sender, version } = await started();
     await saved(switchTo("paused"));
-    await expect(refusalOf(switchTo("running", owner))).resolves.toEqual(CHANGED);
+    await expect(refusalOf(switchTo("running", owner))).resolves.toEqual(OTHER_SENDER);
     await expect(refusalOf(start(version, owner))).resolves.toEqual(NEEDS_ACCOUNTS);
     await connect(owner);
     await expect(refusalOf(start(version - 1, owner))).resolves.toEqual(CHANGED);
@@ -849,21 +968,39 @@ describe("pausing a sequence (integration)", () => {
   it("starts for nobody while somebody edits it", async () => {
     const { version } = await started();
     await saved(switchTo("paused"));
-    await prisma.campaignSequence.update({
-      where: { campaignId: organization.campaignId },
-      data: { editingSince: new Date() },
+    await saved(edit(organization.owner));
+
+    await expect(refusalOf(start(version))).resolves.toEqual(EDITING);
+    await expect(read()).resolves.toMatchObject({ isEditing: true, status: "paused" });
+
+    await expect(saved(done(version))).resolves.toMatchObject({
+      isEditing: false,
+      status: "paused",
+    });
+  });
+
+  it("belongs to whoever started it right before somebody resumes it", async () => {
+    const { campaignSequence } = repositories;
+    const { owner } = organization;
+    const { version } = await started();
+    await connect(owner);
+    await saved(switchTo("paused"));
+    const resume = campaignSequence.resume.bind(campaignSequence);
+    vi.spyOn(campaignSequence, "resume").mockImplementationOnce(async (sequence) => {
+      await saved(start(version, owner));
+      return resume(sequence);
     });
 
-    await expect(refusalOf(start(version))).resolves.toEqual(CHANGED);
-    await expect(read()).resolves.toMatchObject({ isEditing: true, status: "paused" });
+    await expect(refusalOf(switchTo("running"))).resolves.toEqual(OTHER_SENDER);
+    await expect(read()).resolves.toMatchObject({ sender: { id: owner.id }, status: "running" });
   });
 
   it("is nothing for a sequence that wasn't started or picked", async () => {
-    await expect(refusalOf(switchTo("paused"))).resolves.toEqual(CHANGED);
+    await expect(refusalOf(switchTo("paused"))).resolves.toEqual(NOT_FOUND);
     await draftOf(stepsRightAway("visit"));
 
-    await expect(refusalOf(switchTo("running"))).resolves.toEqual(CHANGED);
-    await expect(refusalOf(switchTo("paused"))).resolves.toEqual(CHANGED);
+    await expect(refusalOf(switchTo("running"))).resolves.toEqual(NOT_STARTED);
+    await expect(refusalOf(switchTo("paused"))).resolves.toEqual(NOT_STARTED);
     expect((await switchTo("draft")).status).toBe(httpStatus.BAD_REQUEST);
     await expect(read()).resolves.toMatchObject({ status: "draft" });
   });
@@ -875,7 +1012,7 @@ describe("pausing a sequence (integration)", () => {
     return campaigns.find(({ campaignId }) => campaignId === organization.campaignId);
   }
 
-  it("tells the whole team when the sender is signed out, or has no account any more", async () => {
+  it("tells the whole team when the sender is signed out, but not when the account is gone", async () => {
     await started();
     await connect(organization.member);
     await expect(summary()).resolves.toMatchObject({ signedOut: [], status: "running" });
@@ -886,7 +1023,7 @@ describe("pausing a sequence (integration)", () => {
     await expect(summary()).resolves.toMatchObject({ signedOut: ["linkedin"] });
 
     await prisma.sendingAccount.deleteMany({ where: ofAdmin });
-    await expect(read()).resolves.toMatchObject({ signedOut: ["linkedin"] });
+    await expect(read()).resolves.toMatchObject({ signedOut: [], unavailable: [] });
   });
 
   it.each(["errored", "degraded", "locked"] as const)(

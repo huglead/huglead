@@ -2,6 +2,7 @@ import { type AccountAtUnipile, type SendingAccountKind, SendingAccountStatus } 
 import type { SequenceDto } from "@huglead/shared/dtos";
 import { isSignedOut } from "./sending-view.js";
 
+/** Without an account at all a sequence is paused, which says more than these. */
 export function heldChannelsOf(
   channels: readonly SendingAccountKind[],
   senderId: string | null,
@@ -11,13 +12,16 @@ export function heldChannelsOf(
     return { signedOut: [], unavailable: [] };
   }
 
-  const signedIn = accounts.filter(
-    (account) => account.userId === senderId && !isSignedOut(account),
-  );
-  const down = signedIn.filter(({ status }) => status !== SendingAccountStatus.running);
+  const ofSender = accounts.filter(({ userId }) => userId === senderId);
+  const channelsWith = (isHeld: (account: AccountAtUnipile) => boolean) =>
+    channels.filter((channel) =>
+      ofSender.some((account) => account.kind === channel && isHeld(account)),
+    );
 
   return {
-    signedOut: channels.filter((channel) => !signedIn.some(({ kind }) => kind === channel)),
-    unavailable: channels.filter((channel) => down.some(({ kind }) => kind === channel)),
+    signedOut: channelsWith(isSignedOut),
+    unavailable: channelsWith(
+      (account) => !isSignedOut(account) && account.status !== SendingAccountStatus.running,
+    ),
   };
 }

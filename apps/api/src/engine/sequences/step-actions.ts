@@ -200,6 +200,7 @@ async function invite(
   return request.state === LeadMessageState.sent
     ? {
         answerBy: new Date(doneAt.getTime() + answerDays * time.ONE_DAY),
+        answerDays,
         doneAt,
         state: LeadStepState.done,
         tries: 0,

@@ -15,7 +15,7 @@ import { leadMessageService } from "../../src/services/index.js";
 import { SUBJECT, TEXT } from "../helpers/lead-email.js";
 import { writeFresh } from "../helpers/sequence-incoming.js";
 import { expectEverybodyCountedOnce } from "../helpers/sequence-people.js";
-import { addStep, stepsRightAway } from "../helpers/sequence-steps.js";
+import { addStep, NO_VALUES, stepsRightAway } from "../helpers/sequence-steps.js";
 import {
   bringTextLead,
   deliverEvent,
@@ -44,13 +44,6 @@ const { leadMessage, leadStep } = repositories;
 
 const RUNS = 12;
 const DAYS_TO_FINISH = 20;
-const NO_VALUES = {
-  company: null,
-  first_name: "Odalys",
-  job_title: null,
-  last_name: "Renner",
-  sender_name: "Ada Lovelace",
-};
 
 /** Some that repeat each other, and some that miss a detail about the lead. */
 const OWN_TEXTS = [

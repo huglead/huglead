@@ -11,6 +11,15 @@ type SequenceWait = SequenceStep["wait"];
 
 export const RIGHT_AWAY: SequenceWait = { kind: "now", max: 2, min: 1, n: 1, unit: "days" };
 
+/** The longest values of a lead's details, for texts that use none of the others. */
+export const NO_VALUES = {
+  company: null,
+  first_name: "Odalys",
+  job_title: null,
+  last_name: "Renner",
+  sender_name: "Ada Lovelace",
+};
+
 export function waitOf(n: number, unit: SequenceWait["unit"] = "days"): SequenceWait {
   return { kind: "fixed", max: n + 1, min: n, n, unit };
 }

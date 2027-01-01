@@ -70,10 +70,11 @@ const SKIPPED_AFTER: Readonly<Partial<Record<LeadMessageFailure, LeadStepSkip>>>
 
 function doneNow(settings: TextSettings): LeadStepChanges {
   const doneAt = new Date();
+  const answerDays = "within" in settings ? settings.within : null;
   const answerBy =
-    "within" in settings ? new Date(doneAt.getTime() + settings.within * time.ONE_DAY) : null;
+    answerDays === null ? null : new Date(doneAt.getTime() + answerDays * time.ONE_DAY);
 
-  return { answerBy, doneAt, state: LeadStepState.done, tries: 0 };
+  return { answerBy, answerDays, doneAt, state: LeadStepState.done, tries: 0 };
 }
 
 async function conversationOf({ lead }: AddressedTask): Promise<LeadMessage[]> {

@@ -111,7 +111,10 @@ describe("runErrorText", () => {
   it.each([
     [errors.SEQUENCE_ACCOUNTS_NEEDED, "Sign in to your accounts first."],
     [errors.SEQUENCE_CHANGED, "Somebody else changed the steps. This is the newest version."],
+    [errors.SEQUENCE_EDITING, "Somebody is editing the steps."],
     [errors.SEQUENCE_HAS_PROBLEMS, "There's something to fix first."],
+    [errors.SEQUENCE_NOT_STARTED, "It isn't started yet."],
+    [errors.SEQUENCE_OTHER_SENDER, "It sends from somebody else's accounts."],
     [errors.SEQUENCE_STARTED, "Somebody else started it already."],
     [errors.INTERNAL_SERVER_ERROR, "That didn't work. Try again."],
   ])("explains %s", (message, text) => {

@@ -41,6 +41,7 @@ const SEQUENCE_PATH = "/api/organizations/{organizationId}/campaigns/{campaignId
 const LEAD_SEQUENCE_PATH = "/api/organizations/{organizationId}/leads/{leadId}/sequence";
 
 const possibleBodies: Readonly<Record<string, object>> = {
+  [`POST ${SEQUENCE_PATH}/done`]: { version: 1 },
   [`POST ${SEQUENCE_PATH}/redo`]: { version: 1 },
   [`POST ${SEQUENCE_PATH}/start`]: { timeZone: "Europe/Berlin", version: 1 },
   [`POST ${SEQUENCE_PATH}/undo`]: { version: 1 },
@@ -186,7 +187,9 @@ async function failSending({ postId }: TargetIds): Promise<void> {
   });
 }
 
-/** Only its own sender may resume a sequence. */
+/** What can be done to a sequence only once it was started, and a resume by its own sender alone. */
+const routesOfStarted = ["done", "edit", "status"].map((action) => `${SEQUENCE_PATH}/${action}`);
+
 async function startSequenceOf(
   { campaignId }: TargetIds,
   { id: senderId }: SessionTestUser,
@@ -270,7 +273,7 @@ describe("who may call the routes of an organization (integration)", () => {
       const { ids, owner } = await seedTarget();
       if (route.path.endsWith("/send")) {
         await failSending(ids);
-      } else if (route.path === `${SEQUENCE_PATH}/status`) {
+      } else if (routesOfStarted.includes(route.path)) {
         await startSequenceOf(ids, owner);
       } else if ([LEAD_SEQUENCE_PATH, `${SEQUENCE_PATH}/leads/{leadId}`].includes(route.path)) {
         await enterSequence(ids);

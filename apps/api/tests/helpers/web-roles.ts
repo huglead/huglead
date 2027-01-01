@@ -55,6 +55,8 @@ export const leastWebRoles: Readonly<Record<string, Role>> = {
   [`POST ${ORGANIZATION_PATH}/beta`]: "owner",
   [`POST ${ORGANIZATION_PATH}/campaigns`]: "admin",
   [`POST ${ORGANIZATION_PATH}/campaigns/{campaignId}/sequence`]: "admin",
+  [`POST ${ORGANIZATION_PATH}/campaigns/{campaignId}/sequence/done`]: "admin",
+  [`POST ${ORGANIZATION_PATH}/campaigns/{campaignId}/sequence/edit`]: "admin",
   [`POST ${ORGANIZATION_PATH}/campaigns/{campaignId}/sequence/redo`]: "admin",
   [`POST ${ORGANIZATION_PATH}/campaigns/{campaignId}/sequence/start`]: "admin",
   [`POST ${ORGANIZATION_PATH}/campaigns/{campaignId}/sequence/undo`]: "admin",

@@ -5,7 +5,7 @@ import {
   type SequenceChangeCreate,
   type SequenceCount,
 } from "@huglead/db";
-import { errors, httpStatus } from "@huglead/shared/constants";
+import { type ErrorCode, errors, httpStatus } from "@huglead/shared/constants";
 import type {
   SequenceDto,
   SequencePeopleDto,
@@ -30,6 +30,7 @@ import type {
 import { HTTPException } from "hono/http-exception";
 import { reportFailure } from "../engine/report-failure.js";
 import { runSequenceNow } from "../engine/sequences/run-sequences.js";
+import { takeSteps } from "../engine/sequences/take-steps.js";
 import { runInBackground } from "../lib/background.js";
 import { findOwnCampaign } from "./campaign.service.js";
 import { heldChannelsOf } from "./held-channels.js";
@@ -49,6 +50,9 @@ type SequenceEdit = ChangeSequenceBody & SequenceAuthor;
 type SequenceStart = SequenceAuthor & StartSequenceBody;
 type SequenceSwitch = SequenceAuthor & SequenceStatusBody;
 export type SequenceStepBack = SequenceOwner & SequenceVersionBody;
+
+/** Why something can't be done to a sequence as it is, or `null`. */
+type Obstacle = (sequence: CampaignSequence) => ErrorCode | null;
 
 const NOBODY_YET = { accepted: 0, contacted: 0, invited: 0, leads: 0, replied: 0 };
 const UNDO_LIMIT = 100;
@@ -71,7 +75,7 @@ function peopleOf(rows: readonly SequenceCount[]): SequencePeopleDto {
   };
 }
 
-function conflict(message: string): HTTPException {
+function conflict(message: ErrorCode): HTTPException {
   return new HTTPException(httpStatus.CONFLICT, { message });
 }
 
@@ -79,47 +83,69 @@ function notFound(): HTTPException {
   return new HTTPException(httpStatus.NOT_FOUND, { message: errors.NOT_FOUND });
 }
 
-function isDraft({ status }: CampaignSequence): boolean {
-  return status === "draft";
-}
+const unlessDraft: Obstacle = ({ status }) => (status === "draft" ? null : errors.SEQUENCE_STARTED);
 
-function isOpenToChanges(sequence: CampaignSequence): boolean {
-  return isDraft(sequence) || sequence.isEditing;
-}
+const unlessOpenToChanges: Obstacle = (sequence) =>
+  sequence.isEditing ? null : unlessDraft(sequence);
 
-function isHalted({ status }: CampaignSequence): boolean {
-  return status !== "running";
-}
+const unlessHalted: Obstacle = ({ isEditing, status }) => {
+  if (isEditing) {
+    return errors.SEQUENCE_EDITING;
+  }
+
+  return status === "running" ? errors.SEQUENCE_STARTED : null;
+};
+
+const unlessStarted: Obstacle = ({ status }) =>
+  status === "draft" ? errors.SEQUENCE_NOT_STARTED : null;
 
 async function findSequence(
   { campaignId, organizationId }: SequenceOwner,
-  isFree: (sequence: CampaignSequence) => boolean,
+  obstacle: Obstacle,
 ): Promise<CampaignSequence | null> {
   await findOwnCampaign(organizationId, campaignId);
   const sequence = await repositories.campaignSequence.findByCampaignId(campaignId);
+  const reason = sequence === null ? null : obstacle(sequence);
 
-  if (sequence !== null && !isFree(sequence)) {
-    throw conflict(errors.SEQUENCE_STARTED);
+  if (reason !== null) {
+    throw conflict(reason);
   }
 
   return sequence;
 }
 
 async function requireSequence(
-  seen: SequenceStepBack,
-  isFree: (sequence: CampaignSequence) => boolean,
+  owner: SequenceOwner,
+  obstacle: Obstacle,
 ): Promise<CampaignSequence> {
-  const sequence = await findSequence(seen, isFree);
+  const sequence = await findSequence(owner, obstacle);
 
   if (sequence === null) {
     throw notFound();
   }
+
+  return sequence;
+}
+
+async function requireSeen(seen: SequenceStepBack, obstacle: Obstacle): Promise<CampaignSequence> {
+  const sequence = await requireSequence(seen, obstacle);
 
   if (sequence.version !== seen.version) {
     throw conflict(errors.SEQUENCE_CHANGED);
   }
 
   return sequence;
+}
+
+async function requireNoProblems(
+  { campaignId, organizationId }: SequenceOwner,
+  steps: readonly SequenceStep[],
+): Promise<void> {
+  const { longest } = await sequenceLeadsOf(organizationId, campaignId);
+
+  if (sequenceProblems(steps, longest).length > 0) {
+    throw conflict(errors.SEQUENCE_HAS_PROBLEMS);
+  }
 }
 
 async function requireAccounts(
@@ -209,7 +235,7 @@ async function describeSaved(owner: SequenceOwner): Promise<SequenceDto> {
 async function saveChange(
   change: SequenceChangeCreate,
   { steps, version }: Pick<CampaignSequence, "steps" | "version">,
-): Promise<void> {
+): Promise<boolean> {
   const { campaignSequence, sequenceChange } = repositories;
   const { campaignId } = change;
   const displaced = displacedSteps(steps, change.steps);
@@ -220,8 +246,9 @@ async function saveChange(
 
   if (!isSaved) {
     await sequenceChange.deleteUnused(changeId);
-    throw conflict(errors.SEQUENCE_CHANGED);
   }
+
+  return isSaved;
 }
 
 export class SequenceService {
@@ -256,10 +283,10 @@ export class SequenceService {
 
   public async pick(pick: SequencePick): Promise<SequenceDto> {
     const { campaignId, template, userId, version } = pick;
-    const current = await findSequence(pick, isDraft);
+    const current = await findSequence(pick, unlessDraft);
 
     if (current?.template !== template) {
-      await saveChange(
+      const isSaved = await saveChange(
         {
           campaignId,
           createdById: userId,
@@ -269,6 +296,11 @@ export class SequenceService {
         },
         { steps: current?.steps ?? [], version },
       );
+
+      if (!isSaved) {
+        await findSequence(pick, unlessDraft);
+        throw conflict(errors.SEQUENCE_CHANGED);
+      }
     }
 
     return describeSaved(pick);
@@ -276,9 +308,15 @@ export class SequenceService {
 
   public async change(edit: SequenceEdit): Promise<SequenceDto> {
     const { campaignId, steps, userId } = edit;
-    const current = await requireSequence(edit, isOpenToChanges);
+    const current = await requireSeen(edit, unlessOpenToChanges);
     const { changeId: previousId, template } = current;
-    await saveChange({ campaignId, createdById: userId, previousId, steps, template }, current);
+    const change = { campaignId, createdById: userId, previousId, steps, template };
+
+    if (!(await saveChange(change, current))) {
+      await requireSeen(edit, unlessOpenToChanges);
+      throw conflict(errors.SEQUENCE_STEP_PASSED);
+    }
+
     runInBackground(
       repositories.sequenceChange.deleteUnreachable({ campaignId, undoLimit: UNDO_LIMIT }),
       { campaignId, phase: "sequence_history" },
@@ -288,25 +326,19 @@ export class SequenceService {
   }
 
   public async undo(step: SequenceStepBack): Promise<SequenceDto> {
-    const { previousId, steps } = await requireSequence(step, isOpenToChanges);
+    const { previousId, steps } = await requireSeen(step, unlessOpenToChanges);
     return this.travel(step, previousId, steps);
   }
 
   public async redo(step: SequenceStepBack): Promise<SequenceDto> {
-    const { nextId, steps } = await requireSequence(step, isOpenToChanges);
+    const { nextId, steps } = await requireSeen(step, unlessOpenToChanges);
     return this.travel(step, nextId, steps);
   }
 
   public async start(start: SequenceStart): Promise<SequenceDto> {
-    const { campaignId, organizationId, timeZone, userId, version } = start;
-    const { steps } = await requireSequence(start, isHalted);
-
-    const { longest } = await sequenceLeadsOf(organizationId, campaignId);
-
-    if (sequenceProblems(steps, longest).length > 0) {
-      throw conflict(errors.SEQUENCE_HAS_PROBLEMS);
-    }
-
+    const { campaignId, timeZone, userId, version } = start;
+    const { steps } = await requireSeen(start, unlessHalted);
+    await requireNoProblems(start, steps);
     await requireAccounts(start, steps);
 
     const isStarted = await repositories.campaignSequence.start({
@@ -318,6 +350,7 @@ export class SequenceService {
     });
 
     if (!isStarted) {
+      await requireSeen(start, unlessHalted);
       throw conflict(errors.SEQUENCE_CHANGED);
     }
 
@@ -325,31 +358,60 @@ export class SequenceService {
   }
 
   public async switchTo(change: SequenceSwitch): Promise<SequenceDto> {
-    const { campaignId, organizationId, status } = change;
-    await findOwnCampaign(organizationId, campaignId);
-    const isSwitched = await (status === "paused"
-      ? repositories.campaignSequence.pause(campaignId)
-      : this.resume(change));
+    const sequence = await requireSequence(change, unlessStarted);
 
-    if (!isSwitched) {
-      throw conflict(errors.SEQUENCE_CHANGED);
+    if (change.status === "paused") {
+      await repositories.campaignSequence.pause(change.campaignId);
+    } else {
+      await this.resume(change, sequence);
     }
 
     return this.runAndDescribe(change);
   }
 
-  /** Goes on from the accounts of its own sender. Anybody else has to start it from theirs. */
-  private async resume(author: SequenceAuthor): Promise<boolean> {
-    const { campaignId, userId: senderId } = author;
-    const sequence = await repositories.campaignSequence.findByCampaignId(campaignId);
+  /** From now on nobody goes on, until somebody is done. Whoever comes second edits the same. */
+  public async edit(owner: SequenceOwner): Promise<SequenceDto> {
+    await requireSequence(owner, unlessStarted);
+    await repositories.campaignSequence.startEditing(owner.campaignId, new Date());
 
-    if (sequence?.sender?.id !== senderId) {
-      return false;
+    return describeSaved(owner);
+  }
+
+  /** Takes everybody over to the new steps before the sequence goes on, if it isn't paused. */
+  public async done(seen: SequenceStepBack): Promise<SequenceDto> {
+    const { campaignId, version } = seen;
+    const { changeId, isEditing, steps } = await requireSeen(seen, unlessStarted);
+
+    if (!isEditing) {
+      return describeSaved(seen);
     }
 
-    await requireAccounts(author, sequence.steps);
+    await requireNoProblems(seen, steps);
+    await takeSteps({ campaignId, changeId, steps });
 
-    return repositories.campaignSequence.resume({ campaignId, senderId });
+    if (!(await repositories.campaignSequence.finishEditing({ campaignId, changeId, version }))) {
+      throw conflict(errors.SEQUENCE_CHANGED);
+    }
+
+    return this.runAndDescribe(seen);
+  }
+
+  /** Goes on from the accounts of its own sender. Anybody else has to start it from theirs. */
+  private async resume(
+    author: SequenceAuthor,
+    { sender, steps }: Pick<CampaignSequence, "sender" | "steps">,
+  ): Promise<void> {
+    const { campaignId, userId: senderId } = author;
+
+    if (sender?.id !== senderId) {
+      throw conflict(errors.SEQUENCE_OTHER_SENDER);
+    }
+
+    await requireAccounts(author, steps);
+
+    if (!(await repositories.campaignSequence.resume({ campaignId, senderId }))) {
+      throw conflict(errors.SEQUENCE_OTHER_SENDER);
+    }
   }
 
   private async runAndDescribe(owner: SequenceOwner): Promise<SequenceDto> {
@@ -368,15 +430,21 @@ export class SequenceService {
   ): Promise<SequenceDto> {
     const { campaignId, version } = step;
 
-    if (changeId !== null) {
-      const displaced = await displacedBy(changeId, steps);
-      const isMoved =
-        displaced !== null &&
-        (await repositories.campaignSequence.moveTo({ campaignId, changeId, displaced, version }));
+    if (changeId === null) {
+      return describeSaved(step);
+    }
 
-      if (!isMoved) {
-        throw conflict(errors.SEQUENCE_CHANGED);
-      }
+    const displaced = await displacedBy(changeId, steps);
+
+    if (displaced === null) {
+      throw conflict(errors.SEQUENCE_CHANGED);
+    }
+
+    const { campaignSequence } = repositories;
+
+    if (!(await campaignSequence.moveTo({ campaignId, changeId, displaced, version }))) {
+      await requireSeen(step, unlessOpenToChanges);
+      throw conflict(errors.SEQUENCE_STEP_PASSED);
     }
 
     return describeSaved(step);

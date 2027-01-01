@@ -24,7 +24,10 @@ export type SequenceRun = StartSequenceBody | { status: Exclude<SequenceStatus, 
 const RUN_ERRORS: ReadonlyMap<string, string> = new Map([
   [errors.SEQUENCE_ACCOUNTS_NEEDED, "Sign in to your accounts first."],
   [errors.SEQUENCE_CHANGED, OUTDATED_TEXT],
+  [errors.SEQUENCE_EDITING, "Somebody is editing the steps."],
   [errors.SEQUENCE_HAS_PROBLEMS, "There's something to fix first."],
+  [errors.SEQUENCE_NOT_STARTED, "It isn't started yet."],
+  [errors.SEQUENCE_OTHER_SENDER, "It sends from somebody else's accounts."],
   [errors.SEQUENCE_STARTED, "Somebody else started it already."],
 ]);
 

@@ -409,13 +409,13 @@ export class SequenceLeadRepository {
     return parseRawRows("listBeforeNewSteps", LeadWithoutStepSchema, rows);
   }
 
-  /** Lets leads who had finished go on with a step. */
+  /** Lets leads who had finished go on with a step. Returns for how many that worked. */
   public async goOn(
     sequence: RunningSteps,
     leads: readonly LeadWithoutStep[],
     tx: SequenceLeadRepositoryParams = this.prisma,
-  ): Promise<void> {
-    await tx.$executeRaw(Prisma.sql`
+  ): Promise<number> {
+    return tx.$executeRaw(Prisma.sql`
       UPDATE "sequence_lead" SET
         "stepId" = r."value"->>'stepId', "endLine" = NULL, "outcome" = NULL, "endedAt" = NULL
       FROM json_each(${JSON.stringify(leads)}) r

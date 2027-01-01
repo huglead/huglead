@@ -416,8 +416,8 @@ describe("going on behind the last step", () => {
     const found = await leads().listBeforeNewSteps(PAGE);
     expect(found).toHaveLength(2);
 
-    await leads().goOn(edited(), found);
-    await leads().goOn(edited(), [{ leadId: "l_1", stepId: AFTER }]);
+    await expect(leads().goOn(edited(), found)).resolves.toBe(2);
+    await expect(leads().goOn(edited(), [{ leadId: "l_1", stepId: AFTER }])).resolves.toBe(0);
 
     await expect(places()).resolves.toEqual({ l_1: NEXT, l_2: NEXT });
     await expect(before()).resolves.toEqual({});
