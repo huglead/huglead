@@ -9,7 +9,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { usePickSequence } from "../../../hooks/usePickSequence";
 import { campaignErrorText } from "../../../lib/campaigns";
-import { isSequenceOutdated, OUTDATED_TEXT } from "../../../lib/sequences";
+import { outdatedText } from "../../../lib/sequences";
 import { useActiveOrganization } from "../../../providers/ActiveOrganizationProvider";
 import { AppPage } from "../../shell/AppPage";
 import { TemplateCard } from "./TemplateCard";
@@ -45,11 +45,11 @@ export function PickSequencePage({
       { template, version: NOT_PICKED_VERSION },
       {
         onError: (err) => {
-          if (isSequenceOutdated(err)) {
-            toast.error(OUTDATED_TEXT);
+          const reason = outdatedText(err, false);
+          toast.error(reason ?? campaignErrorText(err, "Couldn't save the sequence. Try again."));
+
+          if (reason !== null) {
             onOutdated();
-          } else {
-            toast.error(campaignErrorText(err, "Couldn't save the sequence. Try again."));
           }
         },
       },

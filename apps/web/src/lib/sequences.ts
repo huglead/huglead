@@ -1,5 +1,6 @@
-import { httpStatus } from "@huglead/shared/constants";
+import { errors } from "@huglead/shared/constants";
 import type { SequenceStatus, SequenceSummaryDto } from "@huglead/shared/dtos";
+import { PASSED } from "@huglead/shared/sequence";
 import { ApiError } from "./api-response";
 
 interface SequenceChip {
@@ -15,6 +16,8 @@ export interface SequenceNumber {
 }
 
 export const OUTDATED_TEXT = "Somebody else changed the steps. This is the newest version.";
+export const STARTED_TEXT = "Somebody else started it already.";
+const DONE_TEXT = "Somebody else is done editing.";
 
 export type HeldChannels = Readonly<Pick<SequenceSummaryDto, "signedOut" | "unavailable">>;
 
@@ -75,6 +78,16 @@ export function sequenceNumbers({
   ];
 }
 
-export function isSequenceOutdated(error: unknown): boolean {
-  return error instanceof ApiError && error.status === httpStatus.CONFLICT;
+/** Why the steps on this page are old, or `null` when saving them failed for another reason. */
+export function outdatedText(error: unknown, wasEditing: boolean): string | null {
+  switch (error instanceof ApiError ? error.message : null) {
+    case errors.SEQUENCE_CHANGED:
+      return OUTDATED_TEXT;
+    case errors.SEQUENCE_STARTED:
+      return wasEditing ? DONE_TEXT : STARTED_TEXT;
+    case errors.SEQUENCE_STEP_PASSED:
+      return `${PASSED}.`;
+    default:
+      return null;
+  }
 }

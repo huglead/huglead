@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { httpStatus } from "@huglead/shared/constants";
+import { errors, httpStatus } from "@huglead/shared/constants";
 import type { SequenceDto, SequenceStep } from "@huglead/shared/dtos";
 import { templateSteps, updateStep } from "@huglead/shared/sequence";
 import fc from "fast-check";
@@ -98,7 +98,7 @@ function createServer(start: Partial<History> = {}) {
       }
 
       if (request.version !== version) {
-        throw new ApiError("SEQUENCE_CHANGED", httpStatus.CONFLICT);
+        throw new ApiError(errors.SEQUENCE_CHANGED, httpStatus.CONFLICT);
       }
 
       switch (request.kind) {
@@ -131,17 +131,20 @@ function createServer(start: Partial<History> = {}) {
   };
 }
 
-function openSaver(server: ReturnType<typeof createServer>) {
+function openSaver(server: ReturnType<typeof createServer>, sequence: Partial<SequenceDto> = {}) {
   const onFailed = vi.fn<(retry: () => void) => void>();
   const onNewer = vi.fn<() => void>();
-  const onOutdated = vi.fn<() => void>();
-  const saver = new SequenceSaver(server.stored(), {
-    loadNewest: server.load,
-    onFailed,
-    onNewer,
-    onOutdated,
-    save: server.save,
-  });
+  const onOutdated = vi.fn<(text: string) => void>();
+  const saver = new SequenceSaver(
+    { ...server.stored(), ...sequence },
+    {
+      loadNewest: server.load,
+      onFailed,
+      onNewer,
+      onOutdated,
+      save: server.save,
+    },
+  );
 
   return {
     close: saver.open(),
@@ -350,11 +353,30 @@ describe("somebody else's changes", () => {
     const areSaved = finishSaves();
     await settle();
 
-    expect(onOutdated).toHaveBeenCalledOnce();
+    expect(onOutdated).toHaveBeenCalledExactlyOnceWith(
+      "Somebody else changed the steps. This is the newest version.",
+    );
     expect(onFailed).not.toHaveBeenCalled();
     expect(server.asked).toEqual(["change to 2"]);
     expect(seen()).toEqual({ canRedo: false, canUndo: true, minute: 7 });
     await expect(areSaved).resolves.toBe(false);
+  });
+
+  it.each([
+    [errors.SEQUENCE_STARTED, "Somebody else is done editing."],
+    [errors.SEQUENCE_STEP_PASSED, "Leads already came through here."],
+  ])("replace an edit that %s refuses, and say why", async (code, text) => {
+    const server = createServer();
+    const { onFailed, onOutdated, saver, seen } = openSaver(server, { isEditing: true });
+    server.changeElsewhere(7);
+    server.save.mockRejectedValueOnce(new ApiError(code, httpStatus.CONFLICT));
+
+    saver.change(stepsAt(2));
+    await settle();
+
+    expect(onOutdated).toHaveBeenCalledExactlyOnceWith(text);
+    expect(onFailed).not.toHaveBeenCalled();
+    expect(seen()).toMatchObject({ minute: 7 });
   });
 
   it("can't be shown when they couldn't be loaded, so the last saved steps come back", async () => {

@@ -1,7 +1,7 @@
 import type { SequenceDto, SequenceStep } from "@huglead/shared/dtos";
 import { createStore, type StoreApi } from "zustand/vanilla";
 import { isSame } from "./autosave";
-import { isSequenceOutdated } from "./sequences";
+import { outdatedText } from "./sequences";
 import { trackSave } from "./unsaved-changes";
 
 type Steps = readonly SequenceStep[];
@@ -21,7 +21,7 @@ interface SequenceSaverInput {
   loadNewest: () => Promise<SequenceDto | null>;
   onFailed: (retry: () => void) => void;
   onNewer: () => void;
-  onOutdated: () => void;
+  onOutdated: (text: string) => void;
   save: (save: SequenceSave) => Promise<SequenceDto>;
 }
 
@@ -252,13 +252,14 @@ export class SequenceSaver {
     this.queue = [];
     this.typing = null;
     this.store.setState({ isCatchingUp: true });
-    const newest = isSequenceOutdated(err) ? await this.loadNewest() : null;
+    const reason = outdatedText(err, this.saved.isEditing);
+    const newest = reason === null ? null : await this.loadNewest();
     this.show(newest ?? this.saved);
 
-    if (newest === null) {
+    if (reason === null || newest === null) {
       this.input.onFailed(retry);
     } else {
-      this.input.onOutdated();
+      this.input.onOutdated(reason);
     }
   }
 

@@ -17,7 +17,7 @@ import { ApiError } from "./api-response";
 import { campaignErrorText } from "./campaigns";
 import { firstNameOf } from "./lead-conversation";
 import { sendingAccountNames } from "./sending";
-import { type HeldChannels, OUTDATED_TEXT } from "./sequences";
+import { type HeldChannels, OUTDATED_TEXT, STARTED_TEXT } from "./sequences";
 
 export type SequenceRun = StartSequenceBody | { status: Exclude<SequenceStatus, "draft"> };
 
@@ -28,7 +28,7 @@ const RUN_ERRORS: ReadonlyMap<string, string> = new Map([
   [errors.SEQUENCE_HAS_PROBLEMS, "There's something to fix first."],
   [errors.SEQUENCE_NOT_STARTED, "It isn't started yet."],
   [errors.SEQUENCE_OTHER_SENDER, "It sends from somebody else's accounts."],
-  [errors.SEQUENCE_STARTED, "Somebody else started it already."],
+  [errors.SEQUENCE_STARTED, STARTED_TEXT],
 ]);
 
 const HELD_AS: Readonly<Record<SendingAccountState, keyof HeldChannels | null>> = {

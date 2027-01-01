@@ -19,7 +19,6 @@ import { toast } from "sonner";
 import { useStore } from "zustand";
 import { SequenceSaver, type SequenceDraft } from "../lib/sequence-saving";
 import { deletedText } from "../lib/sequence-words";
-import { OUTDATED_TEXT } from "../lib/sequences";
 import { useApiClient } from "../providers/ApiClientProvider";
 import { useSaveSequence } from "./useSaveSequence";
 import { sequenceQuery, type CampaignOfSequence } from "./useSequence";
@@ -85,9 +84,9 @@ export function useSequenceDesk({
           );
         },
         onNewer: () => dismissAll(notices),
-        onOutdated: () => {
+        onOutdated: (text) => {
           dismissAll(notices);
-          toast.error(OUTDATED_TEXT);
+          toast.error(text);
         },
         save,
       }),

@@ -4,8 +4,8 @@ import { describe, expect, it } from "vitest";
 import { ApiError } from "../../src/lib/api-response";
 import {
   type HeldChannels,
-  isSequenceOutdated,
   NOTHING_HELD,
+  outdatedText,
   sequenceChip,
   sequenceNumbers,
   sequenceSummaryOf,
@@ -80,13 +80,30 @@ describe("sequenceNumbers", () => {
   });
 });
 
-describe("isSequenceOutdated", () => {
+describe("outdatedText", () => {
+  const CHANGED = "Somebody else changed the steps. This is the newest version.";
+  const PASSED = "Leads already came through here.";
+
   it.each([
-    [true, new ApiError(errors.SEQUENCE_CHANGED, httpStatus.CONFLICT)],
-    [true, new ApiError(errors.SEQUENCE_STARTED, httpStatus.CONFLICT)],
-    [false, new ApiError(errors.FORBIDDEN, httpStatus.FORBIDDEN)],
-    [false, new Error("offline")],
-  ])("is %s for %s", (expected, error) => {
-    expect(isSequenceOutdated(error)).toBe(expected);
+    [errors.SEQUENCE_CHANGED, CHANGED, CHANGED],
+    [errors.SEQUENCE_STEP_PASSED, PASSED, PASSED],
+    [
+      errors.SEQUENCE_STARTED,
+      "Somebody else started it already.",
+      "Somebody else is done editing.",
+    ],
+    [errors.SEQUENCE_SENDING, null, null],
+  ])("says for %s what happened to a draft, and while it runs", (code, ofDraft, whileEditing) => {
+    const error = new ApiError(code, httpStatus.CONFLICT);
+
+    expect([outdatedText(error, false), outdatedText(error, true)]).toEqual([
+      ofDraft,
+      whileEditing,
+    ]);
+  });
+
+  it("is nothing when the save failed for another reason", () => {
+    expect(outdatedText(new ApiError(errors.FORBIDDEN, httpStatus.FORBIDDEN), true)).toBeNull();
+    expect(outdatedText(new Error("offline"), true)).toBeNull();
   });
 });
