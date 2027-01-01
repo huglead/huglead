@@ -10,6 +10,7 @@ import {
 import type { RejectLeadBody } from "@huglead/shared/dtos";
 import { enqueue } from "./enqueue.js";
 import { currentMessagesOf, isUsed } from "./lead-messages.js";
+import { queueRecheckSince } from "./targeting/recheck.js";
 
 const UPDATE_TRIES = 3;
 const AFTER_UPDATE = { delaySeconds: 10 };
@@ -223,9 +224,13 @@ function isStatusEvent(event: LeadEvent): event is StatusEvent {
   return event.type !== "created" && event.type !== "note";
 }
 
-async function continueWork(leadId: string, status: LeadStatus): Promise<void> {
+export async function continueWork(leadId: string, status: LeadStatus, since: Date): Promise<void> {
   if (status === "new") {
     await enqueue({ type: "lead.enrich", leadId }, AFTER_UPDATE);
+  }
+
+  if (status === "ready") {
+    await queueRecheckSince(leadId, since);
   }
 }
 
@@ -274,7 +279,7 @@ export async function undoOutcome(
     await learnAgainIfRejected(lead);
 
     if (continuesWork) {
-      await continueWork(leadId, status);
+      await continueWork(leadId, status, recorded?.createdAt ?? lead.statusChangedAt);
     }
 
     const undone = await repositories.lead.updateIfOutcomeUnchanged(lead, {

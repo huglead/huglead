@@ -1,27 +1,26 @@
 import { companySizes, companyTypes, industries, targetLocations } from "@huglead/shared/constants";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
+import type { Employer } from "../../../../src/engine/targeting/employer.js";
 import {
+  isFitting,
   isMismatch,
   type LookedUpFacts,
-  type TargetedProduct,
 } from "../../../../src/engine/targeting/mismatch.js";
+import type { Targets } from "../../../../src/engine/targeting/targets.js";
 import { NO_TARGETS } from "../../../helpers/targets.js";
 
 type CompanyFacts = NonNullable<LookedUpFacts["company"]>;
 
 const UNKNOWN_COMPANY: CompanyFacts = {
   country: null,
-  domain: "orbit.example",
   industry: null,
   location: null,
-  name: null,
   size: null,
   type: null,
 };
 
-const TARGETED: TargetedProduct = {
-  exclusions: [],
+const TARGETED: Targets = {
   targetCompanySizes: ["51-200", "201-500"],
   targetCompanyTypes: ["Private company"],
   targetIndustries: ["Software"],
@@ -37,12 +36,32 @@ const fitting = facts(
   {
     country: "DE",
     industry: "Software Development",
-    name: "Orbit",
     size: "51-200",
     type: "Privately Held",
   },
   "Berlin, Germany",
 );
+
+const anyFact = fc.option(
+  fc.oneof(
+    fc.string(),
+    fc.constantFrom("France", "FR", "Restaurants", "10001+", "Public Company", "Orbit"),
+  ),
+);
+const anyCompany = fc.record({
+  country: anyFact,
+  industry: anyFact,
+  location: anyFact,
+  size: anyFact,
+  type: anyFact,
+});
+const anyTargets = fc.record({
+  targetCompanySizes: fc.subarray([...companySizes]),
+  targetCompanyTypes: fc.subarray([...companyTypes]),
+  targetIndustries: fc.subarray([...industries]),
+  targetLocations: fc.subarray([...targetLocations]),
+  targetTitles: fc.array(fc.string()),
+});
 
 describe("isMismatch", () => {
   it.each<{ facts: LookedUpFacts; what: string }>([
@@ -117,7 +136,7 @@ describe("isMismatch", () => {
   });
 
   it("treats a private company as a possible startup", () => {
-    const startups = { ...NO_TARGETS, exclusions: [], targetCompanyTypes: ["Startup"] };
+    const startups = { ...NO_TARGETS, targetCompanyTypes: ["Startup"] };
 
     expect(isMismatch(facts({ type: "Privately Held" }), startups)).toBe(false);
     expect(isMismatch(facts({ type: "Public Company" }), startups)).toBe(true);
@@ -126,7 +145,7 @@ describe("isMismatch", () => {
   it.each(["Privately Held", "Public Company", "Government Agency", "Nonprofit", "Educational"])(
     "treats a company of the type %j as a possible school",
     (type) => {
-      const schools = { ...NO_TARGETS, exclusions: [], targetCompanyTypes: ["Education"] };
+      const schools = { ...NO_TARGETS, targetCompanyTypes: ["Education"] };
 
       expect(isMismatch(facts({ type }), schools)).toBe(false);
     },
@@ -144,7 +163,7 @@ describe("isMismatch", () => {
     ["Government Agency", "Private company", true],
     ["Nonprofit", "Private company", true],
   ])("answers for the type %j and the chosen type %j: %j", (type, chosen, expected) => {
-    const product = { ...NO_TARGETS, exclusions: [], targetCompanyTypes: [chosen] };
+    const product = { ...NO_TARGETS, targetCompanyTypes: [chosen] };
 
     expect(isMismatch(facts({ type }), product)).toBe(expected);
   });
@@ -161,82 +180,75 @@ describe("isMismatch", () => {
     );
   });
 
-  it.each([
-    ["the name", ["orbit labs"]],
-    ["a part of the name", ["Orbit"]],
-    ["the website", ["https://orbit.example"]],
-    ["the name with another legal form", ["Orbit Labs, Inc."]],
-  ])("hides a lead whose company is excluded by %s", (_, exclusions) => {
-    expect(isMismatch(facts({ name: "Orbit Labs" }), { ...TARGETED, exclusions })).toBe(true);
-  });
-
-  it("does not hide a lead for an exclusion that names another company or nothing", () => {
-    const exclusions = [
-      "Orb",
-      "bit",
-      "labs.example",
-      "...",
-      "(",
-      "Orbit Labs Germany",
-      "Orbit GmbH & Co. KG",
-    ];
-
-    expect(isMismatch(facts({ name: "Orbit Labs" }), { ...TARGETED, exclusions })).toBe(false);
-  });
-
-  it("compares a company with an exclusion without the legal form of either", () => {
-    const isExcluded = (name: string, exclusion: string) =>
-      isMismatch(facts({ name }), { ...TARGETED, exclusions: [exclusion] });
-
-    expect(isExcluded("HP LLC", "HP, Inc.")).toBe(true);
-    expect(isExcluded("Hewlett HP LLC", "HP, Inc.")).toBe(false);
-    expect(isExcluded("Orbit Co", "Co., Ltd.")).toBe(false);
-    expect(isExcluded("Orbit Inc.", "Inc.")).toBe(true);
-    expect(isExcluded("Inc.", "Orbit, Inc.")).toBe(false);
-  });
-
-  it("hides nothing without targets, whatever was looked up and excluded", () => {
-    const text = fc.option(
-      fc.oneof(
-        fc.string(),
-        fc.constantFrom("France", "FR", "Restaurants", "10001+", "Public Company", "Orbit"),
-      ),
-    );
-    const company = fc.record({
-      country: text,
-      domain: fc.constant("orbit.example"),
-      industry: text,
-      location: text,
-      name: text,
-      size: text,
-      type: text,
-    });
-
+  it("hides nothing without targets, whatever was looked up", () => {
     fc.assert(
-      fc.property(company, text, fc.array(fc.string()), (found, location, words) => {
-        const product = { ...NO_TARGETS, exclusions: ["orbit", "orbit.example", ...words] };
-        expect(isMismatch({ company: found, person: { location } }, product)).toBe(false);
+      fc.property(anyCompany, anyFact, (company, location) => {
+        expect(isMismatch({ company, person: { location } }, NO_TARGETS)).toBe(false);
       }),
     );
   });
 
   it("never hides a lead nothing is known about, whatever is chosen", () => {
-    const product = fc.record({
-      exclusions: fc.array(fc.string()),
-      targetCompanySizes: fc.subarray([...companySizes]),
-      targetCompanyTypes: fc.subarray([...companyTypes]),
-      targetIndustries: fc.subarray([...industries]),
-      targetLocations: fc.subarray([...targetLocations]),
-      targetTitles: fc.array(fc.string()),
-    });
-
     fc.assert(
-      fc.property(product, (chosen) => {
+      fc.property(anyTargets, (chosen) => {
         expect(isMismatch({ company: undefined, person: null }, chosen)).toBe(false);
         expect(
           isMismatch({ company: undefined, person: { location: "Atlanta, Georgia" } }, chosen),
         ).toBe(false);
       }),
+    );
+  });
+});
+
+describe("isFitting", () => {
+  const UNKNOWN: Employer = {
+    domain: null,
+    guess: null,
+    headline: null,
+    linkedinUrl: null,
+    name: null,
+    profileUrl: "https://linkedin.com/in/robin",
+    recordedName: null,
+  };
+  const product = {
+    competitors: [],
+    name: "Nova Desk",
+    ownAccounts: {
+      companyLinkedinUrl: null,
+      companyXHandle: null,
+      confirmed: [],
+      personalLinkedinUrl: null,
+      personalXHandle: null,
+    },
+    url: null,
+  };
+
+  it("never takes somebody at an excluded company, whatever is chosen and looked up", () => {
+    const atOrbit = fc.constantFrom<Partial<Employer>>(
+      { name: "Orbit Labs" },
+      { domain: "orbit.example", name: "Tern" },
+      { name: "Tern", recordedName: "Orbit Labs" },
+      { headline: "VP Sales at Orbit Labs" },
+    );
+
+    fc.assert(
+      fc.property(
+        fc.option(anyCompany, { nil: undefined }),
+        atOrbit,
+        anyTargets,
+        fc.array(fc.string()),
+        (company, employer, chosen, words) => {
+          const facts = {
+            account: null,
+            company,
+            employer: { ...UNKNOWN, ...employer },
+            person: null,
+          };
+          const exclusions = [...words, "Orbit Labs, Inc.", "https://orbit.example"];
+
+          expect(isFitting(facts, { ...product, ...chosen, exclusions })).toBe(false);
+        },
+      ),
     );
   });
 });

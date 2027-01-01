@@ -6,6 +6,7 @@ import {
   repositories,
   type ScoredGradeWithSignal,
 } from "@huglead/db";
+import { unlessLicensedAccount } from "../../lib/account-license.js";
 import { engineConstants } from "../constants.js";
 import { enqueueAll } from "../enqueue.js";
 import { accountLeadLimit } from "../lead-limit.js";
@@ -47,7 +48,7 @@ async function upsertLead(
 ): Promise<GradedLead | null> {
   const { productId, score, signal, organizationId } = grade;
   const upserted = await repositories.lead.upsertForPerson({
-    accountLimit: await accountLeadLimit(),
+    accountLimit: await unlessLicensedAccount(organizationId, accountLeadLimit()),
     campaignId,
     personKey: await knownPersonKey(productId, signal),
     productId,

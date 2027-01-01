@@ -86,6 +86,7 @@ const JOBS_THAT_FIND_NO_LEADS: JobsRun = {
   "lead.draft": "paid",
   "lead.enrich": "paid",
   "lead.links": "paid",
+  "lead.recheck": "paid",
   "rejection.changed": "paid",
   "targeting.settle": "paid",
 };

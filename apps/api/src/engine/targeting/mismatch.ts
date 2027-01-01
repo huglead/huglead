@@ -2,24 +2,16 @@ import type { CampaignProduct, Company, Person } from "@huglead/db";
 import { ANY_COMPANY_TYPE, companyTypesMeant, sizeRange } from "./company-facts.js";
 import { countryOfField, countryOfPlace, isTargetedCountry } from "./countries.js";
 import { type Employer, isRuledOut } from "./employer.js";
-import { isExcludedCompany, isExcludedPerson, isExcludedWebsite } from "./exclusions.js";
+import { isExcluded } from "./exclusions.js";
 import { ANY_INDUSTRY, industriesMeant } from "./industries.js";
-import { hasTargets, type Targets } from "./targets.js";
+import type { Targets } from "./targets.js";
 
-export type TargetedProduct = Pick<CampaignProduct, "exclusions"> & Targets;
-
-type CompanyFacts = Pick<
-  Company,
-  "country" | "domain" | "industry" | "location" | "name" | "size" | "type"
->;
-
-export const UNKNOWN_FACTS = {
-  country: null,
-  industry: null,
-  location: null,
-  size: null,
-  type: null,
-} satisfies Partial<CompanyFacts>;
+type CompanyFacts = Pick<Company, "country" | "industry" | "location" | "size" | "type">;
+type JudgingProduct = Pick<
+  CampaignProduct,
+  "competitors" | "exclusions" | "name" | "ownAccounts" | "url"
+> &
+  Targets;
 
 export interface LookedUpFacts {
   company: CompanyFacts | undefined;
@@ -27,6 +19,7 @@ export interface LookedUpFacts {
 }
 
 export interface JudgedFacts extends LookedUpFacts {
+  account: Pick<Person, "headline" | "role"> | null;
   employer: Employer;
   person: Pick<Person, "headline" | "location" | "role"> | null;
 }
@@ -38,10 +31,7 @@ function countryOfCompany({ country, location }: CompanyFacts): string | null {
   return stated === null || place === null || stated === place ? (stated ?? place) : null;
 }
 
-function isElsewhere(
-  { company, person }: LookedUpFacts,
-  { targetLocations }: TargetedProduct,
-): boolean {
+function isElsewhere({ company, person }: LookedUpFacts, { targetLocations }: Targets): boolean {
   const countries = [
     countryOfPlace(person?.location ?? null),
     company === undefined ? null : countryOfCompany(company),
@@ -68,7 +58,7 @@ function isOutside<T extends string>(
   );
 }
 
-function isOtherSize({ size }: CompanyFacts, { targetCompanySizes }: TargetedProduct): boolean {
+function isOtherSize({ size }: CompanyFacts, { targetCompanySizes }: Targets): boolean {
   const range = sizeRange(size);
   const bands = targetCompanySizes.flatMap((band) => sizeRange(band) ?? []);
 
@@ -79,31 +69,22 @@ function isOtherSize({ size }: CompanyFacts, { targetCompanySizes }: TargetedPro
   );
 }
 
-function isExcluded({ domain, name }: CompanyFacts, { exclusions }: TargetedProduct): boolean {
-  return isExcludedWebsite(domain, exclusions) || isExcludedCompany(name, exclusions);
-}
-
-export function isFitting(facts: JudgedFacts, product: CampaignProduct): boolean {
+export function isFitting(facts: JudgedFacts, product: JudgingProduct): boolean {
   return (
     !isRuledOut(facts.employer, product) &&
-    !isExcludedPerson(facts.person, product.exclusions) &&
+    !isExcluded(facts, product.exclusions) &&
     !isMismatch(facts, product)
   );
 }
 
-export function isMismatch(facts: LookedUpFacts, product: TargetedProduct): boolean {
+export function isMismatch(facts: LookedUpFacts, targets: Targets): boolean {
   const { company } = facts;
 
-  if (!hasTargets(product)) {
-    return false;
-  }
-
   return (
-    isElsewhere(facts, product) ||
+    isElsewhere(facts, targets) ||
     (company !== undefined &&
-      (isOutside(industriesMeant(company.industry), product.targetIndustries, ANY_INDUSTRY) ||
-        isOutside(companyTypesMeant(company.type), product.targetCompanyTypes, ANY_COMPANY_TYPE) ||
-        isOtherSize(company, product) ||
-        isExcluded(company, product)))
+      (isOutside(industriesMeant(company.industry), targets.targetIndustries, ANY_INDUSTRY) ||
+        isOutside(companyTypesMeant(company.type), targets.targetCompanyTypes, ANY_COMPANY_TYPE) ||
+        isOtherSize(company, targets)))
   );
 }

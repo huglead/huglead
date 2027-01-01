@@ -1,4 +1,11 @@
-import { type CampaignIds, type CampaignProduct, isOnboarding, type Product } from "@huglead/db";
+import {
+  type CampaignIds,
+  type CampaignProduct,
+  isOnboarding,
+  type LeadWithContext,
+  type Product,
+  repositories,
+} from "@huglead/db";
 import { time } from "@huglead/shared/constants";
 import { findCampaignProduct } from "../campaign-product.js";
 import { engineConstants } from "../constants.js";
@@ -9,7 +16,7 @@ import { targetingSessionStart } from "./targeting-claims.js";
 import { msUntilStill } from "./until-still.js";
 
 type WaitingMessage = EngineMessageOf<
-  "lead.enrich" | "rejection.changed" | "searches.extend" | "signals.grade"
+  "lead.enrich" | "lead.recheck" | "rejection.changed" | "searches.extend" | "signals.grade"
 >;
 
 const { longestHoldMs, longestWaitMs, quietMs, resumeAfterMs } = engineConstants.targetingChanges;
@@ -33,20 +40,38 @@ function msToHold(product: Product, startedAt: string | null, { type }: WaitingM
 export async function findProductAfterWait(
   { campaignId, productId }: CampaignIds,
   message: WaitingMessage,
+  gradedIn: readonly string[] = [],
 ): Promise<CampaignProduct | "waiting" | null> {
   const product = await findCampaignProduct(productId, campaignId);
-  const startedAt = product === null ? null : await openWaitOf(product);
-  const { waitedFor = startedAt } = message;
 
-  if (
-    product === null ||
-    waitedFor === null ||
-    Date.now() - Date.parse(waitedFor) >= longestHoldMs
-  ) {
+  if (product === null) {
+    return null;
+  }
+
+  const others = await Promise.all(
+    [...new Set(gradedIn)]
+      .filter((id) => id !== campaignId)
+      .map(async (id) => findCampaignProduct(productId, id)),
+  );
+  const changes = await Promise.all(
+    [product, ...others.filter((other) => other !== null)].map(async (changed) => ({
+      changed,
+      startedAt: await openWaitOf(changed),
+    })),
+  );
+  const lastStartedAt = changes
+    .flatMap(({ startedAt }) => startedAt ?? [])
+    .toSorted()
+    .at(-1);
+  const { waitedFor = lastStartedAt } = message;
+
+  if (waitedFor === undefined || Date.now() - Date.parse(waitedFor) >= longestHoldMs) {
     return product;
   }
 
-  const holdMs = msToHold(product, startedAt, message);
+  const holdMs = Math.max(
+    ...changes.map(({ changed, startedAt }) => msToHold(changed, startedAt, message)),
+  );
 
   if (holdMs === 0) {
     return product;
@@ -55,4 +80,17 @@ export async function findProductAfterWait(
   await enqueue({ ...message, waitedFor }, { delaySeconds: Math.ceil(holdMs / time.ONE_SECOND) });
 
   return "waiting";
+}
+
+export async function findLeadProductAfterWait(
+  lead: LeadWithContext,
+  message: EngineMessageOf<"lead.enrich" | "lead.recheck">,
+): Promise<CampaignProduct | "waiting" | null> {
+  const grades = await repositories.signalGrade.listByLeadIds([lead.id]);
+
+  return findProductAfterWait(
+    lead,
+    message,
+    grades.map(({ campaignId }) => campaignId),
+  );
 }

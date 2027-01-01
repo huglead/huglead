@@ -4,7 +4,7 @@ import { ErrorResponseSchema, LeadResponseSchema } from "@huglead/shared/dtos";
 import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { engineConstants } from "../../src/engine/constants.js";
-import { addCampaign } from "../helpers/campaign-product.js";
+import { addCampaign, changeProduct } from "../helpers/campaign-product.js";
 import { failNextSend, sentJobs } from "../helpers/cloudflare-workers.js";
 import { type LeadSeed, seedLead, storedLead, written } from "../helpers/engine-leads.js";
 import { deliverJobs } from "../helpers/engine-profile.js";
@@ -1175,6 +1175,24 @@ describe("finding someone at a company (integration)", () => {
 
     expect(requestedUrls()).toEqual([PEOPLE_AT_COMPANY_URL]);
     expect((await storedLead(lead.id)).contactRequestedAt).toBeNull();
+  });
+
+  it("hides them at another customer who excludes the company, but not the lead it was searched for", async () => {
+    answerPeopleAtOrbit(ROBIN_AT_ORBIT);
+    answerEmail();
+    await changeProduct(product.id, { exclusions: ["Orbit"] });
+    await changeProduct(strangerProduct.id, { exclusions: ["Orbit"] });
+    const known = await seedLead(strangerProduct, FROM_LINKEDIN);
+    const lead = await seedCompanyLead();
+
+    await search(lead);
+    await runJobs();
+
+    await expect(storedLead(known.id)).resolves.toMatchObject({ status: "hidden" });
+    await expect(storedLead(lead.id)).resolves.toMatchObject({
+      person: { name: "Robin Orbit" },
+      status: "ready",
+    });
   });
 
   it("keeps what is stored about somebody Huglead knows, and buys their profile neither now nor later", async () => {

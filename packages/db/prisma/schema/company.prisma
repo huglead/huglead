@@ -1,6 +1,6 @@
 model Company {
   id               String    @id @default(uuid())
-  domain           String?   @unique
+  domain           String?
   linkedinUrl      String?
   xUrl             String?
   name             String?
@@ -20,6 +20,7 @@ model Company {
   people     Person[]
   namedLeads Lead[]
 
+  @@index([domain])
   @@index([linkedinUrl])
   @@map("company")
 }

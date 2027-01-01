@@ -185,10 +185,12 @@ export {
   type LeadPageInput,
   type LeadPlace,
   type LeadText,
+  type LeadToRecheck,
   type LeadUpdate,
   type LeadUpsert,
   type LeadWindow,
   type LeadWithContext,
+  type RecheckScope,
   type UnsentLead,
 } from "./lead.repository.js";
 export {
