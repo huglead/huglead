@@ -16,7 +16,6 @@ interface ShownPeople {
   show: (place: PeoplePlace) => void;
 }
 
-/** What the panel of a running sequence shows. An open lead is in the address, a list is not. */
 export function useShownPeople(organizationSlug: string, campaignId: string): ShownPeople {
   const leadId = useSearchParams().get(campaignQueryParams.LEAD);
   const [place, setPlace] = useState<PeoplePlace | null>(null);

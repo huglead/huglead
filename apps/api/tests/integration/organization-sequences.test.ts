@@ -187,7 +187,6 @@ async function seedLinkedinLeads(count: number): Promise<void> {
   }
 }
 
-/** A draft of the steps, which every one of them may be started with. */
 async function draftOf(steps: readonly SequenceStep[]): Promise<SequenceDto> {
   const { version } = await picked({ template: "blank", version: 0 });
   return saved(change({ steps: [...steps], version }));
@@ -751,7 +750,6 @@ describe("starting a sequence (integration)", () => {
 });
 
 describe("changing a started sequence (integration)", () => {
-  /** Somebody stands on the first of two steps, whose sequence had no steps before. */
   async function startedWithLead(): Promise<SequenceDto> {
     await connect(organization.admin);
     await seedLinkedinLeads(1);

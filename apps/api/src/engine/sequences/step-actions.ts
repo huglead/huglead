@@ -248,7 +248,6 @@ function readyToInvite(
   };
 }
 
-/** An invitation goes out without its note rather than not at all. */
 async function connect(task: AddressedTask, settings: ConnectSequenceStep): Promise<Prepared> {
   if ((await connectionOf(task))?.relation === LeadRelation.connected) {
     return knownNow();

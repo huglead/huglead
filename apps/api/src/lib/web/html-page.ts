@@ -91,7 +91,6 @@ export function parseHtml(html: string): HtmlPage {
   return page;
 }
 
-/** An HTML text the way it reads without its tags, with the address behind each link. */
 export function plainTextOf(html: string): string {
   let link: string | undefined;
   let text = "";

@@ -8,7 +8,6 @@ export const sequenceConstants = {
   maxPutBacks: 5,
   paceMs: 45 * time.ONE_SECOND,
   paceRetrySeconds: time.ONE_MINUTE / time.ONE_SECOND,
-  /** The other half of the profiles that an account may read is for the steps themselves. */
   peopleMetLaterPerDay: limits.MAX_LINKEDIN_PROFILES_PER_DAY / 2,
   peopleMetLaterPerRun: 5,
   plannedDays: 14,

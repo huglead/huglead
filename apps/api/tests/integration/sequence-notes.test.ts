@@ -23,7 +23,6 @@ vi.mock("../../src/lib/error-reporting.js", async (importOriginal) => ({
 
 let world: TextWorld;
 
-/** One invitation with a note, and a visit for whoever accepts it. */
 function noteSteps(own?: string): { id: string; steps: SequenceStep[] } {
   const { id, steps } = addStep([], "connect");
   const withNote = updateStep(steps, id, {

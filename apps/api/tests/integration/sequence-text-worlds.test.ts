@@ -45,7 +45,6 @@ const { leadMessage, leadStep } = repositories;
 const RUNS = 12;
 const DAYS_TO_FINISH = 20;
 
-/** Some that repeat each other, and some that miss a detail about the lead. */
 const OWN_TEXTS = [
   "How do you invoice?",
   " how do you INVOICE? ",
@@ -56,7 +55,6 @@ const OWN_TEXTS = [
 
 const WRITTEN_TEXTS = [...OWN_TEXTS, "Hi [name]", "", "x".repeat(2001), "See https://bad.example"];
 
-/** A variable that nobody filled, or that was filled with nothing. */
 const GAP = /[{}[\]]| [,.?]/u;
 
 const stepArbitrary = fc.record({
@@ -97,7 +95,6 @@ const worldArbitrary = fc.record({
   written: fc.array(fc.option(fc.constantFrom(...WRITTEN_TEXTS)), { maxLength: 8 }),
 });
 
-/** Adds each step on the line of the last step with two ways, or on the main line. */
 function sequenceOf(seeds: readonly StepSeed[]): SequenceStep[] {
   let line = ROOT_LINE;
 
@@ -127,7 +124,6 @@ function idsUnder(steps: readonly SequenceStep[], id: string): string[] {
     : [];
 }
 
-/** Follows what may still be done for a lead, by what really reached them. */
 class LeadStory {
   private readonly answered = new Set<string>();
 
@@ -149,10 +145,6 @@ class LeadStory {
     this.world = world;
   }
 
-  /**
-   * Has the lead reply to whatever they got last there, else to what they got elsewhere. Without
-   * an email to answer they write a new one, which is private and changes nothing.
-   */
   public async reply(channel: "chat" | "email"): Promise<void> {
     const heard = textsTo(this.world, this.to).filter(({ text }) => !this.lost.has(text));
     const texts = heard.filter(({ type }) => type !== "comment");
@@ -182,7 +174,6 @@ class LeadStory {
     }
   }
 
-  /** An email that comes back reached nobody, unless it was answered before. */
   public async bounce(): Promise<void> {
     const last = lastEmailTo(this.world, this.to);
     this.lost.add(last.plain_text ?? "");
@@ -243,7 +234,6 @@ class LeadStory {
   }
 }
 
-/** Somebody a member can write to by hand, with the email Huglead drafted. */
 async function bringDraftedLead(world: TextWorld): Promise<TextLead> {
   const to = await bringTextLead(world);
   const messages = { email: { subject: SUBJECT, templateVersion: 1, text: TEXT } };
@@ -252,7 +242,6 @@ async function bringDraftedLead(world: TextWorld): Promise<TextLead> {
   return to;
 }
 
-/** Lets the clock go on a little, so that it is clear what came before and what after. */
 async function then(happen: () => Promise<void>): Promise<void> {
   vi.setSystemTime(Date.now() + time.ONE_SECOND);
   await happen();

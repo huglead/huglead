@@ -4,10 +4,6 @@ import { sequenceStepDefinitions } from "./steps.js";
 
 type SequenceState = Pick<SequenceDto, "isEditing" | "signedOut" | "status" | "unavailable">;
 
-/**
- * What a lead waits for besides the time. A paused sequence still takes an answer, and only what
- * comes behind it has to wait.
- */
 export function holdOf(
   { at, isAsked, type }: LeadTurnDto,
   { isEditing, signedOut, status, unavailable }: SequenceState,

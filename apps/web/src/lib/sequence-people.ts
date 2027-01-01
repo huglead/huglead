@@ -9,7 +9,6 @@ import type {
 } from "@huglead/shared/dtos";
 import { entryOf } from "@huglead/shared/sequence";
 
-/** The people behind a card or an end of the sequence. */
 export type PeoplePlace = { all: "true" } | { end: string } | { step: string };
 
 export const EVERYBODY: PeoplePlace = { all: "true" };
@@ -55,7 +54,6 @@ export function waitingText(type: SequenceStepType | null): string {
   return type === "connect" ? "Waiting for an answer" : "Waiting for a reply";
 }
 
-/** The heading of a group, `null` when the list needs none. */
 export function groupName(
   group: SequencePeopleGroup,
   type: SequenceStepType | null,
@@ -75,7 +73,6 @@ export function groupName(
 
 type PeopleOfGroup = PeopleGroupDto["people"];
 
-/** People move on between two pages, and nobody is listed twice. */
 export function joinedPeople(pages: readonly PeopleOfGroup[]): PeopleOfGroup {
   return [...new Map(pages.flat().map((person) => [person.id, person])).values()];
 }

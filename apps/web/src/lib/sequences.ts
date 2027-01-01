@@ -85,7 +85,6 @@ export function sequenceNumbers({
   ];
 }
 
-/** Why the steps on this page are old, or `null` when saving them failed for another reason. */
 export function outdatedText(error: unknown, wasEditing: boolean): string | null {
   switch (error instanceof ApiError ? error.message : null) {
     case errors.SEQUENCE_CHANGED:

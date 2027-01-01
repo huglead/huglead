@@ -7,7 +7,6 @@ interface TurnTimeProps {
   turn: LeadTurnDto;
 }
 
-/** When it goes on for a lead, or what it waits for. */
 export function TurnTime({ hold, turn: { at, isAsked } }: Readonly<TurnTimeProps>) {
   return hold === null ? (
     <SequenceTime at={at} form={isAsked ? "left" : "until"} />

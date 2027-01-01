@@ -55,7 +55,6 @@ function emailSteps(): { id: string; steps: SequenceStep[] } {
   return { id, steps: updateStep(steps, id, { within: 1 }) };
 }
 
-/** Something else the lead wrote in public, apart from what made them one. */
 async function alsoWrote({ lead }: TextLead, text: string): Promise<void> {
   const { campaignId, id: leadId, organizationId, productId } = lead;
   const { id: signalId } = await prisma.signal.create({
@@ -74,7 +73,6 @@ async function alsoWrote({ lead }: TextLead, text: string): Promise<void> {
   });
 }
 
-/** Lets the engine write the words of an email without sending it yet. */
 async function writeOnly(to: TextLead, { id, steps }: ReturnType<typeof emailSteps>) {
   await startSequence(world, steps);
   await world.clock.deliverDue();

@@ -10,7 +10,6 @@ interface LiveTurnTimeProps {
   turn: LeadTurnDto;
 }
 
-/** What is in the way of a lead follows the sequence beside it. */
 export function LiveTurnTime({ sequence, turn }: Readonly<LiveTurnTimeProps>) {
   const hold = useEverySecond((now) => holdOf(turn, sequence, now));
   return <TurnTime hold={hold} turn={turn} />;

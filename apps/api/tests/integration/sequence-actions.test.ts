@@ -52,7 +52,6 @@ const OWN_POST = "https://www.linkedin.com/feed/update/urn:li:activity:730000000
 
 let world: SequenceWorld;
 
-/** Connect with a day to answer: a visit behind Accepted, a withdrawal behind Not accepted. */
 function invitingSteps(): { inviteId: string; steps: SequenceStep[] } {
   const { id: inviteId, steps } = addStep([], "connect");
   const behindYes = addStep(updateStep(steps, inviteId, { within: 1 }), "visit");

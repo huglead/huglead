@@ -58,7 +58,6 @@ const FLAGS_URL = "https://eu.i.posthog.com/flags?v=2";
 
 let world: TextWorld;
 
-/** Somebody a member can also write to by hand, with what Huglead drafted. */
 async function bringDraftedLead(): Promise<TextLead> {
   const to = await bringTextLead(world);
   const messages = {
@@ -86,7 +85,6 @@ async function take({ body }: UnipileEvent): Promise<void> {
   await unipileWebhookService.take(new TextEncoder().encode(body));
 }
 
-/** PostHog has the flag on, but can't say so the first time that somebody wants to know. */
 function failToReadFlagOnce(): void {
   let failuresLeft = SEQUENCE_FLAGS.length;
   env.FEATURE_FLAGS_ON = [];
@@ -115,7 +113,6 @@ afterAll(async () => {
   await prisma.$disconnect();
 });
 
-/** Every way that something which answers no text of the same account may come in. */
 interface Path {
   arrive: (to: TextLead) => UnipileEvent;
   prepare?: () => Promise<void>;
@@ -149,7 +146,6 @@ const paths: readonly Path[] = [
   ...mailPaths,
 ];
 
-/** Somebody whose profile was visited and who got an email, with a Follow-up on the next day. */
 async function bringReached({ prepare }: Path): Promise<TextLead> {
   const to = await bringDraftedLead();
   await runSteps(world, withDayToAnswer("visit", "email", "followup"));
@@ -422,7 +418,6 @@ describe("only whom a step reached counts (integration)", () => {
 }, 90_000);
 
 describe("what has nothing to do with a sequence stays private (integration)", () => {
-  /** A colleague with accounts of their own, who had a look at the lead. */
   async function bringBen(to: TextLead): Promise<Record<SendingAccountKind, string>> {
     const { organization, unipile } = world;
     const roster = { ...organization, member: organization.member };

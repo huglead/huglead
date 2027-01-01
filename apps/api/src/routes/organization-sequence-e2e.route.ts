@@ -53,7 +53,6 @@ function requireFound<T>(value: T | null | undefined): T {
   return value;
 }
 
-/** Lets the next step of a lead happen now, whatever it still waits for. */
 async function runWaitingStep(organizationId: string, leadId: string): Promise<void> {
   const { campaignSequence, lead, leadStep, sendingAccount } = repositories;
   const { id } = requireFound(await lead.findByIdAndOrganizationId(leadId, organizationId));

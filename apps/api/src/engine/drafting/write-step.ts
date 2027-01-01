@@ -248,7 +248,6 @@ async function writeInTwoTries(
   return null;
 }
 
-/** Resolves to `null` when there is no text that may go out by itself. */
 export async function writeStep(draft: StepDraft): Promise<WrittenStep | null> {
   const { id: leadId } = draft.lead;
   const id = `sequence:${crypto.randomUUID()}`;

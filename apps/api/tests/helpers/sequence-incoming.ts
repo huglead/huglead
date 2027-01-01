@@ -12,7 +12,6 @@ import { stepsRightAway } from "./sequence-steps.js";
 import { deliverEvent, type TextLead, type TextWorld } from "./sequence-texts.js";
 import { everyStoredWord } from "./stored-words.js";
 
-/** What somebody writes to a member that nobody else may read. */
 export const SECRET = "a-private-word";
 
 const { sendingAccount } = repositories;
@@ -46,7 +45,6 @@ export async function heardFrom(world: TextWorld, to: TextLead): Promise<string[
   return messages.filter(({ direction }) => direction === "incoming").map(({ text }) => text);
 }
 
-/** An email that answers none. */
 export function freshEmail(
   { mailboxId: ownMailboxId, unipile }: TextWorld,
   { email }: Pick<TextLead, "email">,
@@ -61,10 +59,6 @@ export async function writeFresh(...email: Parameters<typeof freshEmail>): Promi
   await deliverEvent(email[0], freshEmail(...email));
 }
 
-/**
- * Disconnects an account and connects the same one, which is another account at Unipile. Resolves
- * to the world with that one.
- */
 export async function reconnect(
   world: TextWorld,
   kind: SendingAccountKind,

@@ -148,7 +148,6 @@ function readLimits(
   return isWaiting ? [ofLead, ofAccount] : [ofAccount];
 }
 
-/** Reads no profile once an account has read `maxPerDay` of them, whatever they were read for. */
 export async function readConnectionWhenDue(
   account: AccountAtUnipile,
   profile: LeadProfile,

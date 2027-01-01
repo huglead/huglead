@@ -11,7 +11,6 @@ interface CanvasPanelProps {
   ref?: Ref<HTMLElement>;
 }
 
-/** Beside the cards, and a sheet over them on a phone. */
 export function CanvasPanel({
   children,
   footer = null,

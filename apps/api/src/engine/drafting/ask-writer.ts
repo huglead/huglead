@@ -11,7 +11,6 @@ type WriterRequest<T> = Pick<
 const { writerCallMaxCostMicros, writerMaxTokens, writerModel, writerTimeoutMs } =
   draftingConstants;
 
-/** Resolves to `null` when the writer's answer can't be read. */
 export async function askWriter<T>(
   request: WriterRequest<T>,
   recordUsage: RecordUsage,

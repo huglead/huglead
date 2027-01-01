@@ -10,7 +10,6 @@ interface UseFinishEditingResult {
   isFinishing: boolean;
 }
 
-/** Saves what is still being typed, and lets the sequence go on with it. */
 export function useFinishEditing(
   campaign: CampaignOfSequence,
   desk: SequenceDesk,

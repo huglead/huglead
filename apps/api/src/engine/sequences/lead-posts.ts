@@ -6,7 +6,6 @@ import type { AddressedTask } from "./step-task.js";
 
 type MayAnswer = (post: LinkedinPost) => boolean;
 
-/** Nobody can write about a picture or a video without having seen it. */
 export function hasWords({ text }: LinkedinPost): boolean {
   return text.trim() !== "";
 }
@@ -29,7 +28,6 @@ async function postBehindLead({ account, lead }: AddressedTask): Promise<Linkedi
   }
 }
 
-/** The post that made somebody a lead, else their latest one that isn't old. */
 export async function postOf(
   task: AddressedTask,
   personId: string,

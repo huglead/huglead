@@ -1291,7 +1291,6 @@ describe("texts of a sequence", () => {
     claimedUntil: NOW,
   };
 
-  /** Somebody whose email went out as a step, and who stands on it. */
   async function seedWritten(
     leadId: string,
     step: Partial<Prisma.LeadStepUncheckedCreateInput> = {},

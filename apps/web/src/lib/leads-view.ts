@@ -56,7 +56,6 @@ export const clearedLeadFilters = {
   statuses: [],
 } satisfies Partial<LeadsView>;
 
-/** What the list says about a lead, in the order that they go through it. */
 export const shownLeadStatuses: readonly ShownLeadStatus[] = LeadStatusSchema.options.flatMap(
   (status) => (status === "ready" ? [status, "in_sequence"] : [status]),
 );
@@ -147,7 +146,6 @@ export function showsSeveralCampaigns(
 
 type StatusCounts = Readonly<Record<ShownLeadStatus, number>>;
 
-/** Leads on a step of a sequence are in no other count, so all of these add up. */
 export function everyStatusCount({
   counts,
   inSequence,

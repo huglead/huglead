@@ -22,7 +22,6 @@ export const textTypes = ["message", "comment", "email", "followup"] as const;
 
 export type TextType = (typeof textTypes)[number];
 
-/** A sequence world whose sender has a mailbox too, and somebody who writes the words. */
 export interface TextWorld extends SequenceWorld {
   mailboxId: string;
   writer: StepWriter;
@@ -49,7 +48,6 @@ export async function openTextWorld(options?: EngineClockOptions): Promise<TextW
   return { ...world, mailboxId, writer: new StepWriter() };
 }
 
-/** Somebody who is connected with the sender, with an email address and a post of their own. */
 export async function bringTextLead(
   world: Pick<SequenceWorld, "organization" | "unipile">,
   change: Parameters<typeof bringLead>[1] = {},
@@ -70,7 +68,6 @@ export function ownText(
   return updateStep(steps, id, { mode: "own", text, ...more });
 }
 
-/** Starts the steps and lets the engine work for a while. */
 export async function runSteps(
   world: TextWorld,
   steps: readonly SequenceStep[],
@@ -96,7 +93,6 @@ export function lastEmailTo(world: TextWorld, to: TextLead): FakeEmail {
   return last;
 }
 
-/** Everything the sequence wrote to somebody, in the order they got it. */
 export function textsTo(world: TextWorld, to: TextLead): SentText[] {
   const { linkedin, posts } = world.unipile;
 
@@ -152,7 +148,6 @@ export async function replyByEmail(
   await deliverEvent(world, event);
 }
 
-/** Writes by hand, which is refused while a sequence sends to the same lead. */
 export async function unlessSequenceSends(write: () => Promise<unknown>): Promise<void> {
   try {
     await write();

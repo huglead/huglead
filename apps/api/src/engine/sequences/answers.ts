@@ -31,7 +31,6 @@ async function moveOnIfRunning(campaignId: string): Promise<void> {
   }
 }
 
-/** A reply ends the way a lead is on. Only the text it answers says where they go on. */
 export async function takeReply(
   { channel, leadId, leadStepId }: Pick<LeadMessage, "channel" | "leadId" | "leadStepId">,
   repliedAt: Date,
@@ -71,10 +70,6 @@ export async function takeAcceptance(invitations: AcceptedInvitations): Promise<
   }
 }
 
-/**
- * Asks the account that invited the lead, whoever sends by now. Resolves to `null` when that can't
- * say it today: LinkedIn signed it out, or it may not read a profile any more.
- */
 async function answerAtLast(
   account: AccountAtUnipile | undefined,
   { leadId }: LeadStep,

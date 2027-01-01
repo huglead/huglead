@@ -130,7 +130,6 @@ interface Receipt {
   answered: LeadMessage | null;
 }
 
-/** Which account got the message, and what of ours it answers. */
 async function receiptOf({ leadMessageId, reached }: ReceivedJob): Promise<Receipt | null> {
   const answered =
     leadMessageId === null ? null : await repositories.leadMessage.findById(leadMessageId);
@@ -143,14 +142,12 @@ async function receiptOf({ leadMessageId, reached }: ReceivedJob): Promise<Recei
     : { account: { ...account, unipileAccountId: account.unipileAccountId }, answered };
 }
 
-/** What they answered, with the words that settling it may have brought back. */
 async function settledOf({ answered }: Receipt): Promise<LeadMessage | null> {
   return answered === null ? null : repositories.leadMessage.findById(answered.id);
 }
 
 type LeadOfMessage = Pick<LeadMessage, "channel" | "leadId" | "organizationId">;
 
-/** Looks again who it is from, as their sequence may have ended since the message arrived. */
 async function leadOf(
   { reached }: ReceivedJob,
   { account: { unipileAccountId }, answered }: Receipt,
@@ -164,7 +161,6 @@ async function leadOf(
   return lead === null ? null : { ...lead, channel: reached.channel };
 }
 
-/** Whether the account that the member had connected before got the same message already. */
 async function hasArrivedBefore(
   lead: Pick<LeadMessage, "leadId" | "organizationId">,
   { messageId, unipileMessageId }: ReceivedJob["message"],
@@ -179,7 +175,6 @@ async function hasArrivedBefore(
   );
 }
 
-/** Resolves to `null` when nobody may keep the message. */
 async function store(
   id: string,
   job: ReceivedJob,
@@ -219,10 +214,6 @@ async function store(
   return leadMessage.findById(id);
 }
 
-/**
- * Keeps a message before anything else happens because of it: a reply ends sequences, and then a
- * second try of the same job couldn't tell any more whether the message may be kept.
- */
 export async function messageReceivedJob(job: ReceivedJob): Promise<void> {
   const { date, isAutomatic, unipileMessageId } = job.message;
   const { leadMessage } = repositories;
@@ -260,10 +251,6 @@ export async function messageReceivedJob(job: ReceivedJob): Promise<void> {
   await leadMessage.markRecorded(received, new Date());
 }
 
-/**
- * Ends the sequence as any reply does, without a word of it: only the member who got it may read
- * it. The step has its answer last, which says that a second try has nothing left to do.
- */
 export async function messageAnsweredJob({
   folderIds,
   isFromLead,

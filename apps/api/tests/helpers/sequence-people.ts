@@ -22,7 +22,6 @@ type Web = (
   body?: unknown,
 ) => Promise<Response>;
 
-/** What a member of the organization sees of the people in its sequence. */
 export class PeopleViewer {
   private readonly user: SessionTestUser;
 
@@ -72,7 +71,6 @@ export class PeopleViewer {
     return PeopleGroupsResponseSchema.parse(await response.json()).data.groups;
   }
 
-  /** The ids of the people in each group of a place. */
   public async ids(query: string): Promise<Partial<Record<PeopleGroupDto["group"], string[]>>> {
     const groups = await this.groups(query);
     return Object.fromEntries(
@@ -88,15 +86,10 @@ export class PeopleViewer {
   }
 }
 
-/** The events of a lead's history in short: what it was, and of which step. */
 export function eventsIn({ events }: LeadInSequenceDto): string[] {
   return events.map((event) => ("type" in event ? `${event.kind} ${event.type}` : event.kind));
 }
 
-/**
- * Invariant: every lead that came in is on exactly one step, at one end or stopped, and these add
- * up to all leads. Every list has as many people as the canvas says.
- */
 export async function expectEverybodyCountedOnce({ campaign }: SequenceWorld): Promise<void> {
   const { campaignId, organizationId } = campaign;
   const sequence = await sequenceService.read(organizationId, campaignId);

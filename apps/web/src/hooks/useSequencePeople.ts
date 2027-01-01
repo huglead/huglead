@@ -46,7 +46,6 @@ function peopleKey({ campaignId, organizationId, place }: PeopleOfSequence) {
   return queryKeys.organizationSequencePeople(organizationId, campaignId, placeKey(place));
 }
 
-/** The first people of every group. */
 export function useSequencePeople(input: PeopleOfSequence) {
   const apiClient = useApiClient();
 
@@ -57,7 +56,6 @@ export function useSequencePeople(input: PeopleOfSequence) {
   });
 }
 
-/** The rest of a long group, from the second page on. Nothing is loaded before it is asked for. */
 export function useMorePeople(input: PeopleOfSequence, group: SequencePeopleGroup) {
   const apiClient = useApiClient();
 

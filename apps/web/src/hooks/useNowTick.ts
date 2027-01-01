@@ -17,7 +17,6 @@ export function useFormatNow(): number {
   return tick === 0 ? 0 : Math.max(tick, Date.now());
 }
 
-/** What `read` says now, asked every second. Only another answer draws the component again. */
 export function useEverySecond<T extends string | null>(read: (now: number) => T): T {
   return useSyncExternalStore(
     secondClock.subscribe,

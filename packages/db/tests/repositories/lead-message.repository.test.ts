@@ -1373,7 +1373,6 @@ describe("the message someone on LinkedIn answers", () => {
     const findHandedOver = async (change: Partial<typeof ARRIVED> = {}) =>
       (await messages().findHandedOver({ ...ARRIVED, ...change }))?.id ?? null;
 
-    /** What a step sent from an account that is gone. */
     async function seedSent(
       id: string,
       minutes: number,

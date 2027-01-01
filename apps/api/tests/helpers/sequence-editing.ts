@@ -31,7 +31,6 @@ export async function endEdit(world: EditedWorld): Promise<SequenceDto> {
   return sequenceService.done({ ...world.campaign, version });
 }
 
-/** Edit, a change of the steps, and Done. */
 export async function editTo(
   world: EditedWorld,
   steps: readonly SequenceStep[],

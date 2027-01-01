@@ -21,7 +21,6 @@ interface DuePlan {
   next: PlannedStep[];
 }
 
-/** At most `count` steps in any span, and up to `spareMs` more before the next one. */
 interface Spacing {
   count: number;
   spanMs: number;
@@ -38,7 +37,6 @@ const PACE = { count: 3, spanMs: time.FIVE_MINUTES, spareMs: 0 };
 const APART = { count: 1, spanMs: 75 * time.ONE_SECOND, spareMs: time.THIRTY_SECONDS };
 const FREED_APART = { count: 1, spanMs: time.TEN_MINUTES, spareMs: 2 * time.ONE_MINUTE };
 
-/** A step whose place comes sooner than this stays where it is, so that a plan holds still. */
 const MOVES_UP_BY_MS = FREED_APART.spareMs;
 
 function byAgeAndScore(one: StepToPlan, other: StepToPlan): number {
@@ -49,7 +47,6 @@ function byAgeAndScore(one: StepToPlan, other: StepToPlan): number {
   );
 }
 
-/** How many of the sorted times are not later than `at`. */
 function countUntil(times: readonly number[], at: number): number {
   let from = 0;
   let to = times.length;
@@ -84,7 +81,6 @@ function freeAgainAt(at: number, { count, spanMs, times }: Spacing): number {
   }
 }
 
-/** Whether no place was free at some moment from `since` to `at`. */
 function wasFull({ count, spanMs, times }: Spacing, since: number, at: number): boolean {
   for (let index = countUntil(times, since - spanMs); ; index += 1) {
     const [first, last] = [times[index], times[index + count - 1]];
@@ -119,7 +115,6 @@ class Timetable {
     insert(this.timesOf(type), at);
   }
 
-  /** Keeps to the time that was planned before, unless the step can go sooner by now. */
   public timeFor(step: StepToPlan, now: number): number {
     const from = Math.max(step.waitsUntil.getTime(), now);
     const planned = step.dueAt.getTime();
@@ -142,7 +137,6 @@ class Timetable {
     return slot;
   }
 
-  /** Whoever a full limit held back goes from 9:00 on, further apart than the others. */
   private nextSlot({ timeZone, type, waitsUntil }: StepToPlan, at: number): Slot {
     const times = this.timesOf(type);
     const { count } = sequenceDailyLimits[type];

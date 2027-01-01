@@ -19,7 +19,6 @@ interface PeopleCardProps extends Pick<PlacedStep, "height" | "x" | "y"> {
   timing?: string | null;
 }
 
-/** A card of a running sequence. A click lists the people behind it. */
 export function PeopleCard({
   badge = null,
   count = null,

@@ -28,7 +28,6 @@ export interface StepTask {
   account: AccountAtUnipile;
   entry: SequenceEntry;
   lead: LeadWithContext;
-  /** The LinkedIn profile of whoever this step reaches, or `null` when it doesn't say so. */
   personAddress: string | null;
   product: CampaignProduct;
   sequence: RunningSequence;
@@ -42,14 +41,12 @@ export interface AddressedTask extends StepTask {
 export type Outcome = LeadMessageFailure | LeadStepChanges;
 
 export interface ReadyStep {
-  /** Resolves to `null` when nobody can say whether it happened. */
   act: (claimedAt: Date) => Promise<Outcome | null>;
   places: ClaimedPlaces;
   postId: string | null;
   text: ClaimedText | null;
 }
 
-/** `null` says that the step has to be looked at again from the start. */
 export type Prepared = LeadStepChanges | ReadyStep | null;
 
 export const NOT_REACHED: Readonly<Record<SendingAccountKind, LeadStepSkip>> = {
@@ -68,7 +65,6 @@ export class NoPlaceError extends Error {
   }
 }
 
-/** Learns from what Unipile refused. Resolves to `null` when nobody can say whether it happened. */
 export async function failureFrom(
   { account, step }: { account: AccountAtUnipile; step: Pick<LeadStep, "id"> },
   err: unknown,
@@ -107,7 +103,6 @@ export function waitingUntil(at: Date): LeadStepChanges {
   return { dueAt: at, handedOutAt: null, waitsUntil: at };
 }
 
-/** Puts a claimed step back for the next plan, as nothing was sent. */
 export function backInLine(): LeadStepChanges {
   return { claimedAt: null, handedOutAt: null, postId: null, state: LeadStepState.waiting };
 }

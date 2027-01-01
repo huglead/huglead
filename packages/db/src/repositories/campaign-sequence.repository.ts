@@ -45,13 +45,11 @@ export type SequenceOutline = z.infer<typeof SequenceOutlineSchema>;
 
 type SequenceVersion = Pick<CampaignSequenceRow, "campaignId" | "changeId" | "version">;
 
-/** One edit of the steps, from the press that began it to the one that ends it. */
 interface SequenceEdit extends SequenceVersion {
   editingSince: Date;
 }
 
 interface SequenceMove extends SequenceVersion {
-  /** The steps that don't keep their place, which no lead may have come to. */
   displaced: readonly string[];
 }
 
@@ -216,7 +214,6 @@ export class CampaignSequenceRepository {
     return rows.flatMap(toRunning);
   }
 
-  /** Starts a draft, or goes on with a paused one from the accounts of somebody else. */
   public async start(
     { campaignId, version, ...started }: SequenceStart,
     tx: CampaignSequenceRepositoryParams = this.prisma,
@@ -253,11 +250,6 @@ export class CampaignSequenceRepository {
     return count > 0;
   }
 
-  /**
-   * Pauses every sequence whose sender is gone: nobody, no member of its organization any more, or
-   * without the account that one of its steps needs. What somebody still edits is looked at once
-   * they are done.
-   */
   public async pauseAbandoned(
     types: TypesOfAccounts,
     tx: CampaignSequenceRepositoryParams = this.prisma,
@@ -290,7 +282,6 @@ export class CampaignSequenceRepository {
     `);
   }
 
-  /** Nobody goes on from here until the edit is done. */
   public async startEditing(
     campaignId: string,
     editingSince: Date,
@@ -302,7 +293,6 @@ export class CampaignSequenceRepository {
     });
   }
 
-  /** Ends this very edit and no later one, unless the steps changed since they were looked at. */
   public async finishEditing(
     edit: SequenceEdit,
     tx: CampaignSequenceRepositoryParams = this.prisma,
@@ -315,7 +305,6 @@ export class CampaignSequenceRepository {
     return count > 0;
   }
 
-  /** Puts other steps in place, as long as it is a draft or somebody edits it. */
   public async moveTo(
     { campaignId, changeId, displaced, version }: SequenceMove,
     tx: CampaignSequenceRepositoryParams = this.prisma,
@@ -333,7 +322,6 @@ export class CampaignSequenceRepository {
     return moved > 0;
   }
 
-  /** Which of the steps a lead came to. */
   public async listPassed(
     campaignId: string,
     stepIds: readonly string[],

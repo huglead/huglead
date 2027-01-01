@@ -14,7 +14,6 @@ const CLOCK_DRIFT_MS = time.TWO_MINUTES;
 
 type SearchedMessage = Pick<LeadMessage, "channel" | "id" | "kind" | "leadId" | "organizationId">;
 
-/** Among these a message is told apart by its words, because its lead may get several. */
 const TOLD_APART_FROM: Readonly<Record<LeadMessageKind, ReadonlySet<LeadMessageKind>>> = {
   answer: new Set([LeadMessageKind.answer, LeadMessageKind.step]),
   first: new Set(),

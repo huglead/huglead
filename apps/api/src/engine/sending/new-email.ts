@@ -27,7 +27,6 @@ const MAX_READ_SUBJECT_LENGTH = 2 * MAX_SUBJECT_LENGTH;
 const AUTOMATIC_SENDER = /^(?:mailer-daemon|postmaster)@/iu;
 const MESSAGE_ID = /[^\s<>,]+/gu;
 const REPLY_PREFIX = /^(?:\s*re\s*:)+/iu;
-/** How mail programs around the world start the subject of an answer or of a forwarded email. */
 const ABOUT_ANOTHER_EMAIL =
   /^\s*(?:re|aw|antw|antwort|sv|vs|ref|res|rif|odp|ynt|fwd?|wg|tr|rv|enc)\s*(?:\[\d+\]\s*)?[:：]/iu;
 const SENT_TO_MANY = /^\s*(?:bulk|junk|list)\s*$/iu;
@@ -293,7 +292,6 @@ export function receivedJobOf(
   };
 }
 
-/** For an answer to what the member sent for a sequence that somebody else sends by now. */
 function answeredJobOf(
   unipileAccountId: string,
   arrived: NewEmail,
@@ -318,7 +316,6 @@ function answeredJobOf(
   };
 }
 
-/** Whether somebody wrote this out of the blue: not under any other email, and not to a list. */
 function isFresh(email: Email, sentFrom: string): boolean {
   const isUnderAnother =
     ["in-reply-to", "references"].some((name) => headerValues(email, name).length > 0) ||
@@ -330,7 +327,6 @@ function isFresh(email: Email, sentFrom: string): boolean {
   return !isUnderAnother && !isToMany && !isAutomatic(email, sentFrom);
 }
 
-/** An email to the owner of a mailbox that answers none, from somebody their sequence emailed. */
 async function freshJobOf(
   unipileAccountId: string,
   arrived: NewEmail,
@@ -376,10 +372,6 @@ async function freshJobOf(
       };
 }
 
-/**
- * What an email may answer so that it is kept: everything this mailbox sent, and what the member
- * sent from an earlier one, as far as `reachedLeadOf` lets a lead's answer to that in.
- */
 async function answerableIn(
   unipileAccountId: string,
   { email: { date } }: NewEmailPayload,
@@ -398,10 +390,6 @@ async function answerableIn(
   return ours.filter(({ leadId, takenOverBy }) => takenOverBy === null || reached.has(leadId));
 }
 
-/**
- * An email arrives again with another id when the member files it in another folder, and an answer
- * by hand needs that id. If Huglead kept the email, it may have ended the sequence that let it in.
- */
 async function saveMoved(
   unipileAccountId: string,
   { id, message_id: messageId }: Email,

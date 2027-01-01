@@ -38,7 +38,6 @@ interface TextPlace {
 }
 
 export interface StepWords extends WrittenText {
-  /** What the lead wrote last when these words were chosen. */
   lastReplyId: string | null;
 }
 
@@ -60,7 +59,6 @@ function filledText(template: string, values: TemplateValues): string | null {
   return missing.length === 0 ? text : null;
 }
 
-/** What the team wrote, or `null` when a detail about this lead is missing. */
 function ownBodyOf(
   settings: WordedStep,
   values: TemplateValues,
@@ -100,7 +98,6 @@ function ownWordsOf(
     : { ...body, subject: subject?.replaceAll(/\s+/gu, " ").trim() ?? null };
 }
 
-/** What Huglead says in its own words when it can't be sent as the team wrote it. */
 function wantedTextOf(settings: WordedStep): string | null {
   if (settings.mode === "ai") {
     return null;
@@ -124,7 +121,6 @@ export function isGivenUp(words: LeadStepChanges): boolean {
   return words.state === LeadStepState.skipped;
 }
 
-/** Resolves to `null` when the words are there now, or somebody else is writing them. */
 async function write(
   { sequence, step }: StepTask,
   draft: StepDraft,
@@ -161,10 +157,6 @@ async function write(
   }
 }
 
-/**
- * The words to send right now. Words that Huglead has to write first take a while, so they are
- * only saved: `null` says that the step has to be looked at again from the start.
- */
 export async function wordsFor(
   task: StepTask,
   { conversation, kind, post, sendTo, settings }: TextPlace,

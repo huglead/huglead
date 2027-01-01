@@ -16,7 +16,6 @@ const LinkedinPersonSchema = z.object({ requests: z.number(), texts: z.array(z.s
 
 type LinkedinPerson = z.infer<typeof LinkedinPersonSchema>;
 
-/** The button of the dialog that warns before a login. */
 export function goToUnipile(page: Page): Locator {
   return page.getByRole("dialog").getByRole("button", { exact: true, name: "Go to Unipile" });
 }
@@ -25,7 +24,6 @@ export function logInButton(page: Page): Locator {
   return page.getByRole("button", { exact: true, name: "Log in" });
 }
 
-/** Logs in at the fake without a browser. */
 export async function connectViaApi(
   apiRequest: APIRequestContext,
   organizationId: string,
@@ -45,7 +43,6 @@ export async function connectViaApi(
   expect(confirmed.ok(), `connecting ${kind} failed: ${await confirmed.text()}`).toBe(true);
 }
 
-/** Lets the fake know who is behind a lead. Returns the address of that person at the fake. */
 export async function joinLinkedinViaApi(
   apiRequest: APIRequestContext,
   organizationId: string,

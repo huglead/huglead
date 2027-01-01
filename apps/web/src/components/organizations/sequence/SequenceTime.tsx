@@ -17,7 +17,6 @@ interface SequenceTimeProps {
   form: SequenceTimeForm;
 }
 
-/** A time that keeps itself up to date, with the exact date on hover. */
 export function SequenceTime({ at, form }: Readonly<SequenceTimeProps>) {
   const text = useEverySecond((now) => TEXTS[form](at, now));
   const exact = useEverySecond((now) => exactTimeText(Date.parse(at), now));

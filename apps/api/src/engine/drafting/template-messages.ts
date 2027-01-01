@@ -55,7 +55,6 @@ function knownSubject(subject: string | null, values: TemplateValues): string | 
   return missing.length === 0 ? text : null;
 }
 
-/** The filled-in values say nothing about the product, so they are left out. */
 export function templateDisclosure(
   template: string,
   values: TemplateValues,

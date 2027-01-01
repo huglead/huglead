@@ -177,7 +177,6 @@ export async function lookFor(message: LeadMessage, account: SendingFrom | null)
   return false;
 }
 
-/** Looks once for the copy of a sent message that the provider never named, and keeps its ids. */
 export async function findCopyOf(
   message: LeadMessage,
   account: SendingFrom,

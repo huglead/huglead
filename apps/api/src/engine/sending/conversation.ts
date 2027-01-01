@@ -14,7 +14,6 @@ const SEPARATOR = /^\s*(?:_{10,}|-{2,}\s*Original Message\s*-{2,})\s*$/iu;
 const REPLY_PREFIX = /^re\s*:/iu;
 const TIME = /(?<![\d.])\d{1,2}[.:]\d{2}(?!\.?\d)/u;
 
-/** The id of what an account received, the same however often it arrives. */
 export function receivedIdOf({ id }: Pick<SendingAccount, "id">, providerId: string): string {
   return derivedUuid(`received:${id}`, providerId);
 }

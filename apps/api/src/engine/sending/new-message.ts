@@ -85,7 +85,6 @@ async function writtenByLead(
   };
 }
 
-/** For an answer to what the member sent for a sequence that somebody else sends by now. */
 async function answeredJobOf(
   unipileAccountId: string,
   { chat_id: chatId, sender_id: personId, timestamp: writtenAt }: NewMessage,

@@ -13,10 +13,6 @@ import { readConnectionWhenDue } from "../sending/connections.js";
 import { sequenceConstants } from "./constants.js";
 import { connectionOf, failureFrom, NoPlaceError, readPerson, type StepTask } from "./step-task.js";
 
-/**
- * Reads who a lead is on LinkedIn before an email goes out, as they may answer it there. Without
- * LinkedIn nobody would hear of that anyway, and a profile that can't be read stops no email.
- */
 export async function meetOnLinkedin(task: StepTask): Promise<LeadMessageFailure | null> {
   const { personAddress: address, sequence, step } = task;
   const { organizationId, senderId: userId } = sequence;
@@ -61,7 +57,6 @@ async function meet(
   await repositories.leadStep.savePerson(leadId);
 }
 
-/** Reads who the leads are that got an email while LinkedIn couldn't say so, a few at a time. */
 export async function meetLater(
   sequence: RunningSequence,
   account: AccountAtUnipile,

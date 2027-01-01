@@ -31,7 +31,6 @@ export function CanvasStage({
 }: Readonly<CanvasStageProps>) {
   const pan = useCanvasPan({ onPress, ref: canvasRef });
 
-  // A scrolling layer with a background of its own paints over the round corners of the page.
   return (
     <div className="absolute inset-0 bg-canvas">
       <div

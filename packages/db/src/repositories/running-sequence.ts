@@ -11,7 +11,6 @@ import { Prisma } from "@prisma/client";
 import { paysSql } from "./live-subscriber.js";
 import { NEVER_SENT } from "./never-sent.js";
 
-/** The steps that wait for a reply. */
 export const TYPES_WITH_REPLY: readonly SequenceStepType[] = [
   SequenceStepType.message,
   SequenceStepType.email,
@@ -26,11 +25,9 @@ export const TEXT_TYPES: readonly SequenceStepType[] = [
 export interface RunningSteps {
   campaignId: string;
   changeId: string;
-  /** Whether it is the end of an edit that moves leads, which the sequence has to wait for. */
   isEditing?: boolean;
 }
 
-/** The types of steps that each kind of account carries out. */
 export type TypesOfAccounts = Readonly<Record<SendingAccountKind, readonly SequenceStepType[]>>;
 
 export interface AccountOwner {
@@ -49,9 +46,6 @@ export function runsWith({ campaignId, changeId, isEditing = false }: RunningSte
   )`;
 }
 
-/**
- * Whether a lead came to a step. A lead who just came in can be on one that they have no row for.
- */
 export function isPassed(campaignId: string, stepId: Prisma.Sql): Prisma.Sql {
   return Prisma.sql`(
     EXISTS (
@@ -65,7 +59,6 @@ export function isPassed(campaignId: string, stepId: Prisma.Sql): Prisma.Sql {
   )`;
 }
 
-/** Whether a reply waits for its lead to move. `lead` is a row of `sequence_lead`. */
 export function hasOpenReply(lead: Prisma.Sql): Prisma.Sql {
   return Prisma.sql`EXISTS (
     SELECT 1 FROM "lead_step" p
@@ -74,10 +67,6 @@ export function hasOpenReply(lead: Prisma.Sql): Prisma.Sql {
   )`;
 }
 
-/**
- * Whether a member has written to the lead or invited them since they came in. `lead` is a row of
- * `sequence_lead`.
- */
 export function isTakenOver(lead: Prisma.Sql): Prisma.Sql {
   return Prisma.sql`EXISTS (
     SELECT 1 FROM "lead_message" h
@@ -91,7 +80,6 @@ export function isTakenOver(lead: Prisma.Sql): Prisma.Sql {
   )`;
 }
 
-/** Whether a step reached somebody. `step` is a row of `lead_step`. */
 export function hasReachedSomebody(step: Prisma.Sql): Prisma.Sql {
   return Prisma.sql`(
     ${step}."state" IN (${LeadStepState.doing}, ${LeadStepState.done})
@@ -99,11 +87,6 @@ export function hasReachedSomebody(step: Prisma.Sql): Prisma.Sql {
   )`;
 }
 
-/**
- * Whether the sequence would still go on for a lead, now or once nobody pauses it any more. Takes
- * the rows `l` of `lead`, `q` of `sequence_lead` and `s` of `campaign_sequence`. A reply that waits
- * for its lead to move ends every way there was, and so does a status that a member gave.
- */
 export const goesOnSql = Prisma.sql`(
   q."stepId" IS NOT NULL
   AND s."status" IN ('running', 'paused')

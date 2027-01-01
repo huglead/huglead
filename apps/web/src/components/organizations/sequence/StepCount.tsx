@@ -8,7 +8,6 @@ interface StepCountProps {
   onShow: () => void;
 }
 
-/** The button of the card says the same. This one is for the pointer. */
 export function StepCount({ className, count, onShow }: Readonly<StepCountProps>) {
   return (
     <Button

@@ -85,7 +85,6 @@ async function skipUnreachableOn(
   return hasSkipped;
 }
 
-/** Without its account nobody hears of a reply, so nobody's time runs out meanwhile. */
 async function holdSignedOut(): Promise<void> {
   const { leadStep } = repositories;
   const now = new Date();

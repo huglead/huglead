@@ -5,7 +5,6 @@ const VEIL = cn(
   "after:bg-canvas after:transition-opacity after:duration-200",
 );
 
-/** Dims with the colour of the canvas, so the line behind doesn't show through. */
 export function veilClass(isDim: boolean): string {
   return cn(VEIL, isDim ? "after:opacity-62" : "after:opacity-0");
 }

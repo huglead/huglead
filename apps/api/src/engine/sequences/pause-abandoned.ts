@@ -7,10 +7,6 @@ export const TYPES_OF_ACCOUNTS: TypesOfAccounts = {
   linkedin: typesOnChannel(SendingAccountKind.linkedin),
 };
 
-/**
- * Pauses every sequence whose sender has left, or has no account for one of its steps any more.
- * Whoever took the account away is done by then, and the next run repeats it when this fails.
- */
 export async function pauseAbandoned(): Promise<void> {
   await reportFailure("sequence_pause_abandoned", async () =>
     repositories.campaignSequence.pauseAbandoned(TYPES_OF_ACCOUNTS),

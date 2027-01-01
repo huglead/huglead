@@ -57,7 +57,6 @@ const SKIP_REASONS: Readonly<Record<LeadStepSkip, string>> = {
   unavailable: "it didn't work",
 };
 
-/** Every like and every comment goes to another post. */
 export function eventText(event: SequenceEventDto, earlier: readonly SequenceEventDto[]): string {
   switch (event.kind) {
     case "done": {

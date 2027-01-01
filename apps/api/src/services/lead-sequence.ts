@@ -34,7 +34,6 @@ async function heldTurnOf(
   return { ...turn, heldBy: holdOf(turn, { ...held, isEditing, status }, Date.now()) };
 }
 
-/** Where a lead is in a sequence, or nothing at all for a viewer who has none. */
 export async function sequenceFieldOf(
   viewer: LeadViewer,
 ): Promise<Pick<LeadDetailsDto, "sequence">> {

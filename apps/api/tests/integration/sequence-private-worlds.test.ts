@@ -61,7 +61,6 @@ const stepArbitrary = fc.record({
 
 type StepSeed = typeof stepArbitrary extends fc.Arbitrary<infer T> ? T : never;
 
-/** What a sequence goes on after, or can. */
 const turns = [
   "accepted",
   "account.email",
@@ -94,7 +93,6 @@ type Change = (typeof ends)[number] | (typeof turns)[number];
 const arrivalArbitrary = fc.record({
   from: fc.constantFrom("lead", "lead", "lead", "stranger"),
   how: fc.constantFrom("answer", "answer", "chat", "chat", "fresh", "fresh", "private thread"),
-  /** What happens after the message arrived and before it is written down. */
   meanwhile: fc.oneof(
     { arbitrary: fc.constant(null), weight: 3 },
     { arbitrary: fc.constantFrom(...turns, ...ends, ...ends), weight: 1 },
@@ -108,10 +106,8 @@ type Who = Arrival["from"];
 
 const hoursArbitrary = fc.constantFrom(1, 3, 26, 60);
 
-/** Long enough for every step. */
 const HOURS_TO_FINISH = 250;
 
-/** Things happen, maybe one of them for good, and then everybody writes to everybody. */
 const worldArbitrary = fc.record({
   end: fc.option(fc.constantFrom(...ends, HOURS_TO_FINISH), { freq: 2 }),
   isConnected: fc.boolean(),
@@ -127,7 +123,6 @@ const worldArbitrary = fc.record({
   ),
 });
 
-/** Ends with a visit days later, so that the sequence goes on for a while. */
 function sequenceOf(seeds: readonly StepSeed[]): SequenceStep[] {
   const all = [...seeds, { isLater: true, type: "visit" as const }];
 
@@ -143,18 +138,15 @@ function sequenceOf(seeds: readonly StepSeed[]): SequenceStep[] {
 interface Contact {
   accountId: string;
   at: number;
-  /** The email address or the member of LinkedIn who got it. */
   to: string;
   what: "act" | "email" | "invitation" | "message";
 }
 
-/** What somebody got from an account, as the fake Unipile saw it. */
 interface Seen extends Contact {
   isByHand: boolean;
   item: object;
 }
 
-/** Follows whom Huglead really reached, and what nobody but the member may read because of it. */
 class PrivacyStory {
   private readonly accounts: Record<Member, { email: string; linkedin: string }>;
 
@@ -213,7 +205,6 @@ class PrivacyStory {
     await this.note();
   }
 
-  /** Lets somebody write to a member, and checks whether that is kept. */
   public async arrive(arrival: Arrival): Promise<void> {
     const word = `private-word-${String((this.words += 1))}-`;
     const event = this.eventOf(arrival, word);
@@ -247,7 +238,6 @@ class PrivacyStory {
     await this.note();
   }
 
-  /** Changes something without letting any job go on. */
   private async apply(change: Change): Promise<void> {
     const [what, value] = change.split(".");
     const { campaign, unipile } = this.world;
@@ -346,7 +336,6 @@ class PrivacyStory {
     );
   }
 
-  /** Whether something answers a text of ours, is from whom a live sequence reached, or neither. */
   private async verdictOn({ from, how, to }: Arrival): Promise<"answer" | "private" | "reached"> {
     const { email, person } = this.personOf(from);
     const lead = await prisma.lead.findUnique({ where: { id: this.to.lead.id } });
@@ -479,7 +468,6 @@ class PrivacyStory {
     return accounts.find(({ user_id: id }) => id === userId)?.id ?? "";
   }
 
-  /** Writes down who got something since the last time, while they are still who the lead is. */
   private async note(): Promise<void> {
     for (const { accountId, at, isByHand, item, to, what } of this.seenAtUnipile()) {
       const member = this.owners.get(accountId);
@@ -511,7 +499,6 @@ class PrivacyStory {
   }
 }
 
-/** Two people on LinkedIn, of whom Huglead found one, and two members with accounts. */
 async function openStory(isConnected: boolean, steps: readonly StepSeed[]): Promise<PrivacyStory> {
   const world = await openTextWorld();
   const { organization, unipile } = world;

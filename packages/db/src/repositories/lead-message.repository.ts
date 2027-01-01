@@ -86,7 +86,6 @@ interface ClaimedMessage extends OutgoingMessage {
   userId: string;
 }
 
-/** A message by hand waits for the text that the lead's sequence may be sending. */
 interface ByHand {
   sequenceFreeSince: Date;
 }
@@ -130,7 +129,6 @@ const AnswerableRowSchema = z.object({
   accountName: z.string().nullable(),
   accountUserId: z.string().nullable(),
   id: z.string(),
-  /** Whether it is a text of a sequence that somebody else sends by now. */
   isHandedOver: FlagSchema,
   kind: LeadMessageKindSchema,
   leadId: z.string(),
@@ -139,7 +137,6 @@ const AnswerableRowSchema = z.object({
   sendTo: z.string(),
   sentFrom: z.string().nullable(),
   subject: z.string().nullable(),
-  /** The account that a member connected in place of the one that sent the message. */
   takenOverBy: z.string().nullable(),
   threadId: z.string().nullable(),
 });
@@ -267,7 +264,6 @@ function isLeftBySequence(
   `;
 }
 
-/** An invitation of a sequence goes to nobody whom it was stopped for since the claim. */
 function isStillOnStep(leadStepId: string | null): Prisma.Sql {
   return leadStepId === null
     ? Prisma.empty
@@ -363,10 +359,6 @@ export class LeadMessageRepository {
     );
   }
 
-  /**
-   * The last message or invitation on LinkedIn that a member sent somebody for a sequence that
-   * somebody else sends by now, from whichever account they had.
-   */
   public async findHandedOver(
     { personId, unipileAccountId, writtenBefore }: Omit<ChatWriter, "chatId">,
     tx: LeadMessageRepositoryParams = this.prisma,
@@ -396,7 +388,6 @@ export class LeadMessageRepository {
     return this.findOne({ leadStep: { is: { leadId, stepId } } }, tx);
   }
 
-  /** Whether anything else reached the lead, apart from invitations. */
   public async hasOtherContact(
     { id, leadId }: Pick<LeadMessage, "id" | "leadId">,
     tx: LeadMessageRepositoryParams = this.prisma,
@@ -414,7 +405,6 @@ export class LeadMessageRepository {
     return others > 0;
   }
 
-  /** Writes that an invitation went out without its note. */
   public async forgetNote(
     { id, pressId }: PressedMessage,
     tx: LeadMessageRepositoryParams = this.prisma,
@@ -538,7 +528,6 @@ export class LeadMessageRepository {
     return claimed > 0;
   }
 
-  /** Whether a sequence is sending to the lead, so that nobody can write to them by hand. */
   public async isHeldBySequence(
     leadId: string,
     { sequenceFreeSince }: ByHand,
@@ -552,7 +541,6 @@ export class LeadMessageRepository {
     return parseRawRows("isHeldBySequence", IdRowSchema, rows).length > 0;
   }
 
-  /** Takes the text of a step, as long as the step is still claimed by the same job. */
   public async claimStep(
     message: NewStepMessage,
     tx: LeadMessageRepositoryParams = this.prisma,
@@ -775,7 +763,6 @@ export class LeadMessageRepository {
     });
   }
 
-  /** Writes that the lead was moved on for a message, whether we sent it or got it. */
   public async markRecorded(
     { id, pressId }: PressedMessage,
     recordedAt: Date,
@@ -828,10 +815,6 @@ export class LeadMessageRepository {
     await tx.leadMessage.updateMany({ where: { id }, data: { unipileMessageId } });
   }
 
-  /**
-   * What a mailbox sent to the leads that an email may be about, with the texts of sequences that
-   * its member sent from an account they had connected before.
-   */
   public async listAnswerable(
     { messageIds, sendTo, threadId, unipileAccountId }: AnswerSearch,
     tx: LeadMessageRepositoryParams = this.prisma,

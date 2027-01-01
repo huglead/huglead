@@ -106,7 +106,6 @@ export class SequencePeopleService {
     return this.describe(place, organizationId);
   }
 
-  /** A press takes the lead out at once, and a minute long it can be taken back. */
   public async setStopped({
     isStopped,
     leadId,

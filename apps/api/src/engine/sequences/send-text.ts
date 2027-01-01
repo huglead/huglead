@@ -53,7 +53,6 @@ interface Envelope {
   post?: LinkedinPost;
   repliesTo: LeadMessage | null;
   sendTo: string;
-  /** Instead of the subject in the words. */
   subject?: string | null;
 }
 

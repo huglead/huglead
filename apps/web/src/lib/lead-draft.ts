@@ -15,7 +15,6 @@ const NOT_OPENED: ReadonlySet<LeadStatus> = new Set(["hidden", "new", "rejected"
 
 type LeadToOpen = Pick<LeadDetailsDto, "sequence" | "status">;
 
-/** A sequence writes to its leads itself, so nobody needs a draft for them. */
 export function openPurposeOf(lead: LeadToOpen | undefined): OpenPurpose | null {
   if (lead === undefined || NOT_OPENED.has(lead.status)) {
     return null;

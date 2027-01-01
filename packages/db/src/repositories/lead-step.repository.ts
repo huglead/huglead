@@ -50,7 +50,6 @@ const LeadStepWordsSchema = z.object({
   text: z.string(),
 });
 
-/** What Huglead wrote for a step, and what it was written for. */
 export type LeadStepWords = z.infer<typeof LeadStepWordsSchema>;
 
 export type LeadStep = Omit<StoredStep, "words"> & { words: LeadStepWords | null };
@@ -59,7 +58,6 @@ export interface LeadArrival extends Pick<
   LeadStep,
   "arrivedAt" | "leadId" | "stepId" | "waitsUntil"
 > {
-  /** `null` for a lead who comes from wherever they are, unless they were stopped. */
   from: string | null;
   type: SequenceStepType;
   wait: SequenceWait | null;
@@ -96,7 +94,6 @@ const PlannableRowSchema = z.object({
 
 export type PlannableStep = z.infer<typeof PlannableRowSchema>;
 
-/** How many steps of each type to plan, counted together for types with the same limit. */
 export type PlacesToPlan = Readonly<
   Partial<Record<SequenceStepType, { count: number; name: string }>>
 >;
@@ -121,11 +118,9 @@ interface CampaignPage {
 
 interface ReleasedSteps {
   now: Date;
-  /** Until when whatever a lead wrote meanwhile may still arrive. */
   quietUntil: Date;
 }
 
-/** How many days each step waits for an answer. */
 type AnswerDays = Readonly<Record<string, number>>;
 
 interface StuckSteps {
@@ -136,17 +131,14 @@ interface StuckSteps {
 
 const PlannedWaitRowSchema = z.object({ stepId: z.string(), stored: z.string() });
 
-/** A wait that somebody on a step was planned with, also as it is stored. */
 export type PlannedWait = z.infer<typeof PlannedWaitRowSchema> & { wait: SequenceWait };
 
 export interface ChangedWait extends PlannedWait {
   longestMs: number;
-  /** The longest that the wait could be which is stored. */
   longestStoredMs: number;
   shortestMs: number;
 }
 
-/** What a text was written for, which must still be so when it goes out. */
 export interface ClaimedText {
   emailAddress: string | null;
   lastReplyId: string | null;
@@ -174,13 +166,11 @@ const UnmetRowSchema = z.object({
   leadStepId: z.string(),
 });
 
-/** The LinkedIn profile of a lead whom an email reached before anybody read who that is. */
 export type UnmetLead = z.infer<typeof UnmetRowSchema>;
 
 interface UnmetPage {
   campaignId: string;
   limit: number;
-  /** Who couldn't be read since then has to wait. */
   readBefore: Date;
   sendingAccountId: string;
 }
@@ -240,7 +230,6 @@ function toColumns({ words, ...changes }: LeadStepChanges) {
   return words === undefined ? changes : { ...changes, words: words ?? Prisma.DbNull };
 }
 
-/** The time for an answer ends as many days after the claim as the step says. */
 function answerBySql(answerDays: AnswerDays): Prisma.Sql {
   return Prisma.sql`strftime(
     '%Y-%m-%dT%H:%M:%f+00:00', "lead_step"."claimedAt", '+' || ${answerDaysSql(answerDays)} || ' days'
@@ -251,14 +240,12 @@ function answerDaysSql(answerDays: AnswerDays): Prisma.Sql {
   return Prisma.sql`(${JSON.stringify(answerDays)} ->> "lead_step"."stepId")`;
 }
 
-/** So many milliseconds after a lead arrived at the step `t`. */
 function afterArrivalSql(ms: Prisma.Sql): Prisma.Sql {
   return Prisma.sql`strftime(
     '%Y-%m-%dT%H:%M:%f+00:00', t."arrivedAt", printf('+%.3f seconds', (${ms}) / 1000.0)
   )`;
 }
 
-/** The campaigns, each with the types of steps that no account can carry out right now. */
 function withoutAccountSql(types: TypesOfAccounts): Prisma.Sql {
   return Prisma.sql`
     SELECT s."campaignId", t."value" FROM "campaign_sequence" s
@@ -290,7 +277,6 @@ function isAsWrittenFor({ emailAddress, lastReplyId }: ClaimedText): Prisma.Sql 
   `;
 }
 
-/** Who the LinkedIn account `a` found behind the profile that a step reached. */
 const foundPersonSql = Prisma.sql`
   FROM "lead_connection" n
   JOIN "sending_account" a ON a."id" = n."sendingAccountId" AND a."connectedAt" IS NOT NULL
@@ -301,7 +287,6 @@ const isWithLead = Prisma.sql`
   q."leadId" = t."leadId" AND q."stepId" = t."stepId"
 `;
 
-/** Joins the planned rows: whoever waits longer than they did when the plan was made stays. */
 function mayPlan(staleBefore: Date): Prisma.Sql {
   return Prisma.sql`
     "lead_step"."id" = r."value"->>'id' AND "lead_step"."state" = ${waiting}
@@ -337,7 +322,6 @@ export class LeadStepRepository {
     return step === null ? null : toLeadStep(step);
   }
 
-  /** Every step that a lead came to, in the order they came to them. */
   public async listByLead(
     leadId: string,
     tx: LeadStepRepositoryParams = this.prisma,
@@ -450,10 +434,6 @@ export class LeadStepRepository {
     `);
   }
 
-  /**
-   * What became of a text whose job never said so: without a message nobody was called, so the
-   * step waits again. With one, only the proof that nothing arrived counts as not sent.
-   */
   public async settleStuckTexts(
     { answerDays, campaignId, claimedUntil }: StuckSteps,
     now: Date,
@@ -482,7 +462,6 @@ export class LeadStepRepository {
     `);
   }
 
-  /** The different waits that the steps were planned with which haven't gone out yet. */
   public async listWaits(
     campaignId: string,
     tx: LeadStepRepositoryParams = this.prisma,
@@ -498,10 +477,6 @@ export class LeadStepRepository {
     }));
   }
 
-  /**
-   * Plans the steps anew whose wait changed, counted from when the lead arrived. Whoever was put
-   * off for longer than they had to wait, as after a refusal, stays put off.
-   */
   public async changeWaits(
     sequence: RunningSteps,
     changes: readonly ChangedWait[],
@@ -534,7 +509,6 @@ export class LeadStepRepository {
     `);
   }
 
-  /** Gives whoever is asked as many days to answer as their step says by now. */
   public async changeAnswerDays(
     sequence: RunningSteps,
     answerDays: AnswerDays,
@@ -553,7 +527,6 @@ export class LeadStepRepository {
     `);
   }
 
-  /** Stops the clock of the steps whose account is signed out: nobody hears of a reply then. */
   public async hold(
     types: TypesOfAccounts,
     now: Date,
@@ -569,10 +542,6 @@ export class LeadStepRepository {
     `);
   }
 
-  /**
-   * Lets the clock go on once the account is back. Whoever got something already may have written
-   * meanwhile, so nothing ends for them or goes out to them before that had time to arrive.
-   */
   public async release(
     types: TypesOfAccounts,
     { now, quietUntil }: ReleasedSteps,
@@ -604,7 +573,6 @@ export class LeadStepRepository {
     `);
   }
 
-  /** Nobody replied in time to these types of texts. */
   public async expireTexts(
     { before, campaignId }: Omit<CampaignPage, "limit">,
     types: readonly SequenceStepType[],
@@ -646,11 +614,6 @@ export class LeadStepRepository {
     return steps.map(toLeadStep);
   }
 
-  /**
-   * The steps to plan next for each daily limit, so that no kind of step waits behind another:
-   * of those whose wait is over, who came first, and of the others, whose wait ends soonest.
-   * Steps that were just handed out are always among them.
-   */
   public async listPlannable(
     account: AccountOwner,
     { now, places, staleBefore }: PlannableSteps,
@@ -712,7 +675,6 @@ export class LeadStepRepository {
     return parseRawRows("listTaken", TakenRowSchema, rows);
   }
 
-  /** Takes back what was handed out too long ago, so that its old job finds nothing to do. */
   public async plan(
     steps: readonly PlannedStep[],
     staleBefore: Date,
@@ -793,7 +755,6 @@ export class LeadStepRepository {
     return claimed > 0;
   }
 
-  /** Whether a member reached a lead with any step so far. */
   public async hasReached(
     { leadId, senderId }: { leadId: string; senderId: string },
     tx: LeadStepRepositoryParams = this.prisma,
@@ -808,7 +769,6 @@ export class LeadStepRepository {
     return parseRawRows("hasReached", IdRowSchema, rows).length > 0;
   }
 
-  /** Fills in who is behind the profile that the steps of a lead reached, once that is known. */
   public async savePerson(
     leadId: string,
     tx: LeadStepRepositoryParams = this.prisma,
@@ -824,10 +784,6 @@ export class LeadStepRepository {
     `);
   }
 
-  /**
-   * The leads that a LinkedIn account still has to read, whoever was reached first first. Nobody
-   * whose profile changed since, who has left LinkedIn, or whom it couldn't read just before.
-   */
   public async listUnmet(
     { campaignId, limit, readBefore, sendingAccountId }: UnmetPage,
     tx: LeadStepRepositoryParams = this.prisma,
@@ -885,7 +841,6 @@ export class LeadStepRepository {
     `);
   }
 
-  /** The posts a lead got a comment on, or may have got one. */
   public async listCommentedPosts(
     leadId: string,
     tx: LeadStepRepositoryParams = this.prisma,
@@ -899,10 +854,6 @@ export class LeadStepRepository {
     return parseRawRows("listCommentedPosts", IdRowSchema, rows).map(({ id }) => id);
   }
 
-  /**
-   * Writes the answer to the text the lead replied to: the one they answered, else the last one
-   * they got on that channel, else on the other. Returns its campaign, or `null` without a text.
-   */
   public async saveReply(
     { answeredAt, channel, leadId, leadStepId, sentBefore }: AnsweredText,
     tx: LeadStepRepositoryParams = this.prisma,
@@ -942,7 +893,6 @@ export class LeadStepRepository {
     return answered.campaignId;
   }
 
-  /** Writes that a text came back. Returns its campaign, or `null` when that was known. */
   public async saveBounce(
     id: string,
     answeredAt: Date,
@@ -962,7 +912,6 @@ export class LeadStepRepository {
     return parseRawRows("saveBounce", AnsweredRowSchema, rows)[0]?.campaignId ?? null;
   }
 
-  /** The replies whose leads haven't moved yet, the latest last. */
   public async listReplied(
     { campaignId, limit }: Omit<CampaignPage, "before">,
     tx: LeadStepRepositoryParams = this.prisma,
@@ -980,7 +929,6 @@ export class LeadStepRepository {
     return parseRawRows("listReplied", RepliedRowSchema, rows);
   }
 
-  /** Ends every other step of the leads who have moved to where their reply took them. */
   public async closeReplied(
     repliedStepIds: readonly string[],
     places: readonly RepliedPlace[],

@@ -20,7 +20,6 @@ export function isShut(
   return below?.some(({ id }) => isLocked(locked, id)) ?? false;
 }
 
-/** The steps that stand somewhere else after a change, or nowhere any more. */
 export function displacedSteps(
   before: readonly SequenceStep[],
   after: readonly SequenceStep[],

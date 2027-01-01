@@ -5,7 +5,6 @@ const FREE_ROLES = ["idea", "story", "question", "nudge"] as const;
 
 type TextRole = (typeof FREE_ROLES)[number] | "answered" | "close" | "first";
 
-/** `also` is the first email to somebody who already got messages. */
 export type SequenceTextRole = TextRole | "also";
 
 interface TextsAbove {
@@ -169,7 +168,6 @@ function withSides(place: TextPlace): TextPlace[] {
   return [place, ...place.side.flatMap(withSides)];
 }
 
-/** What a message or an email is there for, by the texts that lead to it. */
 export function textRoleOf(steps: readonly SequenceStep[], id: string): SequenceTextRole {
   const place = placesIn(steps, NOTHING_ABOVE)
     .flatMap(withSides)

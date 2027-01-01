@@ -31,7 +31,6 @@ const ROBIN = "Robin Vale";
 
 let world: TextWorld;
 
-/** Somebody whose addresses a member typed on the lead of another person. */
 async function typeRobinOn(
   { lead }: TextLead,
   change: Parameters<TextWorld["unipile"]["linkedin"]["join"]>[1] = {},
@@ -74,7 +73,6 @@ async function passDays(days: number): Promise<void> {
   await world.clock.pass(days * time.ONE_DAY, 6 * time.ONE_HOUR);
 }
 
-/** Everything that the tables of sequences hold, and what a lead keeps of their texts. */
 async function storedBySequences(): Promise<string> {
   const { campaignId, organizationId } = world.campaign;
   const ofSequence = { where: { campaignId } };

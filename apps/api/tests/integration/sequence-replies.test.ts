@@ -44,11 +44,9 @@ let world: TextWorld;
 interface Path {
   emailId: string;
   messageId: string;
-  /** Likes on the path of who replied to the message, visits for the email. */
   steps: SequenceStep[];
 }
 
-/** A message, then an email, each with its own step for whoever replies to it, and a Follow-up. */
 function pathSteps(): Path {
   const { id: messageId, steps: first } = addStep(stepsRightAway("connect"), "message");
   const { steps: liked } = addStep(updateStep(first, messageId, { within: 1 }), "like", {
@@ -323,7 +321,6 @@ describe("a reply (integration)", () => {
 }, 90_000);
 
 describe("a chat message after something that was sent another way (integration)", () => {
-  /** A visit makes the profile known, and whoever answers the email is followed. */
   async function sendEmailTo(to: TextLead): Promise<string> {
     const { id, steps } = addStep(stepsRightAway("visit"), "email");
     const { steps: followed } = addStep(updateStep(steps, id, { within: 1 }), "follow", {

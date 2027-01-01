@@ -217,10 +217,6 @@ describe("who is where", () => {
   });
 });
 
-/**
- * Invariant: every lead that came in is on exactly one step, at one end or stopped, and these add
- * up to all leads.
- */
 describe("whatever happens to the leads of a sequence", () => {
   const LEADS = ["l_1", "l_2", "l_3", "l_4"];
   const PLACES = [VISIT.id, EMAIL, INVITE];

@@ -45,7 +45,6 @@ function hasPlaceholder({ html, subject, text }: WrittenText): boolean {
         unknownTokensInHtml(html).length > 0;
 }
 
-/** The last look at a text before it goes out by itself. */
 export function stepTextProblems(
   written: WrittenText,
   { earlierTexts, kind, sendTo }: TextPlace,

@@ -1,7 +1,6 @@
 import type { LeadInSequenceDto, SequencePeopleDto } from "@huglead/shared/dtos";
 import { wireIdOf, type PlacedWire, type SequenceLayout } from "./sequence-layout";
 
-/** The way of a lead through the tree: what they came past, by its id. */
 export interface SequenceWay {
   steps: ReadonlySet<string>;
   wires: ReadonlySet<string>;
@@ -22,7 +21,6 @@ export function wayOf(
   };
 }
 
-/** The lines that somebody came along since the counts from before. */
 export function wiresMovedOn(
   { steps, wires }: Tree,
   before: SequencePeopleDto,

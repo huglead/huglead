@@ -48,7 +48,6 @@ const { sendingAccount } = repositories;
 
 let world: TextWorld;
 
-/** Takes places of the profiles that LinkedIn lets the sender read in a day. */
 async function readProfiles(count: number): Promise<void> {
   const account = await sendingAccount.findByUnipileAccountId(world.accountId);
   const limit = profileLimitOf({ id: "", providerUserId: account?.providerUserId ?? null });
@@ -58,7 +57,6 @@ async function readProfiles(count: number): Promise<void> {
   }
 }
 
-/** An email that goes out while LinkedIn is signed out, and a Follow-up three days later. */
 async function emailWithoutLinkedin(ms?: number): Promise<SequenceStep[]> {
   const { steps } = addStep(withDayToAnswer("email"), "followup", { wait: waitOf(2) });
   await setAccountStatus(world, "disconnected");
@@ -215,7 +213,6 @@ describe("an answer to emails on LinkedIn (integration)", () => {
 describe("somebody who got no text yet and writes by themselves (integration)", () => {
   const quiet = ["visit", "like", "follow"] as const;
 
-  /** One step without words, and an email a day later. */
   async function runQuiet(type: (typeof quiet)[number] = "visit"): Promise<TextLead> {
     const to = await bringTextLead(world);
     const { steps } = addStep(stepsRightAway(type), "email", { wait: waitOf(1) });

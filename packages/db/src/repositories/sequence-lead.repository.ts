@@ -25,7 +25,6 @@ import {
 export type SequencePosition = Pick<SequenceLead, "endLine" | "outcome" | "stepId">;
 
 export interface SequenceMove extends SequencePosition {
-  /** `null` for a lead whose reply takes them from wherever they are, unless they were stopped. */
   from: string | null;
   leadId: string;
 }
@@ -37,7 +36,6 @@ type LeadWithoutStep = z.infer<typeof LeadWithoutStepSchema>;
 interface NewSteps {
   campaignId: string;
   limit: number;
-  /** Where the steps are on which nobody who finished has to have been. */
   places: ReadonlyArray<{ index: number; line: string; stepId: string }>;
 }
 
@@ -54,19 +52,13 @@ const PlaceRowSchema = z.object({
   stoppedStepId: z.string().nullable(),
 });
 
-/** Where a lead is in the sequence that it came into. */
 export type SequencePlaceOfLead = z.infer<typeof PlaceRowSchema>;
 
-/** The end of a lead's way, on the line where those are who replied to no text of it. */
 export interface SequenceEnding {
   endLine: string;
   endedAt: Date;
 }
 
-/**
- * Who something is from: an email address in lower case or a member of LinkedIn, or the lead whose
- * text it answers.
- */
 export type LeadIdentity = { emailAddress: string } | { leadId: string } | { personId: string };
 
 interface ReachingAccount {
@@ -108,7 +100,6 @@ const movedLead = Prisma.sql`"sequence_lead"`;
 
 const reachingStep = Prisma.sql`t`;
 
-/** Whether a lead came to the end of a path, where new steps may follow. */
 function hasFinished(lead: Prisma.Sql): Prisma.Sql {
   const { replied, stopped } = SequenceOutcome;
   return Prisma.sql`(
@@ -126,7 +117,6 @@ function hasReached(from: LeadIdentity): Prisma.Sql {
     : Prisma.sql`t."leadId" = ${from.leadId}`;
 }
 
-/** How somebody ended who may have replied on the way, or else got a last text or none. */
 const outcomeSql = Prisma.sql`
   CASE
     WHEN r."value"->>'outcome' IS NULL THEN NULL
@@ -207,10 +197,6 @@ export class SequenceLeadRepository {
     return count;
   }
 
-  /**
-   * Ends it for who is hidden, rejected or won, who replied, and who a member writes to. Only the
-   * steps that the sequence has by now say who is behind a reply.
-   */
   public async stop(
     sequence: RunningSteps,
     { behindReply, endLine, endedAt }: LeavingLeads,
@@ -245,11 +231,6 @@ export class SequenceLeadRepository {
     `);
   }
 
-  /**
-   * Ends it for a lead whom a member writes to or decides on by hand. Nobody takes that back, and
-   * nobody goes on any more for whom it was stopped just before, or who had finished: new steps
-   * would take them on again. Those count as stopped at the last step they came to.
-   */
   public async takeOver(
     { leadId, organizationId }: OwnLead,
     takenOverAt: Date,
@@ -276,7 +257,6 @@ export class SequenceLeadRepository {
     `);
   }
 
-  /** Stops it where the lead stands, which no claim of their step gets past any more. */
   public async stopByPress(
     leadId: string,
     { canUndoUntil, stoppedAt }: StopByPress,
@@ -293,10 +273,6 @@ export class SequenceLeadRepository {
     `);
   }
 
-  /**
-   * Brings a lead back to the step where the press stopped them, unless it was taken out of the
-   * sequence since. Its times were left as they are.
-   */
   public async undoPress(
     leadId: string,
     now: Date,
@@ -338,7 +314,6 @@ export class SequenceLeadRepository {
     return parseRawRows("findByLead", PlaceRowSchema, rows)[0] ?? null;
   }
 
-  /** Whether a step still has its lead. */
   public async isOnStep(
     { leadId, stepId }: { leadId: string; stepId: string },
     tx: SequenceLeadRepositoryParams = this.prisma,
@@ -393,10 +368,6 @@ export class SequenceLeadRepository {
     `);
   }
 
-  /**
-   * The leads who had finished a path that goes on by now, each with the first step there that they
-   * haven't been through. Nobody who replied, was stopped, or was decided on by hand since.
-   */
   public async listBeforeNewSteps(
     { campaignId, limit, places }: NewSteps,
     tx: SequenceLeadRepositoryParams = this.prisma,
@@ -421,7 +392,6 @@ export class SequenceLeadRepository {
     return parseRawRows("listBeforeNewSteps", LeadWithoutStepSchema, rows);
   }
 
-  /** Lets leads who had finished go on with a step. Returns for how many that worked. */
   public async goOn(
     sequence: RunningSteps,
     leads: readonly LeadWithoutStep[],
@@ -436,10 +406,6 @@ export class SequenceLeadRepository {
     `);
   }
 
-  /**
-   * The leads whom a sequence of the member behind an account reached before and still goes on for,
-   * whoever was reached last first. Once somebody else sends for it, what comes in here is private.
-   */
   public async listReached(
     from: LeadIdentity,
     { unipileAccountId, writtenBefore }: ReachingAccount,
@@ -465,7 +431,6 @@ export class SequenceLeadRepository {
     return parseRawRows("listReached", ReachedLeadSchema, rows);
   }
 
-  /** Ends it for a lead who replied to something that wasn't a text of their sequence. */
   public async endReplied(
     leadId: string,
     { endLine, endedAt }: SequenceEnding,

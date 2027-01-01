@@ -45,7 +45,6 @@ function whatHappenedAt(
     ];
   }
 
-  // Their invitation says already that they accepted it.
   return skippedFor === LeadStepSkip.connected
     ? []
     : [{ ...event, kind: "skipped", type, reason: skippedFor }];
@@ -70,7 +69,6 @@ function answerTo({ answer, answeredAt, id, type }: LeadStep): SequenceEventDto[
   }
 }
 
-/** Nothing counts that a colleague got, or that came before the sequence or after it. */
 function isReply(
   { direction, isAutomatic, occurredAt, sendingAccount }: LeadMessage,
   { place: { endedAt, enteredAt }, steps }: SequenceWay,
@@ -108,7 +106,6 @@ function endOf({ endedAt, leadId, outcome }: SequencePlaceOfLead): SequenceEvent
       ];
 }
 
-/** Everything that happened to a lead in their sequence, and nothing that didn't belong to it. */
 export function historyOf(way: SequenceWay): SequenceEventDto[] {
   const { messages, place, steps } = way;
   const sent = new Map(messages.map((message) => [message.leadStepId, message]));

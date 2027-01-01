@@ -25,7 +25,6 @@ function dayOf(at: number): number {
   return Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / time.ONE_DAY;
 }
 
-/** "In 10 seconds", "In 3 hours", "Tomorrow", "In 4 days". */
 export function untilText(at: number, now: number): string {
   const distance = at - now;
 
@@ -54,7 +53,6 @@ export function untilText(at: number, now: number): string {
   return days === 1 ? "Tomorrow" : `In ${String(days)} days`;
 }
 
-/** "3 hours left", "2 days left". */
 export function timeLeftText(at: number, now: number): string {
   const distance = at - now;
   const minutes = Math.max(1, Math.round(distance / time.ONE_MINUTE));
@@ -70,14 +68,12 @@ export function timeLeftText(at: number, now: number): string {
     : `${amountOf(Math.round(distance / time.ONE_DAY), "day")} left`;
 }
 
-/** "Dec 20" also in January, and with the year once that could be another December. */
 export function dayText(at: string, now: number): string {
   return now - Date.parse(at) < WITHOUT_YEAR
     ? shortFormat.format(Date.parse(at))
     : formatCalendarDate(at, now);
 }
 
-/** The whole date, and to the second for what happens within the hour. */
 export function exactTimeText(at: number, now: number): string {
   const isSoon = at > now && at - now < time.ONE_HOUR;
   return (isSoon ? secondFormat : exactFormat).format(at).replaceAll("\u202f", " ");

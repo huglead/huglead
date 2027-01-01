@@ -187,7 +187,6 @@ async function failSending({ postId }: TargetIds): Promise<void> {
   });
 }
 
-/** What can be done to a sequence only once it was started, and a resume by its own sender alone. */
 const routesOfStarted = ["done", "edit", "status"].map((action) => `${SEQUENCE_PATH}/${action}`);
 
 async function startSequenceOf(

@@ -2,7 +2,6 @@ import { type AccountAtUnipile, type SendingAccountKind, SendingAccountStatus } 
 import type { SequenceDto } from "@huglead/shared/dtos";
 import { isSignedOut } from "./sending-view.js";
 
-/** Without an account at all a sequence is paused, which says more than these. */
 export function heldChannelsOf(
   channels: readonly SendingAccountKind[],
   senderId: string | null,

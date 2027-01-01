@@ -5,7 +5,6 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import type { CampaignOfSequence } from "./useSequence";
 
-/** The open list and lead are read again with the counts, so that they always belong together. */
 export function useFreshPeople(
   { campaignId, organizationId }: CampaignOfSequence,
   countedAt: number,

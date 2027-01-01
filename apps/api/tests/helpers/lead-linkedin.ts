@@ -16,7 +16,6 @@ export interface LinkedinLead {
 }
 
 interface LinkedinLeadSeed extends Partial<FakePerson> {
-  /** The post of their own that made them a lead. */
   postUrl?: string;
   status?: LeadStatus;
 }

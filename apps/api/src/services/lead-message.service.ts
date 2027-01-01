@@ -332,7 +332,6 @@ function triesBefore(
   return { last: tries.at(-1) ?? null, same: same ?? null };
 }
 
-/** Whoever writes to a lead has them from then on, unless a sequence was quicker. */
 async function afterPress(viewer: LeadViewer, result: PressResult): Promise<void> {
   if (result === "out") {
     await takeOverAfterSending(viewer);

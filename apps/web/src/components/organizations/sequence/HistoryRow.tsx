@@ -15,7 +15,6 @@ const LINE = cn(
   "before:bg-border-strong",
 );
 
-/** One thing that happened, tied by a line to what came after it. */
 export function HistoryRow({
   children,
   end,

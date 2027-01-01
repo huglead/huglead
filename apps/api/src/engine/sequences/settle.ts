@@ -11,7 +11,6 @@ export function answerDaysOf(steps: readonly SequenceStep[]): Readonly<Record<st
   );
 }
 
-/** Ends what its jobs left open, also those that began before an edit and came back after it. */
 export async function settleStuck(sequence: RunningSequence): Promise<void> {
   const { leadStep } = repositories;
   const now = new Date();

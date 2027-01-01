@@ -153,7 +153,6 @@ async function acceptOne(world: SequenceWorld, leads: readonly LinkedinLead[]): 
   }
 }
 
-/** Stops it for whoever is still on a step, and takes that back for one of the two presses. */
 async function stopOne(
   world: SequenceWorld,
   leads: readonly LinkedinLead[],

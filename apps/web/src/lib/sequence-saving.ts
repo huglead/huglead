@@ -52,7 +52,6 @@ export class SequenceSaver {
   private isLost = false;
   private readonly past: Steps[] = [];
   private queue: SequenceAction[] = [];
-  /** Brings back what a failed save took away, until something newer is there. */
   private retry: (() => void) | null = null;
   private saved: SequenceDto;
   private stopTracking: (() => void) | null = null;
@@ -135,7 +134,6 @@ export class SequenceSaver {
     }
   }
 
-  /** The version with every change in it, those of a failed save too, or `null` when one is lost. */
   public async savedVersion(): Promise<number | null> {
     this.flush();
     this.retry?.();

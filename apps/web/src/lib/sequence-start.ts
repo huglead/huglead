@@ -107,7 +107,6 @@ export function stillHeld(held: HeldChannels, sending: SendingDto | undefined): 
   return { signedOut: channelsHeldAs("signedOut"), unavailable: channelsHeldAs("unavailable") };
 }
 
-/** Whether a sequence can't just go on, but has to be started again from the accounts of whoever asks. */
 export function needsNewStart(error: unknown, { kind }: SequenceRun): boolean {
   return kind === "switch" && error instanceof ApiError && SENDER_ERRORS.includes(error.message);
 }

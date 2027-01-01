@@ -51,7 +51,6 @@ type SequenceStart = SequenceAuthor & StartSequenceBody;
 type SequenceSwitch = SequenceAuthor & SequenceStatusBody;
 export type SequenceStepBack = SequenceOwner & SequenceVersionBody;
 
-/** Why something can't be done to a sequence as it is, or `null`. */
 type Obstacle = (sequence: CampaignSequence) => ErrorCode | null;
 
 const NOBODY_YET = { accepted: 0, contacted: 0, invited: 0, leads: 0, replied: 0 };
@@ -99,7 +98,6 @@ const unlessHalted: Obstacle = ({ isEditing, status }) => {
 const unlessStarted: Obstacle = ({ status }) =>
   status === "draft" ? errors.SEQUENCE_NOT_STARTED : null;
 
-/** When an edit is over, somebody else was done with it, unless the steps are edited again. */
 const unlessEditedAgain: Obstacle = ({ isEditing }) => (isEditing ? errors.SEQUENCE_CHANGED : null);
 
 async function findSequence(
@@ -163,7 +161,6 @@ async function requireAccounts(
   }
 }
 
-/** The steps that undo or redo would move, or `null` when there is nothing to go to any more. */
 async function displacedBy(
   changeId: string | null,
   steps: readonly SequenceStep[],
@@ -172,7 +169,6 @@ async function displacedBy(
   return next === null ? null : displacedSteps(steps, next);
 }
 
-/** While a started sequence is edited, a step that leads came to never moves. */
 async function limitsOfEdit(
   campaignId: string,
   { isEditing, nextId, previousId, steps }: CampaignSequence,
@@ -372,7 +368,6 @@ export class SequenceService {
     return this.runAndDescribe(change);
   }
 
-  /** From now on nobody goes on, until somebody is done. Whoever comes second edits the same. */
   public async edit(owner: SequenceOwner): Promise<SequenceDto> {
     await requireSequence(owner, unlessStarted);
     await repositories.campaignSequence.startEditing(owner.campaignId, new Date());
@@ -380,7 +375,6 @@ export class SequenceService {
     return describeSaved(owner);
   }
 
-  /** Takes everybody over to the new steps before the sequence goes on, if it isn't paused. */
   public async done(seen: SequenceStepBack): Promise<SequenceDto> {
     const { campaignId, version } = seen;
     const { changeId, editingSince, steps } = await requireSeen(seen, unlessStarted);
@@ -400,7 +394,6 @@ export class SequenceService {
     return this.runAndDescribe(seen);
   }
 
-  /** Goes on from the accounts of its own sender. Anybody else has to start it from theirs. */
   private async resume(
     author: SequenceAuthor,
     { sender, steps }: Pick<CampaignSequence, "sender" | "steps">,

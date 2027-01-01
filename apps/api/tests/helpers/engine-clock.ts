@@ -13,13 +13,10 @@ interface WaitingJob {
 }
 
 export interface EngineClockOptions {
-  /** How often the queue brings every job, all at the same moment. */
   copies?: number;
-  /** How many runs of the cron overlap. */
   crons?: number;
 }
 
-/** The queue and the cron of the engine, at the time the test says it is. */
 export class EngineClock {
   private readonly copies: number;
 
@@ -39,12 +36,10 @@ export class EngineClock {
     return this.waiting.map(({ job }) => job);
   }
 
-  /** Ends everything that runs, wherever it is, as when its isolate dies. */
   public kill(): void {
     this.running.splice(0).forEach((end) => end());
   }
 
-  /** Waits for a job or a request, which `kill` may end before it is through. */
   public async run(work: Promise<unknown>): Promise<void> {
     const { promise: end, resolve } = Promise.withResolvers<void>();
     this.running.push(resolve);

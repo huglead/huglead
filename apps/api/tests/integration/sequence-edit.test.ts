@@ -51,13 +51,11 @@ const AT_THE_END = { endLine: ROOT_LINE, outcome: "done", stepId: null };
 
 let world: TextWorld;
 
-/** A visit right away, and a Follow a day later. */
 function visitThenFollow(): { followId: string; steps: SequenceStep[] } {
   const { id: followId, steps } = addStep(stepsRightAway("visit"), "follow", { wait: waitOf(1) });
   return { followId, steps };
 }
 
-/** An invitation with a day to answer it, or a message with one. */
 function asking(type: "connect" | "message"): { askedId: string; steps: SequenceStep[] } {
   const before = type === "message" ? stepsRightAway("connect") : [];
   const { id: askedId, steps } = addStep(before, type);
@@ -74,7 +72,6 @@ async function bringLeads(count: number): Promise<LinkedinLead[]> {
   return leads;
 }
 
-/** Leads who did their only step, which was a visit. */
 async function bringFinished(count: number): Promise<{
   leads: LinkedinLead[];
   steps: SequenceStep[];
@@ -90,7 +87,6 @@ async function bringFinished(count: number): Promise<{
   return { leads, steps };
 }
 
-/** Lets Done find the leads who had finished one at a time. */
 function findOneAtATime() {
   const listBeforeNewSteps = sequenceLead.listBeforeNewSteps.bind(sequenceLead);
   return vi

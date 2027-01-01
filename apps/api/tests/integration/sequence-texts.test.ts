@@ -33,7 +33,6 @@ const OWN_POST = `https://www.linkedin.com/feed/update/urn:li:${OWN_POST_ID}`;
 
 let world: TextWorld;
 
-/** Gives everybody a day to answer. */
 function withDayToAnswer(steps: readonly SequenceStep[]): SequenceStep[] {
   return steps.reduce<SequenceStep[]>(
     (all, step) => ("within" in step ? updateStep(all, step.id, { within: 1 }) : all),

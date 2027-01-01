@@ -8,7 +8,6 @@ import {
 import { Prisma } from "@prisma/client";
 import { IdRowSchema, parseRawRows } from "./row-page.js";
 
-/** Who is removed: email addresses in lower case, and links to profiles as Huglead stores them. */
 export interface PersonInSequences {
   emails: readonly string[];
   links: readonly string[];
@@ -34,7 +33,6 @@ function emailIn(column: Prisma.Sql): Prisma.Sql {
   return Prisma.sql`lower(trim(${column}, ' <>'))`;
 }
 
-/** Whether a step `t` reached the person. */
 function hasReached({ emails, links, memberIds }: PersonInSequences): Prisma.Sql {
   return Prisma.sql`(
     ${isAmong(links, Prisma.sql`t."personAddress"`)}
@@ -43,13 +41,11 @@ function hasReached({ emails, links, memberIds }: PersonInSequences): Prisma.Sql
   )`;
 }
 
-/** Whether the words of a step `t` were written to the person, sent or not. */
 function isWrittenTo({ emails, links }: PersonInSequences): Prisma.Sql {
   const target = Prisma.sql`t."words" ->> 'target'`;
   return Prisma.sql`(${isAmong(links, target)} OR ${isAmong(emails, emailIn(target))})`;
 }
 
-/** Whether the person got a message `m` from us, or wrote it. */
 function isTheirMessage({ emails, links, memberIds }: PersonInSequences): Prisma.Sql {
   const address = Prisma.sql`
     iif(m."direction" = ${LeadMessageDirection.incoming}, m."sentFrom", m."sendTo")
@@ -60,7 +56,6 @@ function isTheirMessage({ emails, links, memberIds }: PersonInSequences): Prisma
   )`;
 }
 
-/** Takes the rows `l` of `lead`, `p` of its person and `c` of the person found for it since. */
 function isTheirLead({ emails, links }: PersonInSequences): Prisma.Sql {
   const addresses = [
     Prisma.sql`l."personKey"`,
@@ -80,14 +75,9 @@ function isTheirLead({ emails, links }: PersonInSequences): Prisma.Sql {
   return Prisma.sql`(${isAmong(links, ...addresses)} OR ${isAmong(emails, ...mailboxes)})`;
 }
 
-/** Takes a person out of every sequence, also out of those of other people's leads. */
 export class SequenceRemovalRepository {
   public constructor(private readonly prisma: SequenceRemovalRepositoryParams) {}
 
-  /**
-   * The leads whose sequence reached the person or would reach them next, and those on whom they
-   * wrote or were written to.
-   */
   public async listLeads(person: PersonInSequences): Promise<string[]> {
     const rows = await this.prisma.$queryRaw(Prisma.sql`
       SELECT q."leadId" AS "id" FROM "sequence_lead" q
@@ -107,10 +97,6 @@ export class SequenceRemovalRepository {
     return parseRawRows("listLeads", IdRowSchema, rows).map(({ id }) => id);
   }
 
-  /**
-   * Ends it for good, also for who had finished: new steps would take them on again. No text or
-   * invitation gets past this, not even one whose step is claimed already.
-   */
   public async stop(leadIds: readonly string[], stoppedAt: Date): Promise<void> {
     await this.prisma.$executeRaw(Prisma.sql`
       UPDATE "sequence_lead" SET
@@ -124,7 +110,6 @@ export class SequenceRemovalRepository {
     `);
   }
 
-  /** Takes the text of a step to the person off the leads that it made contacted. */
   public async forgetSentTexts(
     person: PersonInSequences,
     leadIds: readonly string[],
@@ -140,7 +125,6 @@ export class SequenceRemovalRepository {
     `);
   }
 
-  /** A comment goes to a post, so only its step says whose post that is. */
   public async deleteComments(
     person: PersonInSequences,
     leadIds: readonly string[],
@@ -153,10 +137,6 @@ export class SequenceRemovalRepository {
     `);
   }
 
-  /**
-   * Deletes the steps that never began, so that whoever still writes the words of one can't save
-   * them, and every word that was prepared. What reached the person stays as a step to nobody.
-   */
   public async forgetSteps(person: PersonInSequences, leadIds: readonly string[]): Promise<void> {
     const ofLeads = isListed(Prisma.sql`t."leadId"`, leadIds);
 

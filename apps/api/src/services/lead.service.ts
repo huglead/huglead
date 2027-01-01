@@ -295,7 +295,6 @@ function toLeadDetails(
   };
 }
 
-/** Counts the leads on a step of a sequence apart for who sees sequences, and nowhere else. */
 async function countLeads(
   match: LeadMatchInput,
   setsSequencesApart: boolean,

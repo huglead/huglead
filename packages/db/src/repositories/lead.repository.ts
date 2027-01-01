@@ -170,7 +170,6 @@ export interface LeadMatchInput {
 export interface LeadPageInput extends LeadMatchInput {
   direction: "asc" | "desc";
   limit: number;
-  /** Whether leads on a step of a sequence are listed as such, and not by their status. */
   setsSequencesApart: boolean;
   skip: number;
   sort: LeadSort;
@@ -404,10 +403,6 @@ const shownKindSql = Prisma.sql`coalesce(
   (SELECT s."kind" FROM "signal" s WHERE s."id" = l."topSignalId")
 )`;
 
-/**
- * A lead on a step of a sequence, unless a paused one still has somebody who was decided on or who
- * replied.
- */
 const isInSequenceSql = Prisma.sql`(
   l."status" IN ('ready', 'contacted', 'replied', 'meeting')
   AND EXISTS (
@@ -920,7 +915,6 @@ export class LeadRepository {
     return counts;
   }
 
-  /** Counts the leads on a step of a sequence apart, in none of the statuses. */
   public async countShown(
     match: LeadMatchInput,
     tx: LeadRepositoryParams = this.prisma,
@@ -939,7 +933,6 @@ export class LeadRepository {
     return counts;
   }
 
-  /** Which of these leads are on a step of a sequence. */
   public async listInSequence(
     ids: readonly string[],
     tx: LeadRepositoryParams = this.prisma,

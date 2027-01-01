@@ -44,7 +44,6 @@ export interface SequenceOfCampaign {
   userId: string;
 }
 
-/** An organization whose admin has LinkedIn, and a campaign without a sequence. */
 export interface SequenceWorld {
   accountId: string;
   campaign: SequenceOfCampaign;
@@ -91,7 +90,6 @@ export async function openSequenceWorld(options?: EngineClockOptions): Promise<S
   };
 }
 
-/** Another organization connected the same LinkedIn account. */
 export async function shareAccount(from: SequenceWorld, to: SequenceWorld): Promise<void> {
   const { providerUserId } = await prisma.sendingAccount.findFirstOrThrow({
     where: { unipileAccountId: from.accountId },
@@ -110,7 +108,6 @@ export async function closeSequenceWorld(): Promise<void> {
   await removeSeededOrganizations();
 }
 
-/** Somebody on LinkedIn with a post of their own, whom Huglead found as a lead. */
 export async function bringLead(
   { organization, unipile }: Pick<SequenceWorld, "organization" | "unipile">,
   change: Parameters<typeof seedLinkedinLead>[2] = {},

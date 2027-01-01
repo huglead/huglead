@@ -19,7 +19,6 @@ const CountRowSchema = z.object({
   place: CountedPlaceSchema,
 });
 
-/** How many leads stand on a step, finished on a path, were stopped or answered an invitation. */
 export type SequenceCount = z.infer<typeof CountRowSchema>;
 
 const NumbersRowSchema = z.object({
@@ -33,7 +32,6 @@ const NumbersRowSchema = z.object({
 
 export type SequenceNumbers = z.infer<typeof NumbersRowSchema>;
 
-/** Whose list it is: of a step, of the end of a path, or everybody's. */
 export type PeoplePlace = { end: string } | { step: string } | "everybody";
 
 interface PeoplePage {
@@ -51,7 +49,6 @@ const PersonRowSchema = z.object({
   leadId: z.string(),
 });
 
-/** A lead of a group, when the next thing or the last one happens, and how many the group has. */
 export type PersonInGroup = z.infer<typeof PersonRowSchema>;
 
 export interface SequencePeopleRepositoryParams {
@@ -111,14 +108,9 @@ function peopleSql(campaignId: string, place: PeoplePlace): Prisma.Sql {
   `;
 }
 
-/** Reads who is where in a sequence, for the people who follow it. */
 export class SequencePeopleRepository {
   public constructor(private readonly prisma: SequencePeopleRepositoryParams) {}
 
-  /**
-   * Everybody who came in stands on one step, finished on one path or was stopped. Who was stopped
-   * is in no other count, not even among the answers to an invitation.
-   */
   public async count(
     campaignId: string,
     tx: SequencePeopleRepositoryParams = this.prisma,
@@ -144,7 +136,6 @@ export class SequencePeopleRepository {
     return parseRawRows("count", CountRowSchema, rows);
   }
 
-  /** What became of everybody, for each campaign of an organization with somebody in a sequence. */
   public async listNumbers(
     organizationId: string,
     tx: SequencePeopleRepositoryParams = this.prisma,
@@ -173,10 +164,6 @@ export class SequencePeopleRepository {
     return parseRawRows("listNumbers", NumbersRowSchema, rows);
   }
 
-  /**
-   * A page of each group, or of one of them. Whoever something happens to next comes first, and
-   * where nothing happens any more, whoever came last.
-   */
   public async listPage(
     { campaignId, group, limit, place, skip }: PeoplePage,
     tx: SequencePeopleRepositoryParams = this.prisma,

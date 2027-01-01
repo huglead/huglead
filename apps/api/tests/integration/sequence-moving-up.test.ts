@@ -43,7 +43,6 @@ async function bringLeads(to: SequenceWorld, count: number): Promise<LinkedinLea
   return leads;
 }
 
-/** Another campaign that sends from the same account. */
 async function openSecondCampaign(): Promise<SequenceWorld> {
   const { campaign } = world;
   const { campaignId: id, organizationId } = campaign;
@@ -52,7 +51,6 @@ async function openSecondCampaign(): Promise<SequenceWorld> {
   return { ...world, campaign: { ...campaign, campaignId } };
 }
 
-/** Leaves the steps of the second campaign waiting behind those of the first. */
 async function startBehind(
   ahead: number,
   behind: number,

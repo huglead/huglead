@@ -51,7 +51,6 @@ export function roomBesidePanel({ height, width }: CanvasSize, isSheet: boolean)
     : { height, width: width - Math.min(PANEL_ROOM, width * PANEL_SHARE) };
 }
 
-/** A card, and what stands at its right side. */
 export interface FocusedCard extends Pick<PlacedStep, "height" | "x" | "y"> {
   sideRoom?: number;
 }
@@ -88,7 +87,6 @@ export function viewWith(
   };
 }
 
-/** In the middle of the room, for a card that somebody came straight to. */
 export function viewOn({ height, sideRoom = 0, x, y }: FocusedCard, room: CanvasSize): CanvasView {
   return {
     left: x + sideRoom / 2 - room.width / 2,

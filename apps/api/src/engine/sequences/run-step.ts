@@ -130,10 +130,6 @@ async function act(task: StepTask): Promise<void> {
   }
 }
 
-/**
- * An email says who a lead is on LinkedIn only when it is the first that a lead gets: a profile that
- * came to the lead later was never reached, until a step on LinkedIn goes there.
- */
 async function taskOf(sequence: RunningSequence, step: LeadStep): Promise<StepTask | null> {
   const { organizationId, senderId: userId } = sequence;
   const entry = entryOf(sequence.steps, step.stepId);
@@ -165,7 +161,6 @@ export function paceKeyOf(account: AccountAtProvider): string {
   return `sequence:pace:${ownerOf(account)}`;
 }
 
-/** A lead can have got the link of somebody in the moment that they were removed. */
 async function isToRemoved({ lead }: StepTask): Promise<boolean> {
   const address = profileAddressOf(lead);
   return address !== null && (await deleteIfRemoved(address));

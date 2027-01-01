@@ -89,7 +89,6 @@ interface NewSender {
   start: () => Promise<SequenceDto>;
 }
 
-/** The owner connects their own accounts. Nobody at LinkedIn knows them yet. */
 async function bringNewSender(): Promise<NewSender> {
   const { organization, unipile } = world;
   const { owner: member } = organization;
@@ -105,7 +104,6 @@ async function bringNewSender(): Promise<NewSender> {
   };
 }
 
-/** An invitation with a day to answer it, a visit behind Accepted and a withdrawal behind No. */
 function invitingSteps(): { inviteId: string; steps: SequenceStep[] } {
   const { id: inviteId, steps } = addStep([], "connect");
   const behindYes = addStep(updateStep(steps, inviteId, { within: 1 }), "visit");
@@ -113,7 +111,6 @@ function invitingSteps(): { inviteId: string; steps: SequenceStep[] } {
   return { inviteId, steps: addStep(behindYes.steps, "withdraw", { line: inviteId }).steps };
 }
 
-/** The sender has invited a lead, and somebody else sends from then on. */
 async function inviteAndHandOver() {
   const to = await bringLead(world);
   const { inviteId, steps } = invitingSteps();
@@ -455,7 +452,6 @@ describe("an answer that the old sender gets where they signed in again (integra
   const inChat = ({ person }: TextLead): UnipileEvent =>
     world.unipile.write(world.accountId, person, SECRET);
 
-  /** The sender connects an account again, and somebody else sends from then on. */
   async function handOver(): Promise<void> {
     await switchSequence(world, "paused");
     await (await bringNewSender()).start();

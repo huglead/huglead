@@ -66,7 +66,6 @@ function focusOf({ steps, wires }: SequenceLayout, place: PeoplePlace | null): C
   return end === undefined ? null : { height: END_HEIGHT, key, x: end.x, y: end.bottom };
 }
 
-/** Only an invitation counts its answers. Whoever replied is in the lists of the finished. */
 function answersUnder(
   { path, step: { id, type } }: PlacedPill,
   { accepted, declined }: SequencePeopleDto,

@@ -3,7 +3,6 @@ import { cn } from "@huglead/ui";
 const BAR = cn("skeleton block rounded-chip");
 const WIDTHS = [cn("w-30"), cn("w-24"), cn("w-34")];
 
-/** Three rows, of people or of what happened. */
 export function PeopleSkeleton() {
   return (
     <div aria-hidden="true">

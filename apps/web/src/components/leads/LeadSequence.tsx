@@ -45,10 +45,6 @@ function SequenceTurn({ turn }: Readonly<SequenceTurnProps>) {
   );
 }
 
-/**
- * Where a lead is in the sequence that writes to them, in the place of a message to send. What went
- * out is in the sequence, so it only shows here around an answer.
- */
 export function LeadSequence({
   answers,
   lead: { id, name },

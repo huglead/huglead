@@ -77,13 +77,11 @@ const editArbitrary = fc.record({
 
 type Edit = typeof editArbitrary extends fc.Arbitrary<infer T> ? T : never;
 
-/** An invitation, a visit behind Accepted, and a withdrawal behind Not accepted. */
 function firstSteps(): SequenceStep[] {
   const { id: line, steps } = addStep([], "connect");
   return addStep(addStep(steps, "visit").steps, "withdraw", { line }).steps;
 }
 
-/** The steps after one change, or as they were when nobody could make that one. */
 function stepsAfter(steps: readonly SequenceStep[], change: StepChange): readonly SequenceStep[] {
   const inviteId = idAt(steps, 0);
 
@@ -115,7 +113,6 @@ function stepsAfter(steps: readonly SequenceStep[], change: StepChange): readonl
     : removeStep(steps, entry).steps;
 }
 
-/** Breaks the next Done off. Resolves to what takes that back in case it never came so far. */
 function breakOffAt(step: NonNullable<Edit["breaksOffAt"]>): () => void {
   const spies = {
     days: () => vi.spyOn(leadStep, "changeAnswerDays"),
@@ -215,7 +212,6 @@ class EditedWorld {
     }
   }
 
-  /** What a lead must have got: every step of the way they went, as the steps are by now. */
   public async expectedFor(to: LinkedinLead): Promise<string[]> {
     const { steps } = await sequenceNow(this.world);
     const place = await placeOf(to);
@@ -231,7 +227,6 @@ class EditedWorld {
     return actions.flatMap((action) => actsOf(this.world.unipile, action)).length;
   }
 
-  /** Begins the edit, if possible while a step is under way. */
   private async begin(isDuringStep: boolean): Promise<void> {
     const { world } = this;
 
@@ -248,7 +243,6 @@ class EditedWorld {
     await startEdit(world);
   }
 
-  /** Somebody accepts an invitation that is still open. */
   private async acceptOne(): Promise<void> {
     const open = await prisma.leadStep.findFirst({
       where: {

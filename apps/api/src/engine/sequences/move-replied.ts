@@ -3,10 +3,8 @@ import { ROOT_LINE, type SequenceStop, stopBehind } from "@huglead/shared/sequen
 import { arrivalsOf, positionAt } from "./advance.js";
 import { sequenceConstants } from "./constants.js";
 
-/** For who replied to a text that the sequence doesn't have any more. */
 const THE_END: SequenceStop = { entry: null, isDeclined: false, line: ROOT_LINE };
 
-/** Takes leads from wherever they are to the Replied path of the last text they answered. */
 export async function moveReplied(sequence: RunningSequence): Promise<void> {
   const { campaignId, steps } = sequence;
   const { leadStep, sequenceLead } = repositories;

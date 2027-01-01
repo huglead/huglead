@@ -2,7 +2,6 @@
 
 import { useEffect, useRef, type RefObject } from "react";
 
-/** Pressing a button can put another one in its place: whoever pressed it goes on at that one. */
 export function useHandedFocus(
   pressedRef: RefObject<boolean>,
   isBusy: boolean,

@@ -17,7 +17,6 @@ import { FactRow } from "./FactRow";
 import { StartChannel } from "./StartChannel";
 
 interface StartDialogProps extends CampaignOfSequence, Pick<SequenceDto, "newLeads" | "version"> {
-  /** Nobody edits the steps of a sequence that goes on after a pause. */
   desk: SequenceDesk | null;
   onClose: () => void;
   steps: readonly SequenceStep[];

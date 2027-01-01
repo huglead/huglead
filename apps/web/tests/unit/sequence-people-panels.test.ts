@@ -178,7 +178,6 @@ function headings(): string[] {
   return [...(panel()?.querySelectorAll("h3") ?? [])].map(({ textContent }) => textContent);
 }
 
-/** The browser tells Next about `pushState` and `replaceState`, which the mock has to hear too. */
 function hearAddressChanges(): void {
   for (const method of ["pushState", "replaceState"] as const) {
     const change = window.history[method].bind(window.history);

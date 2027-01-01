@@ -49,11 +49,9 @@ export function saying(answer: StepWriterAnswer): StepWriterReply {
     );
 }
 
-/** Writes the words of steps, never the same ones twice unless it is told to. */
 export class StepWriter {
   public readonly calls: StepWriterInput[] = [];
 
-  /** Answers whatever has no reply of its own. */
   public otherwise: StepWriterReply = (input) =>
     saying({ text: `Text ${String(this.calls.length)} about invoices.` })(input);
 

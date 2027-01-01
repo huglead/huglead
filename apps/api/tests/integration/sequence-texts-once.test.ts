@@ -42,7 +42,6 @@ async function hasArrived({ id: stepId, to }: Started): Promise<boolean> {
   return (await prisma.leadStep.findUnique({ where })) !== null;
 }
 
-/** Starts a sequence and stops the clock right before its text of this type is handed out. */
 async function startWith(type: TextType): Promise<Started & { before: number }> {
   const to = await bringTextLead(world);
   const before = stepsRightAway(...BEFORE[type]);
@@ -68,7 +67,6 @@ function loseAnswer(type: TextType, answer: () => Promise<Response>): void {
   place.loseNextAnswer(answer);
 }
 
-/** Takes back what was sent last, as when it never arrived. */
 function loseText(type: TextType): void {
   const { linkedin, mailboxes, posts } = world.unipile;
   const sent = {
@@ -82,7 +80,6 @@ function loseText(type: TextType): void {
 
 interface Cut {
   cut: (type: TextType) => void;
-  /** How the step ends when it isn't simply done. */
   ends?: Partial<Pick<LeadStep, "skippedFor" | "state">>;
   times: number;
   when: string;

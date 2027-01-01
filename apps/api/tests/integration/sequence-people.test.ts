@@ -60,7 +60,6 @@ function idsOf(...leads: readonly LinkedinLead[]): string[] {
   return leads.map(({ lead }) => lead.id);
 }
 
-/** A moment of a day, as its minute. */
 function minuteOf(at: string): string {
   return at.slice(0, 16);
 }

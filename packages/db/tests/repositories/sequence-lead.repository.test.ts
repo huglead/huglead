@@ -356,7 +356,6 @@ describe("going on behind the last step", () => {
   const PAGE = { campaignId: "p_1", limit: 10, places: PLACES };
   const edited = (): RunningSteps => ({ ...sequence, isEditing: true });
 
-  /** Somebody who came to the end of a path behind the visit. */
   async function seedFinished(
     leadId: string,
     end: Prisma.SequenceLeadUncheckedUpdateInput = {},

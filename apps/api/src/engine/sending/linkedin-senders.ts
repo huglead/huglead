@@ -65,7 +65,6 @@ async function personToWrite(
   });
 }
 
-/** Resolves to whether it was this call that asked. */
 async function askOnce(
   { unipileAccountId }: SendingFrom,
   { personId, read }: Awaited<ReturnType<typeof personToWrite>>,

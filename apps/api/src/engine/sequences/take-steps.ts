@@ -29,7 +29,6 @@ async function isEditedWith({ campaignId, changeId }: RunningSteps): Promise<boo
   return sequence?.changeId === changeId && sequence.isEditing;
 }
 
-/** Takes the leads who had finished a path on with the steps that are behind them by now. */
 async function takeOnFinished(edited: RunningSteps, steps: readonly SequenceStep[]): Promise<void> {
   const { leadStep, sequenceLead } = repositories;
   const page = {
@@ -55,10 +54,6 @@ async function takeOnFinished(edited: RunningSteps, steps: readonly SequenceStep
   }
 }
 
-/**
- * Takes everybody in a sequence over to the steps of an edit, which has to go on until after this.
- * Each statement may run twice, so that Done can be pressed again when it breaks off.
- */
 export async function takeSteps({ campaignId, changeId, steps }: EditedSequence): Promise<void> {
   const { leadStep } = repositories;
   const edited = { campaignId, changeId, isEditing: true };

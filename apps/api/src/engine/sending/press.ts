@@ -60,7 +60,6 @@ export interface StepPress extends Press {
   repliesTo: LeadMessage | null;
 }
 
-/** `refused` when somebody else was first, `failed` when nothing went out. */
 export type PressResult = "failed" | "out" | "refused";
 
 interface Refusal {
@@ -69,10 +68,6 @@ interface Refusal {
   startedAt: Date;
 }
 
-/**
- * A step comes with its own place. An answer takes one that a sequence would else use, and goes out
- * without one when none is left.
- */
 async function placesFor({ account, message, userId }: Press): Promise<ClaimedPlaces | null> {
   const { kind, pressId: id } = message;
   const ofToday: PlaceLimit[] = [dailyLimitOf(account, senderOf(message).dailyLimit)];
@@ -227,7 +222,6 @@ async function sendOnce(
   return "out";
 }
 
-/** Whether a press was refused because a sequence sends to the lead at this moment. */
 export async function isSequenceSending(leadId: string): Promise<boolean> {
   return repositories.leadMessage.isHeldBySequence(leadId, {
     sequenceFreeSince: sequenceFreeSince(),

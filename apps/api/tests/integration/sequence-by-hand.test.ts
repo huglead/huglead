@@ -246,7 +246,6 @@ describe("whoever writes to a lead or decides on them by hand (integration)", ()
 
   type Decisions = Record<string, (to: TextLead) => Promise<unknown>>;
 
-  /** Whoever wrote to a lead elsewhere says so in one of these ways, without any message here. */
   const sayings: Decisions = {
     "marks the message as sent": async (to) =>
       leadService.markSent(viewerOf(to), { channel: "direct", text: "Hi" }),

@@ -25,7 +25,6 @@ type LeadAtAccount = Pick<LeadConnection, "leadId" | "sendingAccountId">;
 type ConnectionOwner = Pick<LeadConnection, "organizationId"> & { userId: string };
 
 interface AcceptedConnections extends ConnectionOwner {
-  /** Whether the leads are left out whose sequence goes on by itself. */
   leavesOutSequences: boolean;
   limit: number;
 }

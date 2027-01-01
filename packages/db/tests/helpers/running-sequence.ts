@@ -36,7 +36,6 @@ export async function seedAccount(
   });
 }
 
-/** An organization `o_<n>` whose member `u_<n>` runs a sequence in the campaign `p_<n>`. */
 export async function seedRunning(
   client: PrismaClient,
   number: string,
@@ -78,7 +77,6 @@ export async function seedReady(
   await seedLead(client, id, owner, { status: "ready", ...data });
 }
 
-/** A lead of `p_1` that waits on a step it was handed out for. */
 export async function seedAtStep(
   client: PrismaClient,
   leadId: string,

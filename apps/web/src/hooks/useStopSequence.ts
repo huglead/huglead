@@ -17,7 +17,6 @@ function failureText(error: Error, isStopped: boolean): string {
     : "That didn't work. Try again.";
 }
 
-/** Stops the sequence for a lead, and brings them back when it is undone. */
 export function useStopSequence({ campaignId, leadId, organizationId }: LeadOfSequence) {
   const apiClient = useApiClient();
   const queryClient = useQueryClient();

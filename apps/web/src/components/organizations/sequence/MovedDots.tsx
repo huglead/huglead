@@ -16,7 +16,6 @@ interface SeenPeople {
   wires: readonly PlacedWire[];
 }
 
-/** Whoever moved on since the last look travels along the line once. */
 export function MovedDots({ layout, people }: Readonly<MovedDotsProps>) {
   const [seen, setSeen] = useState<SeenPeople>({ people, round: 0, wires: [] });
 

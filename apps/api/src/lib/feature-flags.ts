@@ -49,7 +49,6 @@ async function askPosthog(key: string, flag: FeatureFlag, userId: string): Promi
   return false;
 }
 
-/** Rejects when nobody can say, for callers that are tried again later. */
 async function isFeatureOnOrThrow(flag: FeatureFlag, userId: string): Promise<boolean> {
   if (env.FEATURE_FLAGS_ON.includes(flag)) {
     return true;
@@ -74,7 +73,6 @@ async function isFeatureOnOrThrow(flag: FeatureFlag, userId: string): Promise<bo
   return isOn;
 }
 
-/** Is off when nobody can say. */
 export async function isFeatureOn(flag: FeatureFlag, userId: string): Promise<boolean> {
   try {
     return await isFeatureOnOrThrow(flag, userId);
@@ -93,12 +91,10 @@ async function areOn(
   return answers.every(Boolean);
 }
 
-/** Is off when nobody can say. */
 export async function isSequenceOn(userId: string): Promise<boolean> {
   return areOn(isFeatureOn, SEQUENCE_FLAGS, userId);
 }
 
-/** Rejects when nobody can say, for what would be lost if that counted as off. */
 export async function isSequenceOnOrThrow(userId: string): Promise<boolean> {
   return areOn(isFeatureOnOrThrow, SEQUENCE_FLAGS, userId);
 }

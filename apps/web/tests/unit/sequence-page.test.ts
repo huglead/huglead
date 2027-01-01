@@ -1170,7 +1170,6 @@ describe("editing a started sequence", () => {
     const done = buttonNamed("Done");
     act(() => done.click());
     await wait(1);
-    // A browser takes the focus from a disabled button, and happy-dom doesn't.
     expect(done.disabled).toBe(true);
     expect(document.activeElement).toBe(document.body);
 
