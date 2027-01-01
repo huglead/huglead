@@ -1,4 +1,5 @@
 import { e2e } from "@huglead/shared/constants";
+import { LeadListResponseSchema, type LeadSummaryDto } from "@huglead/shared/dtos";
 import type { APIRequestContext, Page } from "@playwright/test";
 import { expect } from "../fixtures";
 
@@ -9,6 +10,14 @@ export async function expectLeadsPage(page: Page): Promise<void> {
   await expect(page, "Leads should be the first page of the organization").toHaveURL((url) =>
     LEADS_PATH.test(url.pathname),
   );
+}
+
+export async function leadsOf(
+  apiRequest: APIRequestContext,
+  organizationId: string,
+): Promise<LeadSummaryDto[]> {
+  const listed = await apiRequest.get(`/api/organizations/${organizationId}/leads`);
+  return LeadListResponseSchema.parse(await listed.json()).data.leads;
 }
 
 export async function seedLeadsViaApi(

@@ -2,9 +2,11 @@ import { OpenAPIHono } from "@hono/zod-openapi";
 import { e2e, errors, httpStatus } from "@huglead/shared/constants";
 import { ErrorResponseSchema } from "@huglead/shared/dtos";
 import {
+  type RunLeadStepE2eBody,
   type SeedCampaignE2eBody,
   type SeedOrganizationSubscriptionE2eBody,
   type SeedProductE2eBody,
+  type SeedSequenceE2eBody,
   UpdateProductBodySchema,
 } from "@huglead/shared/validators";
 import type { MiddlewareHandler } from "hono";
@@ -22,6 +24,8 @@ const h = vi.hoisted(() => ({
   mockUpdateProduct: vi.fn<(product: { id: string }, data: unknown) => Promise<unknown>>(),
   mockUpsertCampaign: vi.fn<(args: unknown) => Promise<unknown>>(),
   mockRequestNews: vi.fn<(request: unknown) => Promise<boolean>>(),
+  mockFindCampaign: vi.fn<(organizationId: string, campaignId: string) => Promise<null>>(),
+  mockFindLead: vi.fn<(leadId: string, organizationId: string) => Promise<null>>(),
   mockRequireOrganizationOwner: vi.fn<(c: unknown, organizationId: string) => Promise<unknown>>(),
   userLimits: [] as Array<[number, number]>,
 }));
@@ -31,6 +35,7 @@ vi.mock("@huglead/db", () => ({
   prisma: { campaign: { upsert: h.mockUpsertCampaign } },
   repositories: {
     contentSettings: { requestNews: h.mockRequestNews },
+    lead: { findByIdAndOrganizationId: h.mockFindLead },
     organizationSubscription: {
       deleteByOrganizationId: h.mockDeleteSubscription,
       create: h.mockCreateSubscription,
@@ -42,9 +47,11 @@ vi.mock("@huglead/db", () => ({
   },
 }));
 vi.mock("../../../src/engine/campaign-product.js", () => ({
+  findCampaignOfOrganization: h.mockFindCampaign,
   findCampaignProduct: h.mockFindCampaignProduct,
   updateCampaignProduct: h.mockUpdateProduct,
 }));
+vi.mock("../../../src/engine/sequences/run-step.js", () => ({}));
 vi.mock("../../../src/middlewares/organization.middleware.js", () => ({
   requireOrganizationOwner: h.mockRequireOrganizationOwner,
 }));
@@ -66,6 +73,8 @@ const { registerOrganizationLeadsE2eRoute } =
   await import("../../../src/routes/organization-leads-e2e.route.js");
 const { registerOrganizationProductE2eRoute } =
   await import("../../../src/routes/organization-product-e2e.route.js");
+const { registerOrganizationSequenceE2eRoutes } =
+  await import("../../../src/routes/organization-sequence-e2e.route.js");
 
 const ORGANIZATION_ID = "22222222-2222-4222-8222-222222222222";
 const FIXTURE_HEADERS = {
@@ -74,6 +83,8 @@ const FIXTURE_HEADERS = {
 const PAST_DUE_SEED: SeedOrganizationSubscriptionE2eBody = { status: "past_due" };
 const FINISHED_SEED: SeedProductE2eBody = { state: "finished" };
 const CAMPAIGN_SEED: SeedCampaignE2eBody = { name: "Dental clinics", status: "active" };
+const SEQUENCE_SEED: SeedSequenceE2eBody = { campaignId: "33333333-3333-4333-8333-333333333333" };
+const STEP_OF_LEAD: RunLeadStepE2eBody = { leadId: "44444444-4444-4444-8444-444444444444" };
 
 const owner: NonNullable<AppEnv["Variables"]["user"]> = {
   id: "u_owner",
@@ -87,7 +98,12 @@ const owner: NonNullable<AppEnv["Variables"]["user"]> = {
 
 interface GuardedRouteCase {
   segment: string;
-  body?: SeedCampaignE2eBody | SeedOrganizationSubscriptionE2eBody | SeedProductE2eBody;
+  body?:
+    | RunLeadStepE2eBody
+    | SeedCampaignE2eBody
+    | SeedOrganizationSubscriptionE2eBody
+    | SeedProductE2eBody
+    | SeedSequenceE2eBody;
 }
 
 const SEED_ROUTE_CASES: ReadonlyArray<GuardedRouteCase> = [
@@ -97,6 +113,8 @@ const SEED_ROUTE_CASES: ReadonlyArray<GuardedRouteCase> = [
   { segment: "lead-limit" },
   { segment: "leads" },
   { segment: "product", body: FINISHED_SEED },
+  { segment: "sequence-leads", body: SEQUENCE_SEED },
+  { segment: "sequence-step", body: STEP_OF_LEAD },
   { segment: "subscription", body: PAST_DUE_SEED },
 ];
 
@@ -112,6 +130,7 @@ function makeApp(user: AppEnv["Variables"]["user"] = owner) {
   registerOrganizationContentE2eRoute(app);
   registerOrganizationLeadsE2eRoute(app);
   registerOrganizationProductE2eRoute(app);
+  registerOrganizationSequenceE2eRoutes(app);
   return app;
 }
 
@@ -139,6 +158,8 @@ function expectNothingWritten(): void {
   expect(h.mockUpdateProduct).not.toHaveBeenCalled();
   expect(h.mockUpsertCampaign).not.toHaveBeenCalled();
   expect(h.mockRequestNews).not.toHaveBeenCalled();
+  expect(h.mockFindCampaign).not.toHaveBeenCalled();
+  expect(h.mockFindLead).not.toHaveBeenCalled();
 }
 
 beforeEach(() => {
@@ -207,6 +228,18 @@ describe("PUT /api/e2e/organizations/:organizationId/subscription body", () => {
     ["a missing status", { pendingCancel: true }],
     ["a status no subscription has", { status: "unpaid" }],
   ])("answers 400 and seeds nothing for %s", async (_label, body) => {
+    await expectError(await makeApp().request(path, put(body)), 400, errors.INVALID_DATA);
+    expectNothingWritten();
+  });
+});
+
+describe.each([
+  ["sequence-leads", { campaignId: "dental" }],
+  ["sequence-step", {}],
+])("PUT /api/e2e/organizations/:organizationId/%s body", (segment, body) => {
+  it("answers 400 and does nothing without an id", async () => {
+    const path = `/api/e2e/organizations/${ORGANIZATION_ID}/${segment}`;
+
     await expectError(await makeApp().request(path, put(body)), 400, errors.INVALID_DATA);
     expectNothingWritten();
   });

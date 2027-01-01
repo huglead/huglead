@@ -20,7 +20,13 @@ const E2E_LEAD_LIMIT_ROUTE = "/api/e2e/organizations/:organizationId/lead-limit"
 
 const LEADS_AT_ONCE = 25;
 
-interface SeededLead {
+interface LeadsPlace {
+  campaignId: string;
+  organizationId: string;
+  productId: string;
+}
+
+export interface SeededLead {
   message: string;
   name: string;
   posts: string;
@@ -73,9 +79,8 @@ async function seedProduct(organizationId: string): Promise<string> {
   return id;
 }
 
-async function seedLead(
-  organizationId: string,
-  productId: string,
+export async function seedLead(
+  { campaignId, organizationId, productId }: LeadsPlace,
   { message, name, posts, profiles, score, source, status, text }: SeededLead,
 ): Promise<void> {
   const key = crypto.randomUUID();
@@ -103,7 +108,7 @@ async function seedLead(
   for (const topSignalId of ids) {
     const upserted = await repositories.lead.upsertForPerson({
       accountLimit: await accountLeadLimit(),
-      campaignId: productId,
+      campaignId,
       organizationId,
       personKey: profileUrl,
       productId,
@@ -167,7 +172,8 @@ export function registerOrganizationLeadsE2eRoute(app: OpenAPIHono<AppEnv>): voi
     await requireOrganizationOwner(c, organizationId);
 
     const productId = await seedProduct(organizationId);
-    await Promise.all(SEEDED_LEADS.map((lead) => seedLead(organizationId, productId, lead)));
+    const place = { campaignId: productId, organizationId, productId };
+    await Promise.all(SEEDED_LEADS.map((lead) => seedLead(place, lead)));
 
     return c.json({ success: true as const }, httpStatus.OK);
   });

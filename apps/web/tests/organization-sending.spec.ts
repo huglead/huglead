@@ -1,9 +1,6 @@
 import { httpStatus, routes } from "@huglead/shared/constants";
 import {
-  LeadListResponseSchema,
-  LeadResponseSchema,
   type LeadStatus,
-  type LeadSummaryDto,
   OrganizationResponseSchema,
   type SendingAccountState,
   SendingResponseSchema,
@@ -13,7 +10,15 @@ import type { APIRequestContext, Locator, Page } from "@playwright/test";
 import * as z from "zod";
 import { expect, test } from "./fixtures";
 import { fakeUnipileOrigin } from "./ports";
-import { seedLeadsViaApi } from "./support/leads-page";
+import {
+  acceptInvitation,
+  goToUnipile,
+  joinLinkedinViaApi,
+  logInButton,
+  reachedOnLinkedin,
+  writeOnLinkedin,
+} from "./support/fake-unipile";
+import { leadsOf, seedLeadsViaApi } from "./support/leads-page";
 import { seedProductViaApi } from "./support/organization-product";
 import { expectHydrated } from "./support/react-hydration";
 import { sidebarLink } from "./support/sidebar";
@@ -29,20 +34,10 @@ const ANSWER = "By hand. <b>Show me</b>";
 const REPLY = "Does Thursday work?";
 const DIRECT_TEXT = "Hi Sam, saw you asked for a simpler way to send reminders. Worth a look?";
 
-const LinkedinPersonSchema = z.object({ requests: z.number(), texts: z.array(z.string()) });
-
 const SentEmailsSchema = z.array(z.object({ plain_text: z.string(), subject: z.string() }));
 
 function accountRow(page: Page, label: string): Locator {
   return page.getByRole("main").getByRole("listitem").filter({ hasText: label });
-}
-
-function goToUnipile(page: Page): Locator {
-  return page.getByRole("dialog").getByRole("button", { exact: true, name: "Go to Unipile" });
-}
-
-function logInButton(page: Page): Locator {
-  return page.getByRole("button", { exact: true, name: "Log in" });
 }
 
 async function expectSendingPage(page: Page, slug: string): Promise<void> {
@@ -52,14 +47,6 @@ async function expectSendingPage(page: Page, slug: string): Promise<void> {
   await expect(
     page.getByRole("heading", { exact: true, level: 1, name: "Sending accounts" }),
   ).toBeVisible();
-}
-
-async function leadsOf(
-  apiRequest: APIRequestContext,
-  organizationId: string,
-): Promise<LeadSummaryDto[]> {
-  const listed = await apiRequest.get(`/api/organizations/${organizationId}/leads`);
-  return LeadListResponseSchema.parse(await listed.json()).data.leads;
 }
 
 async function expectStatus(
@@ -141,26 +128,24 @@ async function connectAccount(
   await expect(accountRow(page, label).getByText("Connected", { exact: true })).toBeVisible();
 }
 
-async function joinLinkedinViaApi(
+async function joinAsReadyViaApi(
   apiRequest: APIRequestContext,
   organizationId: string,
   leadName: string,
 ): Promise<string> {
   const lead = (await leadsOf(apiRequest, organizationId)).find(({ name }) => name === leadName);
-  const leadPath = `/api/organizations/${organizationId}/leads/${lead?.id ?? ""}`;
-  const ready = await apiRequest.put(`${leadPath}/status`, { data: { status: "ready" } });
+
+  if (lead === undefined) {
+    throw new Error(`There is no lead ${leadName}`);
+  }
+
+  const ready = await apiRequest.put(
+    `/api/organizations/${organizationId}/leads/${lead.id}/status`,
+    { data: { status: "ready" } },
+  );
   expect(ready.ok(), `making ${leadName} ready failed: ${await ready.text()}`).toBe(true);
 
-  const opened = await apiRequest.get(leadPath);
-  const { messages } = LeadResponseSchema.parse(await opened.json()).data;
-  const address = messages.find(({ channel }) => channel === "direct")?.sendTo ?? "";
-  const slug = new URL(address).pathname.split("/").at(-1) ?? "";
-  const joined = await apiRequest.put(`${fakeUnipileOrigin}/linkedin/people/${slug}`, {
-    data: { name: leadName },
-  });
-  expect(joined.ok(), "the fake should know the lead").toBe(true);
-
-  return `${fakeUnipileOrigin}/linkedin/people/${slug}`;
+  return joinLinkedinViaApi(apiRequest, organizationId, lead);
 }
 
 async function linkedInState(
@@ -427,9 +412,8 @@ test("a member connects LinkedIn, asks a stranger to connect, writes once they a
 
   try {
     await seedLeadsViaApi(apiRequest, id);
-    const person = await joinLinkedinViaApi(apiRequest, id, SECOND_LEAD);
-    const reached = async () =>
-      LinkedinPersonSchema.parse(await (await apiRequest.get(person)).json());
+    const person = await joinAsReadyViaApi(apiRequest, id, SECOND_LEAD);
+    const reached = async () => reachedOnLinkedin(apiRequest, person);
 
     await test.step("connects LinkedIn from the lead", async () => {
       await openLead(page, slug, SECOND_LEAD);
@@ -462,8 +446,7 @@ test("a member connects LinkedIn, asks a stranger to connect, writes once they a
     });
 
     await test.step("sees above the list that they accepted, and writes to them", async () => {
-      const accepted = await apiRequest.post(`${person}/accept`);
-      expect(accepted.ok(), "the fake should report the new connection").toBe(true);
+      await acceptInvitation(apiRequest, person);
       await page.goto(routes.organizationHome(slug));
       const line = page.getByRole("listitem").filter({ hasText: "accepted your request." });
       await expect(line).toHaveText(new RegExp(`^${SECOND_LEAD} accepted your request\\.`, "u"));
@@ -481,11 +464,7 @@ test("a member connects LinkedIn, asks a stranger to connect, writes once they a
     });
 
     await test.step("reads their answer in the open panel, and answers in the same chat", async () => {
-      const answered = await apiRequest.post(`${person}/write`, {
-        data: ANSWER,
-        headers: { "Content-Type": "text/plain" },
-      });
-      expect(answered.ok(), "the fake should deliver the message").toBe(true);
+      await writeOnLinkedin(apiRequest, person, ANSWER);
       await expectStatus(apiRequest, id, SECOND_LEAD, "replied");
       await openLead(page, slug, SECOND_LEAD);
       await expect(panel.getByRole("heading", { name: /^Sam replied/u })).toBeVisible();

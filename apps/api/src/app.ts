@@ -277,6 +277,7 @@ import { registerOrganizationAccessE2eRoute } from "./routes/organization-access
 import { registerOrganizationContentE2eRoute } from "./routes/organization-content-e2e.route.js";
 import { registerOrganizationLeadsE2eRoute } from "./routes/organization-leads-e2e.route.js";
 import { registerOrganizationProductE2eRoute } from "./routes/organization-product-e2e.route.js";
+import { registerOrganizationSequenceE2eRoutes } from "./routes/organization-sequence-e2e.route.js";
 import { registerAdaptlyPostWebhookRoute } from "./routes/webhooks-adaptlypost.route.js";
 import { registerContextDevWebhookRoute } from "./routes/webhooks-context-dev.route.js";
 import { registerPaddleWebhookRoute } from "./routes/webhooks-paddle.route.js";
@@ -390,6 +391,7 @@ registerOrganizationAccessE2eRoute(baseApp);
 registerOrganizationContentE2eRoute(baseApp);
 registerOrganizationLeadsE2eRoute(baseApp);
 registerOrganizationProductE2eRoute(baseApp);
+registerOrganizationSequenceE2eRoutes(baseApp);
 
 const accountDeps = { accountService };
 const avatarDeps = { avatarService };

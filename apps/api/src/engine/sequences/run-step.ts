@@ -20,7 +20,7 @@ import { findCampaignOfOrganization } from "../campaign-product.js";
 import { enqueue } from "../enqueue.js";
 import { reportFailure } from "../report-failure.js";
 import { profileAddressOf } from "../sending/connections.js";
-import { ownerOf } from "../sending/daily-limit.js";
+import { type AccountAtProvider, ownerOf } from "../sending/daily-limit.js";
 import { advance } from "./advance.js";
 import { sequenceConstants } from "./constants.js";
 import { prepareStep } from "./step-actions.js";
@@ -160,6 +160,10 @@ async function taskOf(sequence: RunningSequence, step: LeadStep): Promise<StepTa
   return { account, entry, lead, personAddress, product, sequence, step };
 }
 
+export function paceKeyOf(account: AccountAtProvider): string {
+  return `sequence:pace:${ownerOf(account)}`;
+}
+
 function isDue({ dueAt, handedOutAt, state }: LeadStep): boolean {
   return state === LeadStepState.waiting && handedOutAt !== null && dueAt <= new Date();
 }
@@ -180,9 +184,7 @@ export async function runStep(leadStepId: string): Promise<void> {
     return;
   }
 
-  const pace = `sequence:pace:${ownerOf(task.account)}`;
-
-  if (!(await claimOnce(pace, sequenceConstants.paceMs))) {
+  if (!(await claimOnce(paceKeyOf(task.account), sequenceConstants.paceMs))) {
     await lookAgain(leadStepId);
     return;
   }

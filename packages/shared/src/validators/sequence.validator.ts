@@ -79,3 +79,11 @@ export const LeadSequenceBodySchema = z.object({
 });
 
 export type LeadSequenceBody = z.infer<typeof LeadSequenceBodySchema>;
+
+export const SeedSequenceE2eBodySchema = z.object({ campaignId: z.uuid() });
+
+export type SeedSequenceE2eBody = z.infer<typeof SeedSequenceE2eBodySchema>;
+
+export const RunLeadStepE2eBodySchema = z.object({ leadId: z.uuid() });
+
+export type RunLeadStepE2eBody = z.infer<typeof RunLeadStepE2eBodySchema>;
