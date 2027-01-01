@@ -671,13 +671,13 @@ test.describe("Organization settings page (authenticated)", () => {
       });
 
       await test.step("the owner switches on a buying moment", async () => {
-        const newJob = main.getByRole("switch", { exact: true, name: "New job" });
-        await expect(newJob).not.toBeChecked();
-        await main.getByText("New job", { exact: true }).click();
-        await expect(newJob).toBeChecked();
+        const jobOpening = main.getByRole("switch", { exact: true, name: "Job opening" });
+        await expect(jobOpening).not.toBeChecked();
+        await main.getByText("Job opening", { exact: true }).click();
+        await expect(jobOpening).toBeChecked();
         await expectAutosaved(main);
         await expect(productOf(apiRequest, organizationId)).resolves.toMatchObject({
-          trackedEvents: ["job_change", "funding"],
+          trackedEvents: ["job_change", "funding", "job_opening"],
         });
       });
 

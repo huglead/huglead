@@ -1,5 +1,5 @@
 import { BuyingEvent, type CampaignIds } from "@huglead/db";
-import { defaultTrackedEvents } from "@huglead/shared/constants";
+import { unchosenTrackedEvents } from "@huglead/shared/constants";
 import { isSameSearch, type QueryDescription } from "../fingerprint.js";
 import type { EngineMessage, EngineMessageOf, Targeting } from "../messages.js";
 import { isEventOn } from "../profile/buying-events.js";
@@ -80,7 +80,7 @@ function searchChange(
 }
 
 function eventsKey({ trackedEvents }: Targeting): string {
-  return (trackedEvents ?? defaultTrackedEvents).toSorted().join("\n");
+  return (trackedEvents ?? unchosenTrackedEvents).toSorted().join("\n");
 }
 
 function haveSameEvents(left: Targeting, right: Targeting): boolean {
