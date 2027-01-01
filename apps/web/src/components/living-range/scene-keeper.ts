@@ -178,7 +178,7 @@ export class SceneKeeper {
 
     const frame = document.createElement("div");
 
-    frame.className = "landing-scene";
+    frame.className = "landing-scene scene-wash";
     frame.append(this.firstStill.image);
     this.host?.replaceChildren(frame);
   }
