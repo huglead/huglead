@@ -23,7 +23,13 @@ const UserAnswerSchema = z.object({
     z.object({
       success: z.literal(true),
       data: z.object({
-        user: z.object({ avatar_url: OptionalTextSchema, bio: OptionalTextSchema }),
+        user: z.object({
+          avatar_url: OptionalTextSchema,
+          bio: OptionalTextSchema,
+          created_at: z.string().pipe(z.coerce.date()).nullable().catch(null),
+          is_suspended: z.boolean().nullable().catch(null),
+          total_karma: z.int32().nullable().catch(null),
+        }),
       }),
     }),
     z.object({ success: z.literal(false), error_code: z.string().nullish() }),
@@ -50,8 +56,16 @@ async function readProfile(profileUrl: string, recordUsage: RecordUsage): Promis
   });
 
   if (parsed.success) {
-    const { avatar_url: avatarUrl, bio: headline } = parsed.data.user;
-    return { ...NOTHING_FOUND, avatarUrl, headline };
+    const { user } = parsed.data;
+
+    return {
+      ...NOTHING_FOUND,
+      avatarUrl: user.avatar_url,
+      headline: user.bio,
+      redditJoinedAt: user.created_at,
+      redditKarma: user.total_karma,
+      redditSuspended: user.is_suspended,
+    };
   }
 
   const { error_code: code } = parsed;

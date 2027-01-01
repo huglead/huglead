@@ -12,6 +12,9 @@ model Person {
   location         String?
   email            String?
   avatarUrl        String?
+  redditKarma      Int?
+  redditJoinedAt   DateTime?
+  redditSuspended  Boolean?
   enrichedAt       DateTime?
   contactCheckedAt DateTime?
   contactMatched   Boolean?

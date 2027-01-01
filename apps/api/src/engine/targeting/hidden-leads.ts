@@ -13,6 +13,7 @@ import { isFitting } from "./mismatch.js";
 import { candidatesOf, leadIn, placeLead } from "./place-lead.js";
 import { unnamedExclusionsOf } from "./recheck.js";
 import { findSettledProduct } from "./settle-targeting.js";
+import { isThrowaway } from "./throwaway.js";
 
 const LEADS_PER_CHECK = 50;
 const NOT_CONTACTED: readonly LeadStatus[] = [LeadStatus.new, LeadStatus.ready];
@@ -171,12 +172,12 @@ export async function hideIfRuledOut(leadId: string, late: LateRead | null): Pro
   }
 
   const shown = candidates.find(({ place }) => place.campaignId === lead.campaignId);
+  const isOut =
+    shown !== undefined &&
+    (isThrowaway(lead) ||
+      (late !== null && (await isOutByNews(lead, shown.product.exclusions, late))));
 
-  if (
-    late === null ||
-    shown === undefined ||
-    !(await isOutByNews(lead, shown.product.exclusions, late))
-  ) {
+  if (!isOut) {
     return;
   }
 

@@ -644,6 +644,281 @@ describe("hiding a person whose profile has an excluded word on D1 (integration)
   );
 });
 
+describe("hiding a throwaway or suspended Reddit account on D1 (integration)", () => {
+  const POSTED_AT = new Date("2026-11-20T10:00:00.000Z");
+  const THIRTY_DAYS_BEFORE = "2026-10-21T10:00:00.000Z";
+  const OVER_THIRTY_DAYS_BEFORE = "2026-10-21T09:59:59.000Z";
+  const THROWAWAY = { created_at: THIRTY_DAYS_BEFORE, is_suspended: false, total_karma: 9 };
+  const STORED_THROWAWAY = {
+    enrichedAt: new Date(),
+    redditJoinedAt: new Date(THIRTY_DAYS_BEFORE),
+    redditKarma: 9,
+    redditSuspended: false,
+  };
+  const onReddit = {
+    lead: { personKey: REDDIT_URL },
+    signal: { authorProfileUrl: REDDIT_URL, postedAt: POSTED_AT },
+  } satisfies LeadSeed;
+  const readyOnReddit = { ...onReddit, lead: { ...onReddit.lead, status: "ready" } } as const;
+
+  function answerAccount(account: object): Request[] {
+    return answerFetch(SCRAPE_URL, () =>
+      redditUser({ avatar_url: null, bio: "Fixes bikes", ...account }),
+    );
+  }
+
+  async function readAgain(leadId: string): Promise<void> {
+    await expect(deliver({ type: "lead.enrich", leadId, factsOnly: true })).resolves.toBe(
+      "acknowledged",
+    );
+  }
+
+  beforeEach(async () => {
+    env.CONTEXT_DEV_API_KEY = "context-test-key";
+    await change(NO_TARGETS);
+  });
+
+  it.each<{ account: object; expected: LeadStatus; lookups: number; what: string }>([
+    { account: THROWAWAY, expected: "hidden", lookups: 0, what: "9 karma and 30 days" },
+    {
+      account: { ...THROWAWAY, total_karma: -20 },
+      expected: "hidden",
+      lookups: 0,
+      what: "-20 karma and 30 days",
+    },
+    {
+      account: { ...THROWAWAY, created_at: OVER_THIRTY_DAYS_BEFORE },
+      expected: "ready",
+      lookups: 1,
+      what: "9 karma and over 30 days",
+    },
+    {
+      account: { ...THROWAWAY, total_karma: 10 },
+      expected: "ready",
+      lookups: 1,
+      what: "10 karma and 30 days",
+    },
+    {
+      account: { created_at: null, is_suspended: true, total_karma: null },
+      expected: "hidden",
+      lookups: 0,
+      what: "a suspension",
+    },
+    {
+      account: { created_at: null, total_karma: null },
+      expected: "ready",
+      lookups: 1,
+      what: "nothing Reddit says about it",
+    },
+  ])(
+    "makes a lead $expected whose account had $what at the post, with $lookups paid lookups of its employer",
+    async ({ account, expected, lookups }) => {
+      const profiles = answerAccount(account);
+      const searches: Request[] = [];
+      routeAddress(COMPANY_SEARCH_URL, async (request) => {
+        searches.push(request);
+        return Response.json({ elements: [] });
+      });
+      const { id } = await seedLead(product, {
+        ...onReddit,
+        signal: { ...onReddit.signal, companyName: "Orbit" },
+      });
+
+      await enrich(id);
+
+      await expect(storedLead(id)).resolves.toMatchObject({
+        person: { headline: "Fixes bikes" },
+        status: expected,
+      });
+      expect(profiles).toHaveLength(1);
+      expect(searches).toHaveLength(lookups);
+      expect(sentJobs).toEqual([]);
+    },
+  );
+
+  it("pays for neither the account nor its employer when both are known from before", async () => {
+    await change(TARGETS);
+    const profiles = answerAccount(THROWAWAY);
+    const companies = answerCompany();
+    const { id } = await seedAtOrbit({
+      ...onReddit,
+      person: { ...STORED_THROWAWAY, profileUrl: REDDIT_URL },
+    });
+
+    await enrich(id);
+
+    await expect(statusOf(id)).resolves.toBe("hidden");
+    expect([...profiles, ...companies]).toEqual([]);
+  });
+
+  it("does not bring it back when the targeting changes", async () => {
+    answerAccount(THROWAWAY);
+    const { id } = await seedLead(product, onReddit);
+    await enrich(id);
+    await expect(statusOf(id)).resolves.toBe("hidden");
+
+    for (const changed of [TARGETS, { ...NO_TARGETS, exclusions: ["Tern"] }]) {
+      await change(changed);
+      await applyChange();
+    }
+
+    await expect(statusOf(id)).resolves.toBe("hidden");
+    expect(lookedUpAgain()).toEqual([]);
+  });
+
+  it("keeps a lead somebody already approached", async () => {
+    const approached = { ...readyOnReddit.lead, approachedAt: new Date() };
+    const { id: shown } = await seedLead(product, { ...readyOnReddit, lead: approached });
+    const other = await seedReadySubscriber("other-reader");
+    const { id: found } = await seedLead(other, {
+      ...onReddit,
+      lead: { ...onReddit.lead, approachedAt: new Date() },
+    });
+    answerAccount(THROWAWAY);
+
+    await readAgain(shown);
+    await enrich(found);
+    await deliverJobs(sentJobs.splice(0));
+
+    await expect(statusOf(shown)).resolves.toBe("ready");
+    await expect(statusOf(found)).resolves.toBe("ready");
+  });
+
+  it.each<{ answer: () => Response; expected: LeadStatus; what: string }>([
+    { answer: () => redditUser(THROWAWAY), expected: "hidden", what: "shows a throwaway" },
+    {
+      answer: () => redditUser({ ...THROWAWAY, avatar_url: null, bio: null, total_karma: 10 }),
+      expected: "ready",
+      what: "shows enough karma",
+    },
+    {
+      answer: () => Response.json({ parsed: { success: false, error_code: "NOT_FOUND" } }),
+      expected: "ready",
+      what: "finds no account",
+    },
+    {
+      answer: () => new Response(null, { status: httpStatus.PAYMENT_REQUIRED }),
+      expected: "ready",
+      what: "is refused",
+    },
+  ])(
+    "leaves a ready lead $expected with all its data when a second read of the account $what",
+    async ({ answer, expected }) => {
+      vi.spyOn(console, "error").mockImplementation(() => undefined);
+      answerFetch(SCRAPE_URL, answer);
+      const kept = {
+        avatarUrl: "https://cdn.huglead.com/people/robin.jpg",
+        email: "robin@orbit.example",
+        headline: "Fixes bikes",
+        name: "Robin",
+      };
+      const messages = { reply: written("Hi Robin") };
+      const lead = await seedLead(product, {
+        ...readyOnReddit,
+        lead: { ...readyOnReddit.lead, messages },
+        person: { ...kept, enrichedAt: null, profileUrl: REDDIT_URL },
+      });
+      const { id, topScore, topSignalId } = lead;
+
+      await readAgain(id);
+
+      await expect(storedLead(id)).resolves.toMatchObject({
+        messages,
+        person: kept,
+        status: expected,
+        topScore,
+        topSignalId,
+      });
+    },
+  );
+
+  it("hides the ready leads of everybody who found the account once it is read for one of them", async () => {
+    const { id: own } = await seedLead(product, {
+      ...readyOnReddit,
+      person: { enrichedAt: null, profileUrl: REDDIT_URL },
+    });
+    const { id: others } = await seedLead(await seedReadySubscriber("other-reader"), readyOnReddit);
+    const profiles = answerAccount(THROWAWAY);
+
+    await readAgain(own);
+    await expect(statusOf(own)).resolves.toBe("hidden");
+    await deliverJobs(sentJobs.splice(0));
+
+    await expect(statusOf(others)).resolves.toBe("hidden");
+    expect(profiles).toHaveLength(1);
+  });
+
+  it("hides a rejected lead that is taken back after its account was suspended", async () => {
+    const { id } = await seedLead(product, {
+      ...readyOnReddit,
+      lead: { ...readyOnReddit.lead, messages: { reply: written("Hi Robin") } },
+      person: { enrichedAt: POSTED_AT, profileUrl: REDDIT_URL },
+    });
+    await recordOutcome(product.organizationId, { leadId: id, outcome: "rejected" });
+    await prisma.person.update({
+      data: { enrichedAt: new Date(), redditSuspended: true },
+      where: { profileUrl: REDDIT_URL },
+    });
+
+    await undoOutcome(product.organizationId, id, "rejected");
+    await expect(statusOf(id)).resolves.toBe("ready");
+    await deliverJobs(sentJobs.splice(0));
+
+    await expect(statusOf(id)).resolves.toBe("hidden");
+  });
+
+  it.each(["new", "ready"] as const)(
+    "moves a %s lead to the campaign with a post from when the account was older",
+    async (status) => {
+      const { id } = await seedLead(product, {
+        ...onReddit,
+        lead: { ...onReddit.lead, status },
+        person: { ...STORED_THROWAWAY, profileUrl: REDDIT_URL },
+      });
+      const { campaignId, id: productId, organizationId } = await addCampaign(product);
+      const { id: laterPost } = await prisma.signal.create({
+        data: {
+          ...newSignal(randomUUID(), { authorProfileUrl: REDDIT_URL }),
+          postedAt: new Date(POSTED_AT.getTime() + time.ONE_DAY),
+          source: "reddit",
+        },
+      });
+      await prisma.signalGrade.create({
+        data: {
+          campaignId,
+          leadId: id,
+          organizationId,
+          productId,
+          score: 70,
+          signalId: laterPost,
+        },
+      });
+
+      await (status === "new" ? enrich(id) : readAgain(id));
+
+      await expect(storedLead(id)).resolves.toMatchObject({
+        campaignId,
+        status: "ready",
+        topSignalId: laterPost,
+      });
+    },
+  );
+
+  it("is shown in a preview only until its account is read", async () => {
+    const unpaid = await seedUnpaid({ ...NO_TARGETS, previewEndsAt: previewTimes.searching() });
+    const profiles = answerAccount(THROWAWAY);
+    const { id } = await seedLead(unpaid, onReddit);
+
+    await enrich(id);
+
+    await expect(storedLead(id)).resolves.toMatchObject({
+      lookupEndedAt: expect.any(Date),
+      status: "hidden",
+    });
+    expect(profiles).toHaveLength(1);
+  });
+});
+
 describe("hiding who works at an excluded company on D1 (integration)", () => {
   const PAGE = "https://linkedin.com/company/orbit-labs";
   const AT_ORBIT = { companyName: "Orbit Labs", position: "VP Sales" };

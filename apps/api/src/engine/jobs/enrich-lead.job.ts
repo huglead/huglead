@@ -36,6 +36,7 @@ import { findLeadProductAfterWait } from "../targeting/after-wait.js";
 import { hideIfRuledOut } from "../targeting/hidden-leads.js";
 import { candidatesOf, placeLead, type Placement } from "../targeting/place-lead.js";
 import { hasTargets } from "../targeting/targets.js";
+import { isThrowaway } from "../targeting/throwaway.js";
 import { usageRecorder } from "../usage.js";
 import { VendorError } from "../vendor-error.js";
 
@@ -222,11 +223,14 @@ async function settleLead(
   let placed: Placement = lead;
 
   while (placed !== null && typeof placed === "object") {
-    if (await waitsForEmployer(placed, message)) {
-      return;
+    if (!isThrowaway(placed)) {
+      if (await waitsForEmployer(placed, message)) {
+        return;
+      }
+
+      lookedUp.push(placed);
     }
 
-    lookedUp.push(placed);
     placed = await placeLead(leadId, { status: LeadStatus.ready }, lookedUp);
   }
 

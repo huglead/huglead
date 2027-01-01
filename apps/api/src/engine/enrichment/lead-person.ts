@@ -22,6 +22,7 @@ import { copyLogo, copyPhoto } from "../pictures.js";
 import { currentUnpaidRun } from "../preview/unpaid-run.js";
 import { isSameCompanyName } from "../targeting/company-name.js";
 import { queueRechecks } from "../targeting/recheck.js";
+import { accountAfterRead } from "../targeting/throwaway.js";
 import { usageRecorder } from "../usage.js";
 import { resolvedBio, shortLinkResolver } from "./bio.js";
 import {
@@ -220,6 +221,7 @@ async function savePerson(
   const employer = await lookedUpEmployerOf(found, current);
 
   const person = await repositories.person.upsert(profileUrl, {
+    ...accountAfterRead(found, current),
     ...addressesOf(profileUrl, found),
     ...check,
     ...(employer ?? employerWithoutLookup(lead, current, known.company)),
@@ -242,10 +244,10 @@ export async function storePerson(
   const { answer } = lookup;
   const { previewTimeoutMs, timeoutMs: usualTimeoutMs } = engineConstants.pictures;
   const timeoutMs = currentUnpaidRun() === undefined ? usualTimeoutMs : previewTimeoutMs;
-  const { avatarUrl, companyLogoUrl, headline } =
-    typeof answer === "string" ? NOTHING_FOUND : answer;
+  const found = typeof answer === "string" ? NOTHING_FOUND : answer;
+  const { avatarUrl, companyLogoUrl, headline } = found;
   const { topSignal } = lead;
-  await queueRechecks({ profileUrl }, { readerId: lead.id });
+  await queueRechecks({ profileUrl }, { found, readerId: lead.id });
   const { isNew, person } = await savePerson(lead, profileUrl, {
     ...lookup,
     headline: await resolvedBio(

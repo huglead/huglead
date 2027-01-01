@@ -162,7 +162,7 @@ export function LeadsEmptyState({
         }
         body={
           status === "hidden"
-            ? "Leads who work at your company or a competitor, or don't match your targeting, move here."
+            ? "Leads who work at your company or a competitor, don't match your targeting, or have a throwaway or suspended Reddit account move here."
             : "Leads move here as their status changes."
         }
         framed={framed}

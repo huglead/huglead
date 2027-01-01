@@ -1106,11 +1106,11 @@ describe("LeadRepository.listForRecheck on D1", () => {
     await expect(listed({ leadId: "both" })).resolves.toEqual({ both: ["Nova", "Orbit", "Tern"] });
   });
 
-  it("lists nobody whose campaigns exclude nothing", async () => {
+  it("lists who is found by campaigns that exclude nothing too", async () => {
     await exclude([]);
     await seedOwnLead("linked", { personId: "ada", status: "ready" });
 
-    await expect(listed({ profileUrl: ADA })).resolves.toEqual({});
+    await expect(listed({ profileUrl: ADA })).resolves.toEqual({ linked: [] });
   });
 
   it.each<{ scanned: string[]; scope: RecheckScope; what: string }>([

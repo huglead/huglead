@@ -309,6 +309,62 @@ describe("looking up the person behind a lead of a paying organization on D1 (in
     await expectReady(lead);
   });
 
+  it("stores the karma and the age of a Reddit account, and keeps them when a later answer lacks them", async () => {
+    const known = {
+      redditJoinedAt: new Date("2020-02-03T04:05:06.000Z"),
+      redditKarma: 1234,
+      redditSuspended: false,
+    };
+    answerReddit({
+      created_at: "2020-02-03T04:05:06.000Z",
+      is_suspended: false,
+      total_karma: 1234,
+    });
+    const lead = await seedLead("reddit", { authorProfileUrl: REDDIT_URL });
+    await enrich(lead);
+    await expect(stored(lead)).resolves.toMatchObject({ person: known });
+
+    await prisma.person.updateMany({ data: { enrichedAt: null } });
+    answerReddit({ bio: "Fixes bikes", created_at: null, is_suspended: true, total_karma: null });
+    await enrich(lead, { factsOnly: true });
+
+    await expect(stored(lead)).resolves.toMatchObject({
+      person: { ...known, headline: "Fixes bikes", redditSuspended: true },
+    });
+  });
+
+  it.each<{ account: object; what: string }>([
+    { account: {}, what: "missing" },
+    { account: { created_at: null, is_suspended: null, total_karma: null }, what: "empty" },
+    {
+      account: { created_at: "a while ago", is_suspended: "no", total_karma: "1.2k" },
+      what: "other texts",
+    },
+    { account: { created_at: 1_580_702_706, is_suspended: 1, total_karma: 0.5 }, what: "numbers" },
+    { account: { created_at: {}, is_suspended: [], total_karma: {} }, what: "no single value" },
+  ])(
+    "takes the picture and the bio of a Reddit profile whose account facts are $what",
+    async ({ account }) => {
+      answerReddit({ avatar_url: REDDIT_PHOTO, bio: "Fixes bikes", ...account });
+      const lead = await seedLead("reddit", { authorProfileUrl: REDDIT_URL });
+
+      await expect(enrich(lead)).resolves.toBe("acknowledged");
+
+      await expect(stored(lead)).resolves.toMatchObject({
+        person: {
+          avatarUrl: expect.stringContaining(`${env.CDN_URL}/people/`),
+          enrichedAt: expect.any(Date),
+          headline: "Fixes bikes",
+          redditJoinedAt: null,
+          redditKarma: null,
+          redditSuspended: null,
+        },
+      });
+      expect(mockReportError).not.toHaveBeenCalled();
+      await expectReady(lead);
+    },
+  );
+
   it("takes the picture and the bio of an X lead from the post, at no cost", async () => {
     answerPage("https://t.co/abc123", () =>
       Response.redirect("https://www.sevenhillshq.com/", httpStatus.MOVED_PERMANENTLY),

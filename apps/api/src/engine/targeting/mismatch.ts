@@ -21,6 +21,7 @@ export interface LookedUpFacts {
 export interface JudgedFacts extends LookedUpFacts {
   account: Pick<Person, "headline" | "role"> | null;
   employer: Employer;
+  isThrowaway: boolean;
   person: Pick<Person, "headline" | "location" | "role"> | null;
 }
 
@@ -71,6 +72,7 @@ function isOtherSize({ size }: CompanyFacts, { targetCompanySizes }: Targets): b
 
 export function isFitting(facts: JudgedFacts, product: JudgingProduct): boolean {
   return (
+    !facts.isThrowaway &&
     !isRuledOut(facts.employer, product) &&
     !isExcluded(facts, product.exclusions) &&
     !isMismatch(facts, product)
