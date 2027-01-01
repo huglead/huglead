@@ -411,7 +411,8 @@ describe("a scheduled post", () => {
     await openContent(content, "?post=post-1");
     await openPicker("Tomorrow, 10:00 am");
     pickDay("Wednesday, December 30");
-    await wait(time.ONE_HOUR + time.ONE_MINUTE);
+    vi.setSystemTime(new Date(2026, 11, 30, 10, 1));
+    await wait(time.THIRTY_SECONDS);
     expect(dialogText()).toContain("Today, 10:00 am");
 
     press("Escape");

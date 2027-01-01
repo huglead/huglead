@@ -22,6 +22,7 @@ interface Asked {
 
 const DESKTOP = { height: 900, width: 1440 };
 const PHONE = { height: 844, width: 390 };
+const TALL_TABLET = { height: 1280, width: 800 };
 const PATIENCE_MS = 4000;
 
 const stills: Readonly<Record<StillFile, string>> = mapStills((file) => `/${file}.avif`);
@@ -40,11 +41,23 @@ function light(name: StillName): StillPicture {
   return { name, theme: "light" };
 }
 
+function sheets(layer: StillLayer): HTMLElement[] {
+  return [...layer.element.querySelectorAll("div")].filter(({ style }) =>
+    style.backgroundImage.includes("linear-gradient"),
+  );
+}
+
+function pictureOn(sheet: HTMLElement): HTMLElement | undefined {
+  return [...sheet.querySelectorAll("div")].find(({ style }) =>
+    style.backgroundImage.includes("url("),
+  );
+}
+
 function painted(layer: StillLayer): string[] {
-  return [...layer.element.querySelectorAll("div")]
-    .map((element) => element.style.backgroundImage)
-    .filter((image) => image.includes("linear-gradient"))
-    .map((image) => /url\("?([^")]+)"?\)/.exec(image)?.[1] ?? "colours");
+  return sheets(layer).map(
+    (sheet) =>
+      /url\("?([^")]+)"?\)/.exec(pictureOn(sheet)?.style.backgroundImage ?? "")?.[1] ?? "colours",
+  );
 }
 
 async function settle(change: () => void): Promise<void> {
@@ -146,6 +159,45 @@ describe("StillLayer", () => {
       { isBare: true, picture: light("morning") },
       { isBare: false, picture: light("dawn") },
     ]);
+  });
+
+  it("fades only the top of the tall picture, which can end below the window's top, into its colours", () => {
+    const layer = new StillLayer({
+      onChange: vi.fn(),
+      onError: vi.fn(),
+      ready: ["light-night-landscape", "light-night-portrait"],
+      urls: stills,
+    });
+    const fades = () =>
+      sheets(layer).map((sheet) =>
+        [sheet, pictureOn(sheet)].map((element) =>
+          element?.style.maskImage.includes("linear-gradient(transparent"),
+        ),
+      );
+    layer.resize(TALL_TABLET);
+    layer.show(light("night"));
+
+    expect(painted(layer)).toEqual(["/light-night-portrait.avif"]);
+    expect(fades()).toEqual([[false, true]]);
+
+    layer.resize(DESKTOP);
+
+    expect(painted(layer)).toEqual(["/light-night-landscape.avif"]);
+    expect(fades()).toEqual([[false, false]]);
+  });
+
+  it("leaves no picture on the bare colours", () => {
+    const layer = new StillLayer({
+      onChange: vi.fn(),
+      onError: vi.fn(),
+      ready: ["light-night-landscape"],
+      urls: stills,
+    });
+    layer.resize(DESKTOP);
+    layer.show(light("night"));
+    layer.wash(light("night"));
+
+    expect(painted(layer)).toEqual(["colours"]);
   });
 
   it("shows the newest picture, in the shape the window has by then", async () => {
