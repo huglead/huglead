@@ -13,18 +13,20 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as z from "zod";
+import { findCampaignProduct } from "../../src/engine/campaign-product.js";
 import { engineConstants } from "../../src/engine/constants.js";
 import { createLeads } from "../../src/engine/grading/create-leads.js";
 import type { EngineMessage } from "../../src/engine/messages.js";
 import { undoOutcome } from "../../src/engine/outcomes.js";
 import { subscribeProduct } from "../../src/engine/subscriptions.js";
 import { bringBackLeads } from "../../src/engine/targeting/hidden-leads.js";
+import { settleWaitingChanges, startWaiting } from "../../src/engine/targeting/settle-targeting.js";
 import { getProductTool } from "../../src/engine/tools/get-product.tool.js";
 import { env } from "../../src/env.js";
 import { claimOnce } from "../../src/lib/claims.js";
 import { addCampaign, changeProduct } from "../helpers/campaign-product.js";
-import { failNextSend, sentJobs } from "../helpers/cloudflare-workers.js";
-import { type LeadSeed, seedLead, storedLead } from "../helpers/engine-leads.js";
+import { failNextSend, jobDelays, sentJobs } from "../helpers/cloudflare-workers.js";
+import { type LeadSeed, seedLead, storedLead, written } from "../helpers/engine-leads.js";
 import { deliverJobs } from "../helpers/engine-profile.js";
 import {
   newSignal,
@@ -670,6 +672,208 @@ describe("the campaign of a lead once its details are known on D1 (integration)"
   });
 });
 
+describe("a lead at a company that one of two campaigns excludes on D1 (integration)", () => {
+  const DRAFT = { direct: written("Hi Robin, about the first campaign") };
+
+  async function expectNoDraft(): Promise<void> {
+    const { channel, channelReason, draftFailedAt, draftRequestedAt, messages } = await onlyLead();
+    expect({ channel, channelReason, draftFailedAt, draftRequestedAt, messages }).toEqual({
+      channel: null,
+      channelReason: null,
+      draftFailedAt: null,
+      draftRequestedAt: null,
+      messages: {},
+    });
+  }
+
+  async function readyInFirst(score: number): Promise<void> {
+    await find(first, score);
+    const { id } = await onlyLead();
+    await repositories.lead.update(id, {
+      channel: "direct",
+      channelReason: "Writes there",
+      draftFailedAt: new Date(),
+      draftRequestedAt: new Date(),
+      messages: DRAFT,
+      status: "ready",
+    });
+    sentJobs.length = 0;
+  }
+
+  async function readLater(): Promise<void> {
+    const { id: leadId } = await onlyLead();
+    await deliverJobs([{ type: "lead.enrich", leadId, factsOnly: true }]);
+  }
+
+  beforeEach(async () => {
+    env.TREG_TOKEN = "treg-test-token";
+    await target(first, []);
+    await target(second, []);
+  });
+
+  it.each([
+    { chosen: "first", excluded: ["Tern", "Orbit"], status: "ready", who: "only the best one" },
+    { chosen: "second", excluded: ["Orbit", "Orbit"], status: "hidden", who: "each of them" },
+  ] as const)(
+    "is $status in the $chosen one when $who excludes it",
+    async ({ chosen, excluded, status }) => {
+      await seedRobin();
+      await exclude(first, excluded[0]);
+      await exclude(second, excluded[1]);
+      await find(first, 80);
+      await find(second, 90);
+
+      await runJobs();
+
+      const { campaignId } = chosen === "first" ? first : second;
+      await expect(onlyLead()).resolves.toMatchObject({ campaignId, status });
+    },
+  );
+
+  describe("which both exclude one after the other", () => {
+    async function excludeLater(campaign: Subscriber): Promise<void> {
+      const { campaignId, id } = campaign;
+      const before = await findCampaignProduct(id, campaignId);
+      assert.ok(before !== null);
+      await startWaiting(before);
+      await exclude(campaign, "Orbit");
+    }
+
+    async function settle({ campaignId, id: productId }: Subscriber): Promise<void> {
+      await settleWaitingChanges({ campaignId, productId });
+    }
+
+    function recheck(leadId: string): EngineMessage {
+      return { type: "lead.recheck", leadId, news: ["Orbit"] };
+    }
+
+    function lookUpNew(leadId: string): EngineMessage {
+      return { type: "lead.enrich", leadId };
+    }
+
+    async function seedFound(status: LeadStatus): Promise<string> {
+      await seedRobin();
+      await find(first, 90);
+      await find(second, 80);
+      const { id } = await onlyLead();
+      await setStatus(id, status);
+      return id;
+    }
+
+    it.each([
+      { jobOf: lookUpNew, status: "new", what: "a new lead" },
+      { jobOf: recheck, status: "ready", what: "a ready one that is judged again" },
+    ] as const)("is hidden once both have settled, as $what", async ({ jobOf, status }) => {
+      const id = await seedFound(status);
+      await excludeLater(first);
+      const data = { updatedAt: new Date(Date.now() - time.ONE_HOUR) };
+      await prisma.campaign.updateMany({ data });
+      await prisma.product.updateMany({ data });
+      await excludeLater(second);
+      sentJobs.length = 0;
+
+      await deliverJobs([jobOf(id)]);
+      const [waiting] = sentJobs;
+      assert.ok(waiting !== undefined);
+      expect(sentJobs).toMatchObject([jobOf(id)]);
+      expect(jobDelays.get(waiting)).toBeGreaterThan(time.TWO_MINUTES / time.ONE_SECOND);
+      await settle(first);
+      const again = sentJobs.filter((job) => job.type === waiting.type);
+      sentJobs.length = 0;
+      await deliverJobs(again);
+      expect(sentJobs).toMatchObject([jobOf(id)]);
+      await expect(onlyLead()).resolves.toMatchObject({ status });
+      await settle(second);
+      await deliverJobs(sentJobs.splice(0).filter((job) => job.type === waiting.type));
+
+      await expect(onlyLead()).resolves.toMatchObject({ status: "hidden" });
+    });
+
+    it("waits no longer than for a change of its own campaign", async () => {
+      const leadId = await seedFound("new");
+      await excludeLater(second);
+      const waitedFor = new Date(
+        Date.now() - engineConstants.targetingChanges.longestHoldMs,
+      ).toISOString();
+      sentJobs.length = 0;
+
+      await deliverJobs([{ type: "lead.enrich", leadId, waitedFor }]);
+
+      await expect(onlyLead()).resolves.toMatchObject({ status: "ready" });
+    });
+  });
+
+  describe("when it was ready in the first before its profile is read", () => {
+    let lookups: Request[];
+
+    beforeEach(async () => {
+      await seedRobin({ enrichedAt: null });
+      await exclude(first, "Orbit");
+      lookups = answerFetch(COMPANY_URL, () => companyIn("DE", "orbit.example"));
+    });
+
+    it("moves to the other one without its draft, and pays for nothing", async () => {
+      await readyInFirst(90);
+      const topSignalId = await find(second, 80);
+      await exclude(second, "Tern");
+
+      await readLater();
+
+      const { campaignId } = second;
+      const moved = { campaignId, status: "ready", topScore: 80, topSignalId };
+      await expect(onlyLead()).resolves.toMatchObject(moved);
+      await expectNoDraft();
+      expect([...lookups, ...sentJobs]).toEqual([]);
+      await expect(prisma.providerUsage.count()).resolves.toBe(0);
+    });
+
+    it("stays with its draft when somebody approached the person", async () => {
+      await readyInFirst(90);
+      await find(second, 80);
+      const { id } = await onlyLead();
+      await repositories.lead.update(id, { approachedAt: new Date() });
+
+      await readLater();
+
+      await expect(onlyLead()).resolves.toMatchObject({
+        campaignId: first.campaignId,
+        messages: DRAFT,
+        person: { enrichedAt: expect.any(Date) },
+        status: "ready",
+      });
+    });
+
+    it.each([
+      { back: "first", draft: "with" },
+      { back: "second", draft: "without" },
+    ] as const)(
+      "is hidden in it when the other one excludes it too, and comes back in the $back one $draft the draft",
+      async ({ back }) => {
+        await readyInFirst(80);
+        await find(second, 90);
+        await exclude(second, "Orbit");
+
+        await readLater();
+
+        const inFirst = { campaignId: first.campaignId, messages: DRAFT };
+        await expect(onlyLead()).resolves.toMatchObject({ ...inFirst, status: "hidden" });
+        expect([...lookups, ...sentJobs]).toEqual([]);
+
+        const campaign = back === "first" ? first : second;
+        const { campaignId, id: productId } = campaign;
+        await exclude(campaign, "Tern");
+        await bringBackLeads({ campaignId, productId });
+        await runJobs();
+
+        await expect(onlyLead()).resolves.toMatchObject({ campaignId, status: "ready" });
+        await (back === "first"
+          ? expect(onlyLead()).resolves.toMatchObject(inFirst)
+          : expectNoDraft());
+      },
+    );
+  });
+});
+
 describe("a lead that may move to a campaign whose post shows another employer on D1 (integration)", () => {
   beforeEach(async () => {
     env.TREG_TOKEN = "treg-test-token";
@@ -847,6 +1051,13 @@ describe("a lead that no campaign takes because of where the person is on D1 (in
     {
       what: "the campaign excludes that employer by website",
       prepare: async () => exclude(second, "https://newco.example/"),
+    },
+    {
+      what: "the campaign excludes that employer and has no targets",
+      prepare: async () => {
+        await target(second, []);
+        await exclude(second, "Newco");
+      },
     },
     {
       what: "the campaign excludes a word in the person's bio",

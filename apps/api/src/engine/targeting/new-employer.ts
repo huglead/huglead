@@ -2,20 +2,18 @@ import type { CampaignProduct, Company, LeadWithContext } from "@huglead/db";
 import {
   companiesOf,
   employerOf,
+  judgedFactsOf,
   knownCompanyOf,
   namedEmployerOf,
   provenCompanyOf,
-  withoutGuessedPerson,
 } from "../enrichment/company.js";
 import { isRuledOut } from "./employer.js";
-import { isExcludedPerson } from "./exclusions.js";
-import { isMismatch, UNKNOWN_FACTS } from "./mismatch.js";
+import { isExcluded } from "./exclusions.js";
 
 interface ShownEmployer {
   company: Company | undefined;
   isUnknown: boolean;
   key: string | null;
-  stated: Pick<Company, "domain" | "linkedinUrl" | "name"> & typeof UNKNOWN_FACTS;
 }
 
 interface ShownLead {
@@ -26,14 +24,12 @@ interface ShownLead {
 function shownEmployerOf(lead: LeadWithContext, found: Company | undefined): ShownEmployer {
   const known = knownCompanyOf(lead);
   const company = provenCompanyOf(lead, found);
-  const { domain, linkedinUrl } = company ?? known;
   const identity = company?.id ?? known.id ?? known.domain ?? known.linkedinUrl;
 
   return {
     company: found,
     isUnknown: identity !== null && !company?.enrichedAt,
     key: identity ?? found?.id ?? namedEmployerOf(lead)?.id ?? null,
-    stated: { ...UNKNOWN_FACTS, domain, linkedinUrl, name: company?.name ?? known.name },
   };
 }
 
@@ -75,10 +71,9 @@ export async function findWorthLookingUp(
   return isNobodysLead
     ? undefined
     : shown.find(
-        ({ employer: { isUnknown, key, stated: company }, lead, product }) =>
+        ({ employer: { company, isUnknown, key }, lead, product }) =>
           isUnknown &&
           !asked.has(key) &&
-          !isExcludedPerson(withoutGuessedPerson(lead).person, product.exclusions) &&
-          !isMismatch({ company, person: null }, product),
+          !isExcluded(judgedFactsOf(lead, company), product.exclusions),
       )?.lead;
 }

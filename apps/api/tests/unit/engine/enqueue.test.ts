@@ -1,3 +1,4 @@
+import fc from "fast-check";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { enqueue, enqueueAll, enqueueTogether } from "../../../src/engine/enqueue.js";
 import type { EngineMessage } from "../../../src/engine/messages.js";
@@ -30,7 +31,7 @@ describe("enqueue", () => {
       await enqueue(message);
     }
 
-    expect(allMessages).toHaveLength(29);
+    expect(allMessages).toHaveLength(30);
     expect(sentJobs).toEqual(allMessages);
   });
 
@@ -81,6 +82,36 @@ describe("enqueueAll", () => {
 
     expect(sentJobs).toEqual(messages);
     expect(sendBatch.mock.calls.map(([batch]) => [...batch].length)).toEqual([100, 100, 50]);
+  });
+
+  it("sends every message once, in order, and never more at once than the queue takes", async () => {
+    const sizes = fc.array(fc.integer({ min: 0, max: 30_000 }), { maxLength: 250, minLength: 1 });
+
+    await fc.assert(
+      fc.asyncProperty(sizes, async (lengths) => {
+        resetCloudflareFakes();
+        const sendBatch = vi.spyOn(env.JOBS, "sendBatch");
+        sendBatch.mockClear();
+        const messages: EngineMessage[] = lengths.map((length, index) => ({
+          type: "lead.recheck",
+          leadId: `lead-${String(index)}`,
+          news: ["é".repeat(length)],
+        }));
+
+        await enqueueAll(messages);
+
+        expect(sentJobs).toEqual(messages);
+        const batches = sendBatch.mock.calls.map(([batch]) => [...batch].map(({ body }) => body));
+        const bytes = batches.map(
+          (batch) =>
+            batch.length * 100 +
+            Buffer.byteLength(batch.map((body) => JSON.stringify(body)).join("")),
+        );
+        expect(Math.max(...bytes)).toBeLessThanOrEqual(256_000);
+        expect(Math.max(...batches.map((batch) => batch.length))).toBeLessThanOrEqual(100);
+      }),
+      { numRuns: 30 },
+    );
   });
 
   it("sends nothing for an empty list", async () => {

@@ -21,6 +21,7 @@ import {
 import { copyLogo, copyPhoto } from "../pictures.js";
 import { currentUnpaidRun } from "../preview/unpaid-run.js";
 import { isSameCompanyName } from "../targeting/company-name.js";
+import { queueRechecks } from "../targeting/recheck.js";
 import { usageRecorder } from "../usage.js";
 import { resolvedBio, shortLinkResolver } from "./bio.js";
 import {
@@ -55,6 +56,10 @@ interface PersonFacts extends ProfileLookup {
 }
 
 type StoredEmployer = Pick<Person, "company" | "companyId" | "foundCompanyId">;
+
+interface LinkOptions {
+  keepsProfile?: boolean;
+}
 
 interface SavedPerson {
   isNew: boolean;
@@ -240,6 +245,7 @@ export async function storePerson(
   const { avatarUrl, companyLogoUrl, headline } =
     typeof answer === "string" ? NOTHING_FOUND : answer;
   const { topSignal } = lead;
+  await queueRechecks({ profileUrl }, { readerId: lead.id });
   const { isNew, person } = await savePerson(lead, profileUrl, {
     ...lookup,
     headline: await resolvedBio(
@@ -271,7 +277,7 @@ export async function ensurePerson(lead: LeadWithContext, profileUrl: string): P
   return stored;
 }
 
-async function linkKnown(lead: LeadWithContext, profileUrl: string): Promise<void> {
+export async function linkKnown(lead: LeadWithContext, profileUrl: string): Promise<void> {
   const stored = await repositories.person.findByProfileUrl(profileUrl);
 
   if (stored !== null && areDetailsCurrent(stored)) {
@@ -279,10 +285,15 @@ async function linkKnown(lead: LeadWithContext, profileUrl: string): Promise<voi
   }
 }
 
-async function linkIfFresh(lead: LeadWithContext, profileUrl: string): Promise<boolean> {
+async function linkIfFresh(
+  lead: LeadWithContext,
+  profileUrl: string,
+  { keepsProfile = false }: LinkOptions,
+): Promise<boolean> {
   const stored = await repositories.person.findByProfileUrl(profileUrl);
+  const isKept = keepsProfile && stored !== null && stored.enrichedAt !== null;
 
-  if (!isFresh(stored)) {
+  if (!isKept && !isFresh(stored)) {
     return false;
   }
 
@@ -290,8 +301,12 @@ async function linkIfFresh(lead: LeadWithContext, profileUrl: string): Promise<b
   return true;
 }
 
-async function refreshPerson(lead: LeadWithContext, profileUrl: string): Promise<LookupOutcome> {
-  if (await linkIfFresh(lead, profileUrl)) {
+async function refreshPerson(
+  lead: LeadWithContext,
+  profileUrl: string,
+  options: LinkOptions,
+): Promise<LookupOutcome> {
+  if (await linkIfFresh(lead, profileUrl, options)) {
     return "linked";
   }
 
@@ -308,25 +323,35 @@ async function refreshPerson(lead: LeadWithContext, profileUrl: string): Promise
   return typeof answer === "string" ? "nothing_found" : "linked";
 }
 
+async function linkUnread(lead: LeadWithContext, profileUrl: string): Promise<void> {
+  // Who somebody stored before may work at an excluded company, and once linked that is no news.
+  if (lead.person === null) {
+    await queueRechecks({ leadId: lead.id }, { readerId: lead.id });
+  }
+
+  await linkKnown(lead, profileUrl);
+}
+
 export async function linkPerson(
   lead: LeadWithContext,
   profileUrl: string,
+  options: LinkOptions = {},
 ): Promise<LookupOutcome> {
-  if (await linkIfFresh(lead, profileUrl)) {
+  if (await linkIfFresh(lead, profileUrl, options)) {
     return "linked";
   }
 
   const claimKey = `engine:enrich:${profileHash(profileUrl)}`;
 
   if (!(await claimOnce(claimKey, time.FIVE_MINUTES))) {
-    await linkKnown(lead, profileUrl);
+    await linkUnread(lead, profileUrl);
     return "paid_by_another_lead";
   }
 
   try {
-    return await refreshPerson(lead, profileUrl);
+    return await refreshPerson(lead, profileUrl, options);
   } catch (err) {
-    await linkKnown(lead, profileUrl);
+    await linkUnread(lead, profileUrl);
     throw err;
   } finally {
     await releaseClaim(claimKey);

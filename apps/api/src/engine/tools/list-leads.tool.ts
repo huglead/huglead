@@ -65,7 +65,7 @@ const FOUND_STEPS: Record<LeadStatus, string> = {
   won: NOTHING_LEFT,
   rejected: NOTHING_LEFT,
   hidden:
-    "Tell the founder that these people work at their own company or a competitor, or do not match who they look for, so Huglead writes no messages for them. They come back when what the founder looks for or excludes, or who competes, changes and they fit.",
+    "Tell the founder that these people work at their own company, at a competitor or at a company they exclude, or do not match who they look for, so Huglead writes no messages for them. They come back when what the founder looks for or excludes, or who competes, changes and they fit.",
 };
 
 interface Situation {
@@ -207,7 +207,7 @@ export const listLeadsInput = z.object({
     .enum(LeadStatus)
     .default("ready")
     .describe(
-      "Leads in this status. ready: looked up and not contacted yet. new: still being looked up. hidden: set aside because their company or country clearly does not match who the founder looks for, because their profile has a word or company the founder excludes, or because they work at the founder's own company or a competitor.",
+      "Leads in this status. ready: looked up and not contacted yet. new: still being looked up. hidden: set aside because their company or country clearly does not match who the founder looks for, because their profile has a word the founder excludes, or because they work at the founder's own company, at a competitor or at a company the founder excludes.",
     ),
   days: z
     .int()

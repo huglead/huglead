@@ -111,7 +111,10 @@ export type LeadContactState = Pick<Lead, "id"> &
     >
   > & { statuses?: readonly LeadStatus[] };
 
-export type MessageRecipient = Pick<Lead, "contactPersonId" | "editedName" | "id" | "personId">;
+export type MessageRecipient = Pick<
+  Lead,
+  "campaignId" | "contactPersonId" | "editedName" | "id" | "personId"
+>;
 
 export interface NewMessages {
   best: Pick<Lead, "channel" | "channelReason"> | null;
@@ -194,6 +197,19 @@ interface NextLeadsInput extends CampaignIds {
   afterId: string;
   limit: number;
   status: LeadStatus;
+}
+
+interface EmployerKeys {
+  companyId: string;
+  domains: readonly string[];
+  linkedinUrls: readonly string[];
+}
+
+export type RecheckScope =
+  { leadId: string } | { profileUrl: string } | { signalId: string } | EmployerKeys;
+
+export interface LeadToRecheck extends LeadWithContext {
+  exclusions: string[];
 }
 
 interface LeadMove {
@@ -321,6 +337,15 @@ const LeadTextRowSchema = z.object({
 });
 
 export type LeadText = z.infer<typeof LeadTextRowSchema>;
+
+const LeadToRecheckRowSchema = IdRowSchema.extend({
+  exclusions: z
+    .string()
+    .transform((list): unknown => JSON.parse(list))
+    .pipe(z.array(z.string())),
+});
+
+const isWaitingOrReadySql = Prisma.sql`l."status" IN ('new', 'ready')`;
 
 const personalKeySql = Prisma.sql`(
   l."personKey" GLOB 'https://linkedin.com/in/*' OR l."personKey" GLOB 'https://x.com/*'
@@ -494,6 +519,57 @@ function toUpdateData(data: LeadUpdate): Prisma.LeadUncheckedUpdateManyInput {
     ...(messages === undefined ? {} : { messages: decodeMessages(messages) }),
     ...(status === undefined ? {} : { statusChangedAt: new Date() }),
   };
+}
+
+function isOfPersonSql(profileUrl: string): Prisma.Sql {
+  const person = Prisma.sql`(SELECT "id" FROM "person" WHERE "profileUrl" = ${profileUrl})`;
+
+  return Prisma.sql`(
+    l."personId" IN ${person}
+    OR (l."personId" IS NULL AND l."personKey" = ${profileUrl})
+    OR (l."contactPersonId" IN ${person} AND l."contactFromSite" IS NOT NULL)
+  )`;
+}
+
+function isStaffSql({ companyId, domains, linkedinUrls }: EmployerKeys): Prisma.Sql {
+  const sites = Prisma.sql`json_each(${JSON.stringify(domains)})`;
+  const pages = Prisma.sql`json_each(${JSON.stringify(linkedinUrls)})`;
+
+  return Prisma.sql`(
+    l."personKey" IN (SELECT "value" FROM ${pages})
+    OR l."personId" IN (
+      SELECT p."id" FROM "company" o JOIN "person" p ON p."companyId" = o."id"
+      WHERE p."foundCompanyId" = o."id" AND (
+        o."id" = ${companyId} OR o."domain" IN (SELECT "value" FROM ${sites})
+        OR o."linkedinUrl" IN (SELECT "value" FROM ${pages})
+      )
+    )
+    OR EXISTS (
+      SELECT 1 FROM "signal" s WHERE s."id" = l."topSignalId" AND (
+        (s."kind" = 'job_change' AND EXISTS (
+          SELECT 1 FROM ${sites} WHERE instr(lower(s."companyDomain"), "value") > 0
+        ))
+        OR (s."kind" = 'hiring' AND EXISTS (
+          SELECT 1 FROM ${pages}
+          WHERE instr(lower(s."parentUrl"), replace("value", 'https://linkedin.com', '')) > 0
+        ))
+      )
+    )
+  )`;
+}
+
+function isOfScopeSql(scope: Exclude<RecheckScope, { leadId: string }>): Prisma.Sql {
+  if ("signalId" in scope) {
+    return Prisma.sql`l."topSignalId" = ${scope.signalId}`;
+  }
+
+  return "profileUrl" in scope ? isOfPersonSql(scope.profileUrl) : isStaffSql(scope);
+}
+
+function isToRecheckSql(scope: RecheckScope): Prisma.Sql {
+  return "leadId" in scope
+    ? Prisma.sql`l."id" = ${scope.leadId}`
+    : Prisma.sql`${isWaitingOrReadySql} AND ${isOfScopeSql(scope)}`;
 }
 
 export interface LeadDelegate {
@@ -770,6 +846,29 @@ export class LeadRepository {
     return rows.map(({ id }) => id);
   }
 
+  public async listForRecheck(
+    scope: RecheckScope,
+    tx: LeadRepositoryParams = this.prisma,
+  ): Promise<LeadToRecheck[]> {
+    const rows = await tx.$queryRaw(Prisma.sql`
+      SELECT l."id", json_group_array(DISTINCT e."value") AS "exclusions"
+      FROM "lead" l
+      JOIN "campaign" c ON c."id" IN (
+        SELECT ${campaignOfLeadSql}
+        UNION SELECT ${campaignOfGradeSql} FROM "signal_grade" g WHERE g."leadId" = l."id"
+      )
+      JOIN json_each(c."exclusions") e
+      WHERE l."id" IN (SELECT l."id" FROM "lead" l WHERE ${isToRecheckSql(scope)})
+      GROUP BY l."id"
+    `);
+    const listed = parseRawRows("listForRecheck", LeadToRecheckRowSchema, rows);
+    const leads = await this.listInOrder(listed, tx);
+
+    return listed.flatMap(({ exclusions, id }) =>
+      leads.filter((lead) => lead.id === id).map((lead) => ({ ...lead, exclusions })),
+    );
+  }
+
   public async listByIdentity(
     { name, productId, profileUrls }: LeadIdentityInput,
     tx: LeadRepositoryParams = this.prisma,
@@ -979,6 +1078,18 @@ export class LeadRepository {
     });
   }
 
+  public async takeBackUnlessApproached(
+    id: string,
+    tx: LeadRepositoryParams = this.prisma,
+  ): Promise<boolean> {
+    const { count } = await tx.lead.updateMany({
+      where: { ...notApproached, id, status: "ready" },
+      data: toUpdateData({ status: "new" }),
+    });
+
+    return count > 0;
+  }
+
   public async isApproached(id: string, tx: LeadRepositoryParams = this.prisma): Promise<boolean> {
     return (await tx.lead.count({ where: { id, NOT: notApproached } })) > 0;
   }
@@ -1158,7 +1269,7 @@ export class LeadRepository {
   }
 
   public async saveMessages(
-    { contactPersonId, editedName, id, personId }: MessageRecipient,
+    { campaignId, contactPersonId, editedName, id, personId }: MessageRecipient,
     { best, messages }: NewMessages,
     tx: LeadRepositoryParams = this.prisma,
   ): Promise<void> {
@@ -1166,12 +1277,13 @@ export class LeadRepository {
 
     for (const [channel, message] of Object.entries(decodeMessages(messages))) {
       await tx.$executeRaw(Prisma.sql`
-        UPDATE "lead"
+        UPDATE "lead" AS l
         SET "messages" = json_set("messages", ${`$.${channel}`}, json(${JSON.stringify(message)})),
           "channel" = coalesce("channel", ${best?.channel ?? null}),
           "channelReason" = iif("channel" IS NULL, ${best?.channelReason ?? null}, "channelReason"),
           "updatedAt" = ${now}
         WHERE "id" = ${id} AND "status" IN ('ready', 'rejected')
+          AND ${campaignOfLeadSql} = ${campaignId}
           AND "contactPersonId" IS ${contactPersonId} AND "editedName" IS ${editedName}
           AND (${personId} IS NULL OR "personId" = ${personId})
           AND coalesce(json_extract("messages", ${`$.${channel}.templateVersion`}), 0)
@@ -1247,7 +1359,8 @@ export class LeadRepository {
     const moved = await tx.$executeRaw(Prisma.sql`
       UPDATE "lead" AS l SET
         "campaignId" = ${campaignId}, "topScore" = ${topScore}, "topSignalId" = ${topSignalId},
-        "keysAt" = NULL, "status" = 'new',
+        "channel" = NULL, "channelReason" = NULL, "draftFailedAt" = NULL,
+        "draftRequestedAt" = NULL, "messages" = '{}', "keysAt" = NULL, "status" = 'new',
         "statusChangedAt" = iif(l."status" = 'new', l."statusChangedAt", ${now}),
         "updatedAt" = ${now}
       WHERE ${ofLead} AND ${campaignOfLeadSql} <> ${campaignId}

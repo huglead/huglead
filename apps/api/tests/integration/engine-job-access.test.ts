@@ -48,6 +48,7 @@ const PAID: JobsRun = {
   "lead.draft": "paid",
   "lead.enrich": "paid",
   "lead.links": "paid",
+  "lead.recheck": "paid",
   "profile.build": "paid",
   "query.collect": "paid",
   "query.poll": "paid",
@@ -62,6 +63,7 @@ const NOTHING: JobsRun = {
   "content.look": "paid",
   "content.send": "paid",
   "digest.send": "paid",
+  "lead.recheck": "paid",
   "targeting.settle": "paid",
 };
 

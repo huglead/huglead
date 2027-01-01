@@ -1,6 +1,7 @@
 import { type Person, repositories } from "@huglead/db";
 import { deleteIfRemoved } from "../person.js";
 import { isSameCompanyName } from "../targeting/company-name.js";
+import { queueRechecks } from "../targeting/recheck.js";
 import { askOnce, type Mark, markOnPerson, requestMark } from "./contact-ask.js";
 import {
   type CompanyTarget,
@@ -150,10 +151,11 @@ async function searchEmail(lead: RequestedLead, target: LinkedInTarget): Promise
   }
 }
 
-async function storePersonAt({
-  details,
-  profileUrl,
-}: Reachable<PersonAtCompany>): Promise<Person | null> {
+async function storePersonAt(
+  { details, profileUrl }: Reachable<PersonAtCompany>,
+  searchedId: string,
+): Promise<Person | null> {
+  await queueRechecks({ profileUrl }, { exceptId: searchedId });
   const person = await repositories.person.createIfMissing(profileUrl, {
     ...NO_DETAILS,
     enrichedAt: null,
@@ -180,7 +182,7 @@ async function askForSomeoneAt(lead: RequestedLead, target: CompanyTarget): Prom
   const people: Person[] = [];
 
   for (const employee of await rankReachable(asked.answer, current)) {
-    const person = await storePersonAt(employee);
+    const person = await storePersonAt(employee, lead.id);
     people.push(...(person === null ? [] : [person]));
   }
 

@@ -3,9 +3,13 @@ import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { containsPhrase, textTerms } from "../../../../src/engine/fingerprint.js";
 import { companyTerms, isSameCompanyName } from "../../../../src/engine/targeting/company-name.js";
+import type { Employer } from "../../../../src/engine/targeting/employer.js";
 import {
   isExcludedCompany,
+  isExcludedEmployer,
+  isExcludedHeadline,
   isExcludedWebsite,
+  isSameExclusion,
 } from "../../../../src/engine/targeting/exclusions.js";
 
 const NAME_WORDS = ["Orbit", "Labs", "On", "The", "—", ".", "Größe", "日本"];
@@ -132,5 +136,105 @@ describe("an exclusion that is a website address", () => {
   it("matches nothing without a website", () => {
     expect(isExcludedWebsite(null, ["orbit.example"])).toBe(false);
     expect(isExcludedWebsite("", ["", "orbit.example"])).toBe(false);
+  });
+});
+
+describe("a headline whose employer is called by its website", () => {
+  it.each([
+    "CTO at Orbit.example | Speaker",
+    "Dad, CTO @ orbit.example",
+    "CTO at Orbit.example (DE)",
+  ])("is excluded by that website, as in %j", (headline) => {
+    expect(isExcludedHeadline(headline, ["https://www.orbit.example/"])).toBe(true);
+    expect(isExcludedHeadline(headline, ["https://labs.orbit.example/"])).toBe(false);
+  });
+});
+
+describe("two spellings of an exclusion", () => {
+  it.each([
+    ["orbit labs", "Orbit  Labs"],
+    ["orbit.example", "https://www.orbit.example/"],
+    ["Node.js", "node js"],
+  ])("are the same one: %j and %j", (left, right) => {
+    expect(isSameExclusion(left, right)).toBe(true);
+    expect(isSameExclusion(right, left)).toBe(true);
+  });
+
+  it.each([
+    ["Orbit", "Orbit Labs"],
+    ["orbit.example", "labs.orbit.example"],
+    ["orbit.example", "Orbit"],
+  ])("are not the same one: %j and %j", (left, right) => {
+    expect(isSameExclusion(left, right)).toBe(false);
+  });
+});
+
+describe("an employer that exclusions may name", () => {
+  const UNKNOWN: Employer = {
+    domain: null,
+    guess: null,
+    headline: null,
+    linkedinUrl: null,
+    name: null,
+    profileUrl: "https://linkedin.com/in/robin",
+    recordedName: null,
+  };
+  const ORBIT = { ...UNKNOWN, domain: "orbit.example", name: "Orbit Labs" };
+
+  it.each([
+    ["the name", ["orbit labs"]],
+    ["a part of the name", ["Orbit"]],
+    ["the website", ["https://orbit.example"]],
+    ["the name with another legal form", ["Orbit Labs, Inc."]],
+  ])("is excluded by %s", (_, exclusions) => {
+    expect(isExcludedEmployer(ORBIT, exclusions)).toBe(true);
+  });
+
+  it.each<Partial<Employer>>([
+    { name: "Orbit.example" },
+    { name: "Orbit", recordedName: "Orbit.example" },
+    { headline: "VP Sales at Orbit.example" },
+  ])("is excluded by its website when it is called that, as in %j", (named) => {
+    const employer = { ...UNKNOWN, ...named };
+
+    expect(isExcludedEmployer(employer, ["https://www.orbit.example/"])).toBe(true);
+    expect(isExcludedEmployer(employer, ["https://www.labs.orbit.example/"])).toBe(false);
+  });
+
+  it("is not excluded by what names another company or nothing", () => {
+    const exclusions = [
+      "Orb",
+      "bit",
+      "labs.example",
+      "...",
+      "(",
+      "Orbit Labs Germany",
+      "Orbit GmbH & Co. KG",
+    ];
+
+    expect(isExcludedEmployer(ORBIT, exclusions)).toBe(false);
+  });
+
+  it("is compared without the legal form of either", () => {
+    const isExcluded = (name: string, exclusion: string) =>
+      isExcludedEmployer({ ...ORBIT, name }, [exclusion]);
+
+    expect(isExcluded("HP LLC", "HP, Inc.")).toBe(true);
+    expect(isExcluded("Hewlett HP LLC", "HP, Inc.")).toBe(false);
+    expect(isExcluded("Orbit Co", "Co., Ltd.")).toBe(false);
+    expect(isExcluded("Orbit Inc.", "Inc.")).toBe(true);
+    expect(isExcluded("Inc.", "Orbit, Inc.")).toBe(false);
+  });
+
+  it("is never excluded while nobody knows it, whatever company its name was guessed to be", () => {
+    const guess = { domain: "orbit.example", linkedinUrl: null, name: "Orbit" };
+    const headline = fc.constantFrom(null, "", "Dad. Coffee.", "Former CTO at Orbit");
+    const named = fc.constantFrom("Orbit", "https://orbit.example");
+
+    fc.assert(
+      fc.property(headline, fc.array(fc.oneof(anyName, named)), (stated, exclusions) => {
+        expect(isExcludedEmployer({ ...UNKNOWN, guess, headline: stated }, exclusions)).toBe(false);
+      }),
+    );
   });
 });

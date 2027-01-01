@@ -15,10 +15,11 @@ import {
 import { copyLogo } from "../pictures.js";
 import { type Brand, lookUpDomainBrand } from "../profile/competitors.js";
 import { reportFailure } from "../report-failure.js";
+import { queueRechecks } from "../targeting/recheck.js";
 import type { RecordUsage } from "../usage.js";
 import { VendorError } from "../vendor-error.js";
 import { brandFactsOf, logoUrlsOf } from "./brand-facts.js";
-import { isBrandOfCompany, ownDomainOf } from "./company-identity.js";
+import { isBrandOfCompany, ownDomainOf, sharesName } from "./company-identity.js";
 
 interface DueCompany extends Pick<Company, "brandCheckedAt" | "id" | "linkedinUrl" | "name"> {
   domain: string;
@@ -90,11 +91,36 @@ export async function requestCompanyBrand(lead: LeadWithContext): Promise<void> 
   );
 }
 
+async function otherRowsOf({ domain, id, name }: DueCompany): Promise<Company[]> {
+  const keys = { domains: [domain], ids: [], linkedinUrls: [] };
+  const stored = await repositories.company.listByKeys(keys);
+  const isNamed = (other: Company): boolean => other.name !== null && name !== null;
+
+  return stored.filter(
+    (other) => other.id !== id && isNamed(other) && sharesName(other.name, name),
+  );
+}
+
+async function hasBrandIn(others: readonly Company[], { id }: DueCompany): Promise<boolean> {
+  const { checkedBefore } = brandCheckNow();
+  const checked = others.filter(
+    ({ brandCheckedAt }) => brandCheckedAt !== null && brandCheckedAt >= checkedBefore,
+  );
+  const read = checked.find((other) => companyLookupOf(other) === null);
+
+  if (read !== undefined) {
+    await repositories.company.takeOverBrand(id, read);
+  }
+
+  return checked.length > 0;
+}
+
 async function askOnce(
   { brandCheckedAt, domain, id }: DueCompany,
+  sameIds: readonly string[],
   recordUsage: RecordUsage,
 ): Promise<Brand | null> {
-  if (!(await repositories.company.startBrandCheck(id, brandCheckNow()))) {
+  if (!(await repositories.company.startBrandCheck(id, { ...brandCheckNow(), sameIds }))) {
     return null;
   }
 
@@ -111,6 +137,7 @@ async function askOnce(
 
 async function paidBrandOf(
   company: DueCompany,
+  sameIds: readonly string[],
   { id: leadId, productId }: LeadWithContext,
 ): Promise<Brand | null> {
   const id = `company-brand:${randomUUID()}`;
@@ -123,7 +150,9 @@ async function paidBrandOf(
   });
 
   return isReserved
-    ? settledRead(id, "company_brand_cost", async (recordUsage) => askOnce(company, recordUsage))
+    ? settledRead(id, "company_brand_cost", async (recordUsage) =>
+        askOnce(company, sameIds, recordUsage),
+      )
     : null;
 }
 
@@ -138,9 +167,21 @@ async function fillInCompany(companyId: string, leadId: string): Promise<void> {
   }
 
   const company = dueCompanyOf(stored, lead);
-  const brand = company === null ? null : await paidBrandOf(company, lead);
 
-  if (company === null || brand === null) {
+  if (company === null) {
+    return;
+  }
+
+  const others = await otherRowsOf(company);
+
+  if (await hasBrandIn(others, company)) {
+    return;
+  }
+
+  const sameIds = others.map(({ id }) => id);
+  const brand = await paidBrandOf(company, sameIds, lead);
+
+  if (brand === null) {
     return;
   }
 
@@ -149,7 +190,13 @@ async function fillInCompany(companyId: string, leadId: string): Promise<void> {
     return;
   }
 
-  await repositories.company.saveBrand(companyId, brandFactsOf(brand));
+  const facts = brandFactsOf(brand);
+
+  if (company.linkedinUrl === null && facts.linkedinUrl !== null) {
+    await queueRechecks({ companyId, domains: [], linkedinUrls: [facts.linkedinUrl] });
+  }
+
+  await repositories.company.saveBrand(companyId, facts);
   await copyLogo(companyId, logoUrlsOf(brand), engineConstants.pictures.timeoutMs);
 }
 
