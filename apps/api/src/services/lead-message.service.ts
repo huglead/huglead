@@ -49,11 +49,17 @@ import {
 } from "../engine/sending/look-up.js";
 import { isToSamePlace } from "../engine/sending/lost-presses.js";
 import { isSameAddress } from "../engine/sending/mail-identity.js";
-import { pressAnswer, pressFirst } from "../engine/sending/press.js";
+import {
+  isSequenceSending,
+  pressAnswer,
+  pressFirst,
+  type PressResult,
+} from "../engine/sending/press.js";
 import { senderOf } from "../engine/sending/senders.js";
 import { settleUnclear } from "../engine/sending/settle-sent.js";
+import { takeOverAfterSending } from "../engine/sequences/take-over.js";
 import { hasOwnWords } from "../engine/sources/engagement.js";
-import { requestedLead } from "./requested-lead.js";
+import { type LeadViewer, requestedLead } from "./requested-lead.js";
 
 const FAILURE_SHOWN_MS = time.ONE_HOUR;
 
@@ -76,12 +82,6 @@ const MAY_BE_SENT: ReadonlySet<LeadStatus> = new Set([
   LeadStatus.replied,
   LeadStatus.meeting,
 ]);
-
-export interface LeadViewer {
-  leadId: string;
-  organizationId: string;
-  userId: string;
-}
 
 interface SeenMessage {
   address: string;
@@ -332,6 +332,15 @@ function triesBefore(
   return { last: tries.at(-1) ?? null, same: same ?? null };
 }
 
+/** Whoever writes to a lead has them from then on, unless a sequence was quicker. */
+async function afterPress(viewer: LeadViewer, result: PressResult): Promise<void> {
+  if (result === "out") {
+    await takeOverAfterSending(viewer);
+  } else if (result === "refused" && (await isSequenceSending(viewer.leadId))) {
+    throw new HTTPException(httpStatus.CONFLICT, { message: errors.SEQUENCE_SENDING });
+  }
+}
+
 export class LeadMessageService {
   public async conversation(viewer: LeadViewer): Promise<LeadConversationDto> {
     await requestedLead(viewer.organizationId, viewer.leadId);
@@ -389,7 +398,7 @@ export class LeadMessageService {
       const last = await lastRequestBefore(previous, address, account);
 
       if (last !== undefined) {
-        await pressFirst({
+        const pressed = await pressFirst({
           account,
           leadStepId: null,
           message: {
@@ -405,6 +414,7 @@ export class LeadMessageService {
           previous: last,
           userId,
         });
+        await afterPress(viewer, pressed);
       }
     }
 
@@ -491,7 +501,7 @@ export class LeadMessageService {
       (same === last || (await mayPressAgain(same, account))) &&
       (await mayPressAgain(last, account))
     ) {
-      await pressAnswer({
+      const pressed = await pressAnswer({
         account,
         after: seen.findLast(isOurAnswer)?.id ?? null,
         message,
@@ -501,6 +511,7 @@ export class LeadMessageService {
         unsureSince: same?.unsureSince ?? null,
         userId,
       });
+      await afterPress(viewer, pressed);
     }
 
     return this.conversationFor(viewer);
@@ -520,6 +531,7 @@ export class LeadMessageService {
 
     if (isTheirs && currentStateOf(message, new Date()) === LeadMessageState.unchecked) {
       await settleUnclear(message);
+      await takeOverAfterSending(viewer);
     }
 
     return this.conversationFor(viewer);
@@ -547,7 +559,8 @@ export class LeadMessageService {
         const pressId = crypto.randomUUID();
         const place = { channel, id, kind, leadId, organizationId, pressId };
         const message = { ...place, sendTo, subject, text };
-        await pressFirst({ account, leadStepId: null, message, previous: last, userId });
+        const press = { account, leadStepId: null, message, previous: last, userId };
+        await afterPress(viewer, await pressFirst(press));
       }
     }
 

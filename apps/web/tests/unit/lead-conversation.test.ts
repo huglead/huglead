@@ -120,8 +120,29 @@ describe("what was said", () => {
     const messages = [{ ...FIRST, kind: "step" as const }, THEIRS];
     const view = viewOf([], { conversation: conversationFixture(messages, [CALLER]) });
 
-    expect(view?.entries).toMatchObject([{ id: "theirs", title: "Robin replied" }]);
+    expect(view?.entries).toMatchObject([
+      { id: "first", isFromLead: false, text: "Hi Robin", title: "Email sent" },
+      { id: "theirs", title: "Robin replied" },
+    ]);
     expect(view?.box).toMatchObject({ recipient: null });
+  });
+
+  it("shows what a sequence sent once it went out, before they answer too", () => {
+    const sent = conversationMessageFixture({ channel: "direct", id: "sent", kind: "step" });
+    const under = UNDER_WAY.map((state) => ({ ...sent, id: state, state }));
+    const view = conversationView(
+      {
+        conversation: conversationFixture([sent, ...under]),
+        draft: null,
+        isSending: false,
+        notice: null,
+        sending: sendingWith("connected"),
+      },
+      "direct",
+      "Robin Orbit",
+    );
+
+    expect(view?.entries.map(({ id, title }) => [id, title])).toEqual([["sent", "Message sent"]]);
   });
 
   it.each<[LeadAnsweringDto, string]>([

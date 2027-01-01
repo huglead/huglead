@@ -7,7 +7,13 @@ import {
   SendingAccountStatus,
   type TypesOfAccounts,
 } from "@huglead/db";
-import { channelsOf, isBehindReply, typesOnChannel, walkSequence } from "@huglead/shared/sequence";
+import {
+  channelsOf,
+  isBehindReply,
+  ROOT_LINE,
+  typesOnChannel,
+  walkSequence,
+} from "@huglead/shared/sequence";
 import { isSequenceOn } from "../../lib/feature-flags.js";
 import { reportFailure } from "../report-failure.js";
 import { ownerOf } from "../sending/daily-limit.js";
@@ -35,6 +41,8 @@ async function stopLeaving({ campaignId, steps }: RunningSequence): Promise<void
   await repositories.sequenceLead.stop({
     behindReply: ids.filter((id) => isBehindReply(steps, id)),
     campaignId,
+    endLine: ROOT_LINE,
+    endedAt: new Date(),
   });
 }
 

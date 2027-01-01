@@ -1090,6 +1090,9 @@ describe("a request that a step of a sequence makes", () => {
   const stepOf = async (id: string = request.id) => (await messages().findById(id))?.leadStepId;
 
   beforeEach(async () => {
+    await d1.client.sequenceLead.create({
+      data: { campaignId: "p_1", enteredAt: NOW, leadId: "l_1", stepId: STEP },
+    });
     await d1.client.leadStep.create({
       data: {
         arrivedAt: NOW,
@@ -1115,6 +1118,12 @@ describe("a request that a step of a sequence makes", () => {
     await messages().markUnsure(request, "not_found");
     await press("press_2", null);
     await expect(stepOf()).resolves.toBeNull();
+  });
+
+  it("goes to nobody whom the sequence was stopped for just before", async () => {
+    await d1.client.sequenceLead.updateMany({ data: { outcome: "stopped", stepId: null } });
+    await expect(messages().claimFirst(request)).resolves.toBe(false);
+    await expect(messages().claimFirst({ ...request, leadStepId: null })).resolves.toBe(true);
   });
 
   it("leaves its step to another account when it is refused", async () => {
@@ -1248,8 +1257,10 @@ describe("the text of a step", () => {
   it("holds back what a member sends in the same minutes", async () => {
     await expect(messages().claimFirst(PRESS)).resolves.toBe(false);
     await expect(messages().claimAnswer(ANSWER)).resolves.toBe(false);
+    await expect(messages().isHeldBySequence("l_1", PRESS)).resolves.toBe(true);
 
     const later = { sequenceFreeSince: NOW };
+    await expect(messages().isHeldBySequence("l_1", later)).resolves.toBe(false);
     await expect(messages().claimAnswer({ ...ANSWER, ...later })).resolves.toBe(true);
     await d1.client.leadStep.updateMany({ data: { state: "done" } });
     await expect(messages().claimFirst({ ...PRESS, id: "m_first" })).resolves.toBe(true);

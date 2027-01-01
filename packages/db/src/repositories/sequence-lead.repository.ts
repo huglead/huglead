@@ -5,12 +5,13 @@ import {
   LeadStepAnswer,
   LeadStepState,
   SequenceOutcome,
+  SequenceOutcomeSchema,
 } from "@huglead/storage-values";
 import { Prisma, type SequenceLead } from "@prisma/client";
 import * as z from "zod";
 import { D1DateSchema } from "../d1-columns.js";
 import { NEVER_SENT } from "./never-sent.js";
-import { parseRawRows } from "./row-page.js";
+import { IdRowSchema, parseRawRows } from "./row-page.js";
 import {
   goesOnSql,
   hasOpenReply,
@@ -31,13 +32,27 @@ export interface SequenceMove extends SequencePosition {
 
 const LeadWithoutStepSchema = z.object({ leadId: z.string(), stepId: z.string() });
 
-const PeopleRowSchema = z.object({
-  count: z.number(),
+const CountRowSchema = z.object({ count: z.number() });
+
+const PlaceRowSchema = z.object({
+  campaignId: z.string(),
   endLine: z.string().nullable(),
+  endedAt: D1DateSchema.nullable(),
+  enteredAt: D1DateSchema,
+  leadId: z.string(),
+  outcome: SequenceOutcomeSchema.nullable(),
   stepId: z.string().nullable(),
+  stoppedStepId: z.string().nullable(),
 });
 
-export type SequencePeople = z.infer<typeof PeopleRowSchema>;
+/** Where a lead is in the sequence that it came into. */
+export type SequencePlaceOfLead = z.infer<typeof PlaceRowSchema>;
+
+/** The end of a lead's way, on the line where those are who replied to no text of it. */
+export interface SequenceEnding {
+  endLine: string;
+  endedAt: Date;
+}
 
 /**
  * Who something is from: an email address in lower case or a member of LinkedIn, or the lead whose
@@ -61,9 +76,19 @@ const ReachedLeadSchema = z.object({
 
 export type ReachedLead = z.infer<typeof ReachedLeadSchema>;
 
-interface LeavingLeads {
+interface LeavingLeads extends SequenceEnding {
   behindReply: readonly string[];
   campaignId: string;
+}
+
+interface OwnLead {
+  leadId: string;
+  organizationId: string;
+}
+
+interface StopByPress {
+  canUndoUntil: Date;
+  stoppedAt: Date;
 }
 
 export interface SequenceLeadRepositoryParams {
@@ -144,9 +169,10 @@ export class SequenceLeadRepository {
 
     await tx.$executeRaw(Prisma.sql`
       INSERT INTO "sequence_lead" (
-        "leadId", "campaignId", "stepId", "endLine", "outcome", "enteredAt"
+        "leadId", "campaignId", "stepId", "endLine", "outcome", "enteredAt", "endedAt"
       )
-      SELECT l."id", ${campaignId}, ${stepId}, ${endLine}, ${outcome}, ${enteredAt}
+      SELECT l."id", ${campaignId}, ${stepId}, ${endLine}, ${outcome}, ${enteredAt},
+        ${stepId === null ? enteredAt : null}
       FROM "lead" l
       WHERE ${mayEnter(campaignId)} AND ${runsWith(sequence)}
       ON CONFLICT DO NOTHING
@@ -160,26 +186,27 @@ export class SequenceLeadRepository {
     const rows = await tx.$queryRaw(
       Prisma.sql`SELECT count(*) AS "count" FROM "lead" l WHERE ${mayEnter(campaignId)}`,
     );
-    const [{ count }] = z.tuple([PeopleRowSchema.pick({ count: true })]).parse(rows);
+    const [{ count }] = z.tuple([CountRowSchema]).parse(rows);
 
     return count;
   }
 
   /** Ends it for who is hidden, rejected or won, who replied, and who a member writes to. */
   public async stop(
-    { behindReply, campaignId }: LeavingLeads,
+    { behindReply, campaignId, endLine, endedAt }: LeavingLeads,
     tx: SequenceLeadRepositoryParams = this.prisma,
   ): Promise<void> {
     const { hidden, meeting, rejected, replied, won } = LeadStatus;
     const hasReplied = Prisma.sql`l."status" IN (${replied}, ${meeting})`;
+    const endsReplied = Prisma.sql`(${hasReplied} AND NOT ${isTakenOver(movedLead)})`;
 
     await tx.$executeRaw(Prisma.sql`
       UPDATE "sequence_lead" SET
         "stepId" = NULL,
-        "outcome" = iif(
-          ${hasReplied} AND NOT ${isTakenOver(movedLead)},
-          ${SequenceOutcome.replied}, ${SequenceOutcome.stopped}
-        )
+        "stoppedStepId" = iif(${endsReplied}, NULL, "sequence_lead"."stepId"),
+        "endLine" = iif(${endsReplied}, ${endLine}, NULL),
+        "outcome" = iif(${endsReplied}, ${SequenceOutcome.replied}, ${SequenceOutcome.stopped}),
+        "endedAt" = ${endedAt}
       FROM "lead" l
       WHERE l."id" = "sequence_lead"."leadId"
         AND "sequence_lead"."campaignId" = ${campaignId}
@@ -195,6 +222,94 @@ export class SequenceLeadRepository {
           )
         )
     `);
+  }
+
+  /**
+   * Ends it for a lead whom a member writes to or decides on by hand. Nobody takes that back, and
+   * nobody goes on any more for whom it was stopped just before.
+   */
+  public async takeOver(
+    { leadId, organizationId }: OwnLead,
+    takenOverAt: Date,
+    tx: SequenceLeadRepositoryParams = this.prisma,
+  ): Promise<void> {
+    await tx.$executeRaw(Prisma.sql`
+      UPDATE "sequence_lead" SET
+        "stepId" = NULL,
+        "stoppedStepId" = coalesce("stepId", "stoppedStepId"),
+        "outcome" = ${SequenceOutcome.stopped},
+        "endedAt" = iif("stepId" IS NULL, "endedAt", ${takenOverAt}),
+        "canUndoUntil" = NULL
+      WHERE "leadId" = ${leadId} AND ("stepId" IS NOT NULL OR "canUndoUntil" IS NOT NULL)
+        AND EXISTS (
+          SELECT 1 FROM "lead" l WHERE l."id" = ${leadId} AND l."organizationId" = ${organizationId}
+        )
+    `);
+  }
+
+  /** Stops it where the lead stands, which no claim of their step gets past any more. */
+  public async stopByPress(
+    leadId: string,
+    { canUndoUntil, stoppedAt }: StopByPress,
+    tx: SequenceLeadRepositoryParams = this.prisma,
+  ): Promise<void> {
+    await tx.$executeRaw(Prisma.sql`
+      UPDATE "sequence_lead" SET
+        "stepId" = NULL,
+        "stoppedStepId" = "stepId",
+        "outcome" = ${SequenceOutcome.stopped},
+        "endedAt" = ${stoppedAt},
+        "canUndoUntil" = ${canUndoUntil}
+      WHERE "leadId" = ${leadId} AND "stepId" IS NOT NULL
+    `);
+  }
+
+  /** Brings a lead back to the step where the press stopped them. Its times were left as they are. */
+  public async undoPress(
+    leadId: string,
+    now: Date,
+    tx: SequenceLeadRepositoryParams = this.prisma,
+  ): Promise<boolean> {
+    const undone = await tx.$executeRaw(Prisma.sql`
+      UPDATE "sequence_lead" SET
+        "stepId" = "stoppedStepId",
+        "stoppedStepId" = NULL,
+        "outcome" = NULL,
+        "endedAt" = NULL,
+        "canUndoUntil" = NULL
+      WHERE "leadId" = ${leadId} AND "stepId" IS NULL AND "canUndoUntil" > ${now}
+        AND NOT ${isTakenOver(movedLead)}
+    `);
+
+    return undone > 0;
+  }
+
+  public async findByLead(
+    { leadId, organizationId }: OwnLead,
+    tx: SequenceLeadRepositoryParams = this.prisma,
+  ): Promise<SequencePlaceOfLead | null> {
+    const rows = await tx.$queryRaw(Prisma.sql`
+      SELECT q."leadId", q."campaignId", q."stepId", q."endLine", q."outcome", q."enteredAt",
+        q."endedAt", q."stoppedStepId"
+      FROM "sequence_lead" q
+      JOIN "lead" l ON l."id" = q."leadId"
+      WHERE q."leadId" = ${leadId} AND l."organizationId" = ${organizationId}
+    `);
+
+    return parseRawRows("findByLead", PlaceRowSchema, rows)[0] ?? null;
+  }
+
+  /** Whether a step still has its lead. */
+  public async isOnStep(
+    { leadId, stepId }: { leadId: string; stepId: string },
+    tx: SequenceLeadRepositoryParams = this.prisma,
+  ): Promise<boolean> {
+    const rows = await tx.$queryRaw(Prisma.sql`
+      SELECT "leadId" AS "id" FROM "sequence_lead"
+      WHERE "leadId" = ${leadId} AND "stepId" = ${stepId}
+    `);
+
+    return parseRawRows("isOnStep", IdRowSchema, rows).length > 0;
   }
 
   public async listWithoutStep(
@@ -216,13 +331,15 @@ export class SequenceLeadRepository {
   public async move(
     sequence: RunningSteps,
     moves: readonly SequenceMove[],
+    movedAt: Date,
     tx: SequenceLeadRepositoryParams = this.prisma,
   ): Promise<void> {
     await tx.$executeRaw(Prisma.sql`
       UPDATE "sequence_lead" SET
         "stepId" = r."value"->>'stepId',
         "endLine" = r."value"->>'endLine',
-        "outcome" = ${outcomeSql}
+        "outcome" = ${outcomeSql},
+        "endedAt" = iif(r."value"->>'stepId' IS NULL, ${movedAt}, NULL)
       FROM json_each(${JSON.stringify(moves)}) r
       WHERE "sequence_lead"."leadId" = r."value"->>'leadId'
         AND (
@@ -269,10 +386,15 @@ export class SequenceLeadRepository {
   /** Ends it for a lead who replied to something that wasn't a text of their sequence. */
   public async endReplied(
     leadId: string,
+    { endLine, endedAt }: SequenceEnding,
     tx: SequenceLeadRepositoryParams = this.prisma,
   ): Promise<void> {
     await tx.$executeRaw(Prisma.sql`
-      UPDATE "sequence_lead" SET "stepId" = NULL, "outcome" = ${SequenceOutcome.replied}
+      UPDATE "sequence_lead" SET
+        "stepId" = NULL,
+        "endLine" = ${endLine},
+        "outcome" = ${SequenceOutcome.replied},
+        "endedAt" = ${endedAt}
       WHERE "leadId" = ${leadId} AND "stepId" IS NOT NULL
         AND NOT ${isTakenOver(movedLead)}
         AND EXISTS (
@@ -280,18 +402,5 @@ export class SequenceLeadRepository {
           WHERE s."campaignId" = "sequence_lead"."campaignId" AND s."editingSince" IS NULL
         )
     `);
-  }
-
-  public async countPeople(
-    campaignId: string,
-    tx: SequenceLeadRepositoryParams = this.prisma,
-  ): Promise<SequencePeople[]> {
-    const rows = await tx.$queryRaw(Prisma.sql`
-      SELECT "stepId", "endLine", count(*) AS "count" FROM "sequence_lead"
-      WHERE "campaignId" = ${campaignId}
-      GROUP BY "stepId", "endLine"
-    `);
-
-    return parseRawRows("countPeople", PeopleRowSchema, rows);
   }
 }

@@ -212,7 +212,7 @@ export function LeadRow({
       <LeadSignal lead={lead} showsCampaign={showsCampaign} />
 
       <div className={LEAD_SCORE_CLASS} role="cell">
-        <span aria-hidden="true" className="md:hidden">
+        <span aria-hidden="true" className="md:hidden @max-[24.5rem]:hidden">
           AI score
         </span>
         <Link className="relative z-10 flex" tabIndex={-1} {...openLink}>

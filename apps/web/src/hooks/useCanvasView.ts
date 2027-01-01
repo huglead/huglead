@@ -6,17 +6,19 @@ import {
   canvasPlane,
   firstView,
   roomBesidePanel,
+  viewOn,
   viewWith,
   type CanvasPlane,
   type CanvasSize,
   type CanvasView,
+  type FocusedCard,
 } from "../lib/sequence-canvas";
-import type { PlacedStep, SequenceLayout } from "../lib/sequence-layout";
+import type { SequenceLayout } from "../lib/sequence-layout";
 
 const lastViews = new Map<string, CanvasView>();
 const SHEET_SCREEN = "(width < 40rem)";
 
-export interface CanvasFocus extends Pick<PlacedStep, "height" | "x" | "y"> {
+export interface CanvasFocus extends FocusedCard {
   key: string;
 }
 
@@ -26,6 +28,7 @@ interface UseCanvasViewOptions {
   focus?: CanvasFocus | null;
   hasPanel?: boolean;
   layout: SequenceLayout;
+  startsAtFocus?: boolean;
 }
 
 function sizeOf({ clientHeight, clientWidth }: HTMLElement): CanvasSize {
@@ -38,6 +41,7 @@ export function useCanvasView({
   focus = null,
   hasPanel = false,
   layout,
+  startsAtFocus = false,
 }: UseCanvasViewOptions): CanvasPlane | null {
   const [size, setSize] = useState<CanvasSize | null>(null);
   const plane = size === null ? null : canvasPlane(size, layout);
@@ -45,6 +49,7 @@ export function useCanvasView({
   const top = plane?.top ?? null;
   const shownRef = useRef<CanvasView | null>(null);
   const focusedRef = useRef<string | null>(null);
+  const hasFocusedRef = useRef(false);
 
   useLayoutEffect(() => {
     const canvas = canvasRef.current;
@@ -105,17 +110,16 @@ export function useCanvasView({
 
     const size = sizeOf(canvas);
     const room = hasPanel ? roomBesidePanel(size, matchMedia(SHEET_SCREEN).matches) : size;
-    const view = viewWith(
-      focus,
-      { left: canvas.scrollLeft - axis, top: canvas.scrollTop - top },
-      room,
-    );
+    const shown = { left: canvas.scrollLeft - axis, top: canvas.scrollTop - top };
+    const isStart = startsAtFocus && !hasFocusedRef.current;
+    const view = isStart ? viewOn(focus, room) : viewWith(focus, shown, room);
+    hasFocusedRef.current = true;
     canvas.scrollTo({
       behavior: prefersReducedMotion() ? "instant" : "smooth",
       left: axis + view.left,
       top: top + view.top,
     });
-  }, [axis, canvasRef, focus, hasPanel, top]);
+  }, [axis, canvasRef, focus, hasPanel, startsAtFocus, top]);
 
   return plane;
 }

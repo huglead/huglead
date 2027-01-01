@@ -1,5 +1,6 @@
 import { productLimits } from "@huglead/shared/constants";
 import type {
+  LeadDetailsDto,
   LeadHeadDto,
   LeadStatus,
   LeadSummaryDto,
@@ -25,6 +26,8 @@ export const rejectionLabels: Record<RejectionCode, string> = {
   wrong_industry: "Wrong industry",
   wrong_location: "Not a good location",
 };
+
+type DecidedLead = LeadHeadDto & Partial<Pick<LeadDetailsDto, "sequence">>;
 
 const { MAX_LENGTH: NOTE_MAX_LENGTH } = productLimits.rejectionNote;
 const NoteSchema = visibleTextSchema(NOTE_MAX_LENGTH);
@@ -55,7 +58,7 @@ export function rejectionNoteProblem(text: string): string | null {
 export function addChangedLead(
   changed: readonly ChangedLead[],
   { leads: shown, start }: Pick<FetchedList, "leads" | "start">,
-  { id, rejectionCode, rejectionReason, status }: LeadHeadDto,
+  { id, rejectionCode, rejectionReason, sequence, status }: DecidedLead,
   changedAt: number,
 ): ChangedLead[] {
   const others = changed.filter(({ lead }) => lead.id !== id);
@@ -69,7 +72,13 @@ export function addChangedLead(
         {
           changedAt,
           index: start + index,
-          lead: { ...lead, rejectionCode, rejectionReason, status },
+          lead: {
+            ...lead,
+            ...(sequence !== undefined && { isInSequence: sequence?.isRunning === true }),
+            rejectionCode,
+            rejectionReason,
+            status,
+          },
         },
       ];
 }

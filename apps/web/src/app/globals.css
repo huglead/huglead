@@ -222,6 +222,7 @@
   --animate-panel-in: panel-in 200ms var(--ease-arrival);
   --animate-card-in: card-in 240ms var(--ease-arrival);
   --animate-count-in: count-in 240ms var(--ease-arrival);
+  --animate-travel: travel 900ms var(--ease-travel) both;
   --animate-swap-in: swap-in 180ms var(--ease-quick) 40ms both;
   --animate-swap-out: swap-out 120ms var(--ease-quick) forwards;
 
@@ -289,6 +290,23 @@
     from {
       opacity: 0;
       transform: translateY(4px);
+    }
+  }
+
+  @keyframes travel {
+    0% {
+      offset-distance: 0%;
+      opacity: 0;
+    }
+
+    15%,
+    80% {
+      opacity: 1;
+    }
+
+    100% {
+      offset-distance: 100%;
+      opacity: 0;
     }
   }
 
@@ -482,7 +500,10 @@
 }
 
 @utility wire-glide {
-  transition: d 220ms var(--ease-travel);
+  transition:
+    d 220ms var(--ease-travel),
+    stroke 200ms,
+    opacity 200ms;
 }
 
 @utility scrollbar-subtle {

@@ -175,6 +175,23 @@ describe("arriving at a step", () => {
   });
 });
 
+describe("the way of a lead", () => {
+  it("has every step they came to, in that order, and nobody else's", async () => {
+    await seedAtStep(d1.client, "l_1", { state: "done" });
+    await seedAtStep(d1.client, "l_2");
+    await steps().create(sequence, [arrival({ arrivedAt: minutesFromNow(5) })]);
+
+    const way = await steps().listByLead("l_1");
+
+    expect(way.map(({ leadId, stepId }) => [leadId, stepId])).toEqual([
+      ["l_1", VISIT.id],
+      ["l_1", EMAIL_WITH_MESSAGE.id],
+    ]);
+    expect(way[0]).toEqual(await read());
+    await expect(steps().listByLead("gone")).resolves.toEqual([]);
+  });
+});
+
 describe("what a run has to look at", () => {
   const campaign = { campaignId: "p_1", limit: 10 };
 
@@ -543,6 +560,7 @@ describe("planning for one account at the provider", () => {
       "comment",
       "connect",
       "email",
+      "message",
       "message",
       "visit",
     ]);

@@ -1,7 +1,8 @@
 import { type LeadMessage, prisma, repositories } from "@huglead/db";
-import { time } from "@huglead/shared/constants";
+import { errors, time } from "@huglead/shared/constants";
 import type { SequenceStep } from "@huglead/shared/dtos";
 import { updateStep } from "@huglead/shared/sequence";
+import { HTTPException } from "hono/http-exception";
 import { randomUUID } from "node:crypto";
 import { unipileWebhookService } from "../../src/services/index.js";
 import type { EngineClockOptions } from "./engine-clock.js";
@@ -149,6 +150,17 @@ export async function replyByEmail(
     ...change,
   });
   await deliverEvent(world, event);
+}
+
+/** Writes by hand, which is refused while a sequence sends to the same lead. */
+export async function unlessSequenceSends(write: () => Promise<unknown>): Promise<void> {
+  try {
+    await write();
+  } catch (err) {
+    if (!(err instanceof HTTPException && err.message === errors.SEQUENCE_SENDING)) {
+      throw err;
+    }
+  }
 }
 
 export async function stepMessagesOf({ lead }: Pick<TextLead, "lead">): Promise<LeadMessage[]> {

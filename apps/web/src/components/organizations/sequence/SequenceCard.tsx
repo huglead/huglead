@@ -68,35 +68,52 @@ export function CardHead({ children, className }: Readonly<CardHeadProps>) {
   );
 }
 
-interface CardFaceProps {
+interface CardTimingProps {
   isEditable?: boolean;
-  name: string;
-  tile: ReactNode;
   timing: string | null;
 }
 
-export function CardFace({ isEditable = false, name, tile, timing }: Readonly<CardFaceProps>) {
+export function CardTiming({ isEditable = false, timing }: Readonly<CardTimingProps>) {
+  return timing === null ? null : (
+    <CardHead
+      className={cn(
+        "gap-1.25 px-2.75 text-dense/4.5 font-medium whitespace-nowrap tabular-nums",
+        isEditable ? "text-fg" : "text-fg-muted",
+      )}
+    >
+      <ClockIcon aria-hidden="true" className="size-3.5 shrink-0 text-fg-muted" />
+      {timing}
+      {isEditable ? (
+        <ChevronDownIcon aria-hidden="true" className="size-3 shrink-0 text-fg-muted" />
+      ) : null}
+    </CardHead>
+  );
+}
+
+interface CardNameProps {
+  children: string;
+}
+
+export function CardName({ children }: Readonly<CardNameProps>) {
+  return (
+    <span className="min-w-0 flex-1 truncate text-card/5 font-semibold tracking-snug">
+      {children}
+    </span>
+  );
+}
+
+interface CardFaceProps extends CardTimingProps {
+  name: string;
+  tile: ReactNode;
+}
+
+export function CardFace({ name, tile, ...timing }: Readonly<CardFaceProps>) {
   return (
     <>
-      {timing === null ? null : (
-        <CardHead
-          className={cn(
-            "gap-1.25 px-2.75 text-dense/4.5 font-medium whitespace-nowrap tabular-nums",
-            isEditable ? "text-fg" : "text-fg-muted",
-          )}
-        >
-          <ClockIcon aria-hidden="true" className="size-3.5 shrink-0 text-fg-muted" />
-          {timing}
-          {isEditable ? (
-            <ChevronDownIcon aria-hidden="true" className="size-3 shrink-0 text-fg-muted" />
-          ) : null}
-        </CardHead>
-      )}
+      <CardTiming {...timing} />
       <div className="flex min-h-0 flex-1 items-center gap-2.75 pr-3 pl-2">
         {tile}
-        <span className="min-w-0 flex-1 truncate text-card/5 font-semibold tracking-snug">
-          {name}
-        </span>
+        <CardName>{name}</CardName>
       </div>
     </>
   );

@@ -42,6 +42,14 @@ export const SequenceOutcomeSchema = z.enum([
 export type SequenceOutcome = z.infer<typeof SequenceOutcomeSchema>;
 export const SequenceOutcome = SequenceOutcomeSchema.enum;
 
+export const SequencePeopleGroupSchema = z.enum([
+  "next",
+  "waiting",
+  ...SequenceOutcomeSchema.options,
+  "everybody",
+]);
+export type SequencePeopleGroup = z.infer<typeof SequencePeopleGroupSchema>;
+
 export const LeadStepStateSchema = z.enum(["waiting", "doing", "done", "known", "skipped"]);
 export type LeadStepState = z.infer<typeof LeadStepStateSchema>;
 export const LeadStepState = LeadStepStateSchema.enum;

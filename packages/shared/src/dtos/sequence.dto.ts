@@ -1,12 +1,24 @@
 import {
+  LeadStepSkipSchema,
   SendingAccountKindSchema,
+  SequenceOutcomeSchema,
+  SequencePeopleGroupSchema,
   SequenceStatusSchema,
   SequenceStepShapesSchema,
+  SequenceStepTypeSchema,
 } from "@huglead/storage-values";
 import * as z from "zod";
-import { TemplateVariableSchema } from "./lead.dto.js";
+import {
+  LeadHeadSchema,
+  LeadSignalSchema,
+  LeadTurnSchema,
+  TemplateVariableSchema,
+} from "./lead.dto.js";
 
 export type {
+  LeadStepSkip,
+  SequenceOutcome,
+  SequencePeopleGroup,
   SequenceStatus,
   SequenceStep,
   SequenceStepType,
@@ -71,11 +83,17 @@ const SequenceLeadsSchema = z.object({
 
 export type SequenceLeadsDto = z.infer<typeof SequenceLeadsSchema>;
 
+const PeopleByStepSchema = z.record(z.uuid(), PeopleCountSchema);
+
 const SequencePeopleSchema = z.object({
-  steps: z.record(z.uuid(), PeopleCountSchema).describe("On each step, by its id"),
+  all: PeopleCountSchema.describe("Everybody who came in: on a step, finished or stopped"),
+  stopped: PeopleCountSchema.describe("Whom it was stopped for, in no other count than `all`"),
+  steps: PeopleByStepSchema.describe("On each step, by its id"),
   ends: z
     .record(z.string(), PeopleCountSchema)
     .describe("Finished on each path, by the step it belongs to, or `root`"),
+  accepted: PeopleByStepSchema.describe("Who accepted the invitation of a step"),
+  declined: PeopleByStepSchema.describe("Who didn't accept the invitation of a step in time"),
 });
 
 export type SequencePeopleDto = z.infer<typeof SequencePeopleSchema>;
@@ -86,6 +104,7 @@ const SequenceSchema = z.object({
   steps: SequenceStepShapesSchema,
   canUndo: z.boolean(),
   canRedo: z.boolean(),
+  isEditing: z.boolean().describe("Whether somebody changes it, and nobody goes on until then"),
   sender: z
     .object({ id: z.string(), name: z.string() })
     .nullable()
@@ -112,3 +131,83 @@ export const ChangedSequenceResponseSchema = z.object({
 });
 
 export type ChangedSequenceResponse = z.infer<typeof ChangedSequenceResponseSchema>;
+
+const SequencePersonSchema = LeadHeadSchema.pick({
+  company: true,
+  companyLogoUrl: true,
+  hasPerson: true,
+  id: true,
+  name: true,
+  photoUrl: true,
+  role: true,
+});
+
+export type SequencePersonDto = z.infer<typeof SequencePersonSchema>;
+
+const PeopleGroupSchema = z.object({
+  group: SequencePeopleGroupSchema,
+  count: PeopleCountSchema.describe("How many the group has, on all pages"),
+  people: z.array(
+    SequencePersonSchema.extend({
+      at: z.iso
+        .datetime()
+        .nullable()
+        .describe("When the next thing happens to them, or the last one did"),
+    }),
+  ),
+});
+
+export type PeopleGroupDto = z.infer<typeof PeopleGroupSchema>;
+
+export const PeopleGroupsResponseSchema = z.object({
+  success: z.literal(true),
+  data: z.object({ groups: z.array(PeopleGroupSchema) }),
+});
+
+export type PeopleGroupsResponse = z.infer<typeof PeopleGroupsResponseSchema>;
+
+const eventFields = { id: z.string(), at: z.iso.datetime() };
+
+const SequenceEventSchema = z.discriminatedUnion("kind", [
+  z.object({
+    ...eventFields,
+    kind: z.literal("done"),
+    type: SequenceStepTypeSchema,
+    subject: z.string().nullable(),
+    text: z.string().nullable().describe("What went out, as plain text"),
+  }),
+  z.object({
+    ...eventFields,
+    kind: z.literal("skipped"),
+    type: SequenceStepTypeSchema,
+    reason: LeadStepSkipSchema,
+  }),
+  z.object({ ...eventFields, kind: z.literal("replied"), text: z.string() }),
+  z.object({
+    ...eventFields,
+    kind: z.enum(["accepted", "known", "declined", "bounced", "finished", "stopped"]),
+  }),
+]);
+
+export type SequenceEventDto = z.infer<typeof SequenceEventSchema>;
+
+const LeadInSequenceSchema = z.object({
+  lead: SequencePersonSchema,
+  signal: LeadSignalSchema.nullable().describe("The post that made them a lead"),
+  enteredAt: z.iso.datetime(),
+  way: z.array(z.uuid()).describe("The steps they came to, in this order"),
+  stepId: z.uuid().nullable().describe("Where they are, or were when it was stopped"),
+  endLine: z.string().nullable().describe("The path that they finished on"),
+  outcome: SequenceOutcomeSchema.nullable().describe("`null` while it goes on"),
+  events: z.array(SequenceEventSchema).describe("What happened so far, oldest first"),
+  turn: LeadTurnSchema.nullable().describe("What comes next"),
+});
+
+export type LeadInSequenceDto = z.infer<typeof LeadInSequenceSchema>;
+
+export const LeadInSequenceResponseSchema = z.object({
+  success: z.literal(true),
+  data: LeadInSequenceSchema,
+});
+
+export type LeadInSequenceResponse = z.infer<typeof LeadInSequenceResponseSchema>;

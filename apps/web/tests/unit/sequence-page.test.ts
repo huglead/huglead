@@ -35,7 +35,7 @@ import {
 } from "../support/dom";
 import { refusal } from "../support/product-api";
 import { campaignOf, productFixture } from "../support/product-fixture";
-import { NOBODY, sequenceFixture } from "../support/sequence-fixture";
+import { NOBODY, NOWHERE, sequenceFixture } from "../support/sequence-fixture";
 import { openSettingsPage } from "../support/settings-page";
 
 vi.mock("../../src/env/client", () => ({
@@ -884,7 +884,14 @@ describe("starting the sequence", () => {
 describe("a sequence that was started", () => {
   const { id: inviteId, steps } = insertStep([], { index: 0, line: ROOT_LINE }, "connect");
   const running = sequenceFixture({
-    people: { ends: { [inviteId]: 24 }, steps: { [inviteId]: 3 } },
+    people: {
+      ...NOWHERE,
+      accepted: { [inviteId]: 2 },
+      all: 29,
+      declined: { [inviteId]: 24 },
+      ends: { [inviteId]: 24, [ROOT_LINE]: 2 },
+      steps: { [inviteId]: 3 },
+    },
     sender: SENDER,
     status: "running",
     steps,
@@ -893,16 +900,18 @@ describe("a sequence that was started", () => {
   it("counts who is where, and lets nobody change the steps", async () => {
     await open({ sequence: running });
 
-    expect(spokenSteps()).toEqual([
-      "Connect, Right away, 3 people here",
-      "Not accepted after 7 days: 24 finished",
-      "Accepted: 0 finished",
+    expect(
+      [...document.querySelectorAll("[data-people]")].map(
+        (button) => button.getAttribute("aria-label") ?? button.textContent,
+      ),
+    ).toEqual([
+      "New lead, everybody who came in",
+      "Connect, 3 on this step",
+      "2finished",
+      "24finished",
     ]);
-    expect([...document.querySelectorAll("b")].map(({ textContent }) => textContent)).toEqual([
-      "3",
-      "0",
-      "24",
-    ]);
+    expect(pageText()).toContain("2accepted");
+    expect(pageText()).toContain("24not accepted after 7 days");
     expect(pageText()).not.toContain("Check and start");
   });
 

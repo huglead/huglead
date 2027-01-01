@@ -7,7 +7,10 @@ import {
   requirePaidOrganizationActionOf,
 } from "./organization.middleware.js";
 
-type SequenceAction = Extract<OrganizationAction, "changeSequence" | "readSequence">;
+type SequenceAction = Extract<
+  OrganizationAction,
+  "changeSequence" | "decideLeads" | "readSequence"
+>;
 
 export async function requireSequenceOf(
   action: SequenceAction,

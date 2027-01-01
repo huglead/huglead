@@ -38,6 +38,7 @@ const { endPlan, removeSeededOrganizations, seedPaidOrganization } =
 const web = sessionClient(app, mockGetSession);
 
 const SEQUENCE_PATH = "/api/organizations/{organizationId}/campaigns/{campaignId}/sequence";
+const LEAD_SEQUENCE_PATH = "/api/organizations/{organizationId}/leads/{leadId}/sequence";
 
 const possibleBodies: Readonly<Record<string, object>> = {
   [`POST ${SEQUENCE_PATH}/redo`]: { version: 1 },
@@ -48,6 +49,7 @@ const possibleBodies: Readonly<Record<string, object>> = {
     template: "blank",
     version: 0,
   },
+  [`PUT ${LEAD_SEQUENCE_PATH}`]: { isStopped: true },
   "POST /api/organizations/{organizationId}/content/posts/{postId}/schedule": {
     scheduledAt: new Date(Date.now() + time.ONE_DAY).toISOString(),
   },
@@ -188,6 +190,12 @@ async function startSequenceOf({ campaignId }: TargetIds): Promise<void> {
   await prisma.campaignSequence.update({ where: { campaignId }, data: { status: "running" } });
 }
 
+async function enterSequence({ campaignId, leadId }: TargetIds): Promise<void> {
+  await prisma.sequenceLead.create({
+    data: { campaignId, enteredAt: new Date(), leadId, stepId: randomUUID() },
+  });
+}
+
 async function call(
   user: SessionTestUser,
   ids: TargetIds,
@@ -257,6 +265,8 @@ describe("who may call the routes of an organization (integration)", () => {
         await failSending(ids);
       } else if (route.path === `${SEQUENCE_PATH}/status`) {
         await startSequenceOf(ids);
+      } else if ([LEAD_SEQUENCE_PATH, `${SEQUENCE_PATH}/leads/{leadId}`].includes(route.path)) {
+        await enterSequence(ids);
       }
 
       await expect(call(owner, ids, route)).resolves.toMatchObject({ status: httpStatus.OK });

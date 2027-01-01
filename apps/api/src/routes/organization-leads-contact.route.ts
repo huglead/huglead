@@ -55,12 +55,11 @@ export const organizationLeadsContactHandler: RouteHandler<
 > = async (c) => {
   const { leadId, organizationId } = c.req.valid("param");
   const edits = c.req.valid("json");
-  await requirePaidOrganizationActionOf("decideLeads", organizationId, requireUser(c).id);
+  const { id: userId } = requireUser(c);
+  await requirePaidOrganizationActionOf("decideLeads", organizationId, userId);
+  const data = await leadService.editContact({ leadId, organizationId, userId }, edits);
 
-  return c.json(
-    { success: true, data: await leadService.editContact(organizationId, leadId, edits) },
-    httpStatus.OK,
-  );
+  return c.json({ success: true, data }, httpStatus.OK);
 };
 
 export const organizationLeadsContactLookupRoute = createRoute({
@@ -100,12 +99,11 @@ export const organizationLeadsContactLookupHandler: RouteHandler<
 > = async (c) => {
   const { leadId, organizationId } = c.req.valid("param");
   const details = c.req.valid("json");
-  await requirePaidOrganizationActionOf("decideLeads", organizationId, requireUser(c).id);
+  const { id: userId } = requireUser(c);
+  await requirePaidOrganizationActionOf("decideLeads", organizationId, userId);
+  const data = await leadService.findContact({ leadId, organizationId, userId }, details);
 
-  return c.json(
-    { success: true, data: await leadService.findContact(organizationId, leadId, details) },
-    httpStatus.OK,
-  );
+  return c.json({ success: true, data }, httpStatus.OK);
 };
 
 export const organizationLeadsRemoveContactRoute = createRoute({
@@ -128,10 +126,9 @@ export const organizationLeadsRemoveContactHandler: RouteHandler<
   AppEnv
 > = async (c) => {
   const { leadId, organizationId } = c.req.valid("param");
-  await requirePaidOrganizationActionOf("decideLeads", organizationId, requireUser(c).id);
+  const { id: userId } = requireUser(c);
+  await requirePaidOrganizationActionOf("decideLeads", organizationId, userId);
+  const data = await leadService.removeContact({ leadId, organizationId, userId });
 
-  return c.json(
-    { success: true, data: await leadService.removeContact(organizationId, leadId) },
-    httpStatus.OK,
-  );
+  return c.json({ success: true, data }, httpStatus.OK);
 };

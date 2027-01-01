@@ -5,7 +5,7 @@ import { isUnipileSetUp } from "../engine/vendors/unipile.js";
 import { requireUser } from "../lib/context.js";
 import type { AppEnv } from "../lib/factory.js";
 import { isFeatureOn } from "../lib/feature-flags.js";
-import type { LeadViewer } from "../services/lead-message.service.js";
+import type { LeadViewer } from "../services/requested-lead.js";
 import {
   type OrganizationMembershipWithAccess,
   requireOrganizationMembershipForShellOf,

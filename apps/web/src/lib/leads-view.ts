@@ -10,7 +10,7 @@ import {
   type LeadActivity,
   type LeadListDto,
   type LeadSort,
-  type LeadStatus,
+  type ShownLeadStatus,
   type SignalSource,
   type SortDirection,
 } from "@huglead/shared/dtos";
@@ -28,7 +28,7 @@ export interface LeadsView extends LeadOrder {
   scores: readonly AiScoreLevel[];
   search: string;
   sources: readonly SignalSource[];
-  statuses: readonly LeadStatus[];
+  statuses: readonly ShownLeadStatus[];
 }
 
 type LeadListQuery = Record<string, string> & Partial<{ dir: SortDirection; sort: LeadSort }>;
@@ -56,6 +56,11 @@ export const clearedLeadFilters = {
   statuses: [],
 } satisfies Partial<LeadsView>;
 
+/** What the list says about a lead, in the order that they go through it. */
+export const shownLeadStatuses: readonly ShownLeadStatus[] = LeadStatusSchema.options.flatMap(
+  (status) => (status === "ready" ? [status, "in_sequence"] : [status]),
+);
+
 const CampaignIdSchema = z.uuid();
 const PageSchema = z.coerce.number().int().positive().catch(1);
 const WORKING_ACTIVITIES: ReadonlySet<LeadActivity> = new Set(["reading_website", "searching"]);
@@ -81,7 +86,7 @@ export function readLeadsView(params: Pick<URLSearchParams, "get">): LeadsView {
     search: (params.get("q") ?? "").slice(0, leadSearch.MAX_LENGTH).trim(),
     sort,
     sources: knownValues(SignalSourceSchema.options, params.get("source")),
-    statuses: knownValues(LeadStatusSchema.options, params.get("status")),
+    statuses: knownValues(shownLeadStatuses, params.get("status")),
   };
 }
 
@@ -140,11 +145,28 @@ export function showsSeveralCampaigns(
   return hasSeveralCampaigns(list) && campaigns.length !== 1;
 }
 
-export function hasLeads({ counts }: Pick<LeadListDto, "counts">): boolean {
-  return LeadStatusSchema.options.some((status) => counts[status] > 0);
+type StatusCounts = Readonly<Record<ShownLeadStatus, number>>;
+
+/** Leads on a step of a sequence are in no other count, so all of these add up. */
+export function everyStatusCount({
+  counts,
+  inSequence,
+}: Pick<LeadListDto, "counts" | "inSequence">): StatusCounts {
+  return { ...counts, in_sequence: inSequence?.count ?? 0 };
 }
 
-export function shownLeadStatus({ statuses }: Pick<LeadsView, "statuses">): LeadStatus | null {
+export function matchingStatusCount({
+  inSequence,
+  matching,
+}: Pick<LeadListDto, "inSequence" | "matching">): StatusCounts {
+  return { ...matching, in_sequence: inSequence?.matching ?? 0 };
+}
+
+export function hasLeads(list: Pick<LeadListDto, "counts" | "inSequence">): boolean {
+  return Object.values(everyStatusCount(list)).some((count) => count > 0);
+}
+
+export function shownLeadStatus({ statuses }: Pick<LeadsView, "statuses">): ShownLeadStatus | null {
   const [first = null, second] = statuses;
   return second === undefined ? first : null;
 }
@@ -153,15 +175,14 @@ export function isFindingLeads({ activity, counts }: LeadListDto): boolean {
   return WORKING_ACTIVITIES.has(activity) || counts.new > 0;
 }
 
-export function countFoundLeads(counts: LeadListDto["counts"]): number {
-  return foundLeadStatuses.reduce((sum, status) => sum + counts[status], 0);
+export function countFoundLeads(counts: StatusCounts): number {
+  return foundLeadStatuses.reduce((sum, status) => sum + counts[status], counts.in_sequence);
 }
 
 export function leadStatusTabs(
-  { counts }: Pick<LeadListDto, "counts">,
+  list: Pick<LeadListDto, "counts" | "inSequence">,
   { statuses }: Pick<LeadsView, "statuses">,
-): LeadStatus[] {
-  return LeadStatusSchema.options.filter(
-    (status) => counts[status] > 0 || statuses.includes(status),
-  );
+): ShownLeadStatus[] {
+  const counts = everyStatusCount(list);
+  return shownLeadStatuses.filter((status) => counts[status] > 0 || statuses.includes(status));
 }

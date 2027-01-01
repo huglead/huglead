@@ -15,8 +15,6 @@ import {
   ActionHint,
   Button,
   ButtonIcon,
-  CloseButton,
-  cn,
   Heading,
   Stepper,
   Text,
@@ -26,6 +24,7 @@ import { useCallback, useEffect, useRef } from "react";
 import type { SequenceDesk } from "../../../hooks/useSequenceDesk";
 import { cardButton } from "../../../lib/sequence-focus";
 import { Note } from "../../Note";
+import { CanvasPanel } from "./CanvasPanel";
 import { StepTexts } from "./StepTexts";
 import { StepTile } from "./StepTile";
 
@@ -75,25 +74,51 @@ export function StepPanel({
   }, [fixingField, id]);
 
   return (
-    <aside
-      aria-label={name}
-      className={cn(
-        "absolute top-3 right-3 z-20 flex max-h-[calc(100%-1.5rem)] w-[min(23.5rem,50%-0.75rem)]",
-        "flex-col overflow-hidden rounded-dialog bg-bg-dialog shadow-popover outline-none",
-        "animate-panel-in max-sm:inset-x-0 max-sm:top-auto max-sm:bottom-0 max-sm:h-[62%]",
-        "max-sm:max-h-none max-sm:w-auto max-sm:rounded-b-none",
-      )}
+    <CanvasPanel
+      footer={
+        <>
+          <ActionHint hint="Delete">
+            <ButtonIcon
+              aria-label="Delete"
+              onClick={() => desk.deleteStep(id)}
+              size="base"
+              variant="danger-hover"
+            >
+              <TrashIcon />
+            </ButtonIcon>
+          </ActionHint>
+          <ActionHint hint={reason ?? "Duplicate"}>
+            <ButtonIcon
+              aria-label="Duplicate"
+              onClick={() => {
+                if (reason === null) {
+                  desk.duplicate(id);
+                }
+              }}
+              size="base"
+              softDisabled={reason !== null}
+            >
+              <DocumentDuplicateIcon />
+            </ButtonIcon>
+          </ActionHint>
+          <Button className="ml-auto" onClick={close}>
+            Done
+          </Button>
+        </>
+      }
+      header={
+        <>
+          <StepTile type={type} />
+          <Heading className="min-w-0 flex-1 truncate text-base/5.5" level={2}>
+            {name}
+          </Heading>
+        </>
+      }
+      label={name}
+      onClose={close}
       ref={panelRef}
-      tabIndex={-1}
     >
-      <header className="flex shrink-0 items-center gap-3 py-3 pr-3 pl-4">
-        <StepTile type={type} />
-        <Heading className="min-w-0 flex-1 truncate text-base/5.5" level={2}>
-          {name}
-        </Heading>
-        <CloseButton onClick={close} />
-      </header>
-      <div className="flex min-h-0 scrollbar-subtle flex-1 flex-col gap-5 overflow-y-auto px-4 pt-1 pb-4.5">
+      <div className="flex flex-col gap-5">
         {misplaced === undefined ? null : <Note tone="danger">{misplaced.text}</Note>}
         <StepTexts
           desk={desk}
@@ -123,35 +148,6 @@ export function StepPanel({
           </div>
         ) : null}
       </div>
-      <footer className="flex shrink-0 items-center gap-1 border-t border-border bg-bg-dialog-footer px-3 py-2.5">
-        <ActionHint hint="Delete">
-          <ButtonIcon
-            aria-label="Delete"
-            onClick={() => desk.deleteStep(id)}
-            size="base"
-            variant="danger-hover"
-          >
-            <TrashIcon />
-          </ButtonIcon>
-        </ActionHint>
-        <ActionHint hint={reason ?? "Duplicate"}>
-          <ButtonIcon
-            aria-label="Duplicate"
-            onClick={() => {
-              if (reason === null) {
-                desk.duplicate(id);
-              }
-            }}
-            size="base"
-            softDisabled={reason !== null}
-          >
-            <DocumentDuplicateIcon />
-          </ButtonIcon>
-        </ActionHint>
-        <Button className="ml-auto" onClick={close}>
-          Done
-        </Button>
-      </footer>
-    </aside>
+    </CanvasPanel>
   );
 }

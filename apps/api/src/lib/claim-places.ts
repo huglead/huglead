@@ -22,6 +22,8 @@ export interface ClaimedPlaces {
   value: string;
 }
 
+export const NO_PLACES: ClaimedPlaces = { keys: [], value: "" };
+
 const SEPARATOR = "|";
 
 function placeKeys({ count, key }: PlaceLimit): string[] {

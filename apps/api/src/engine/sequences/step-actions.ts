@@ -16,6 +16,7 @@ import type { ConnectSequenceStep } from "@huglead/storage-values";
 import {
   type ClaimedPlaces,
   claimPlaces,
+  NO_PLACES,
   placeFreesAt,
   type PlaceLimit,
   releasePlaces,
@@ -38,7 +39,6 @@ import {
   backInLine,
   connectionOf,
   failureFrom,
-  NO_PLACES,
   NoPlaceError,
   NOT_REACHED,
   type Outcome,
@@ -145,7 +145,7 @@ async function invite(
   const { leadMessage } = repositories;
   const place = { leadId: lead.id, sendingAccountId: account.id };
   const previous = await leadMessage.findRequest(place);
-  await pressFirst({
+  const pressed = await pressFirst({
     account,
     leadStepId: step.id,
     message: {
@@ -162,6 +162,12 @@ async function invite(
     previous,
     userId: sequence.senderId,
   });
+
+  if (pressed === "refused" && !(await repositories.sequenceLead.isOnStep(step))) {
+    await releasePlaces(places);
+    return backInLine();
+  }
+
   await repositories.leadStep.savePerson(lead.id);
   const request = await leadMessage.findRequest(place);
 

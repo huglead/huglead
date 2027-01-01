@@ -133,14 +133,18 @@ export type {
 } from "./sending.validator.js";
 export {
   ChangeSequenceBodySchema,
+  LeadSequenceBodySchema,
   PickSequenceBodySchema,
+  SequencePeopleQuerySchema,
   SequenceStatusBodySchema,
   SequenceVersionBodySchema,
   StartSequenceBodySchema,
 } from "./sequence.validator.js";
 export type {
   ChangeSequenceBody,
+  LeadSequenceBody,
   PickSequenceBody,
+  SequencePeopleQuery,
   SequenceStatusBody,
   SequenceVersionBody,
   StartSequenceBody,

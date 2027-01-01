@@ -80,6 +80,7 @@ export const accountQueryParams = {
 
 export const campaignQueryParams = {
   CAMPAIGN: "campaign",
+  LEAD: "lead",
 } as const;
 
 export const authQueryParams = {

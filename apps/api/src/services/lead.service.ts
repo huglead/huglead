@@ -5,7 +5,6 @@ import {
   foundLeadStatuses,
   type LeadGrade,
   type LeadMatchInput,
-  type LeadStatus,
   LeadStatus as leadStatuses,
   type LeadUpdate,
   type LeadWithContext,
@@ -30,7 +29,9 @@ import type {
   MarkLeadSentBody,
   OpenLeadBody,
   RejectLeadBody,
+  SequencePersonDto,
   SettableLeadStatus,
+  ShownLeadStatus,
   SortDirection,
 } from "@huglead/shared/dtos";
 import type { EditLeadContactBody } from "@huglead/shared/validators";
@@ -77,18 +78,20 @@ import { removedProfilesOf } from "../engine/person.js";
 import { setupIssueOf } from "../engine/preview/setup-failure.js";
 import { areFirstSearchesRunning } from "../engine/profile/searches.js";
 import { refreshLeadKeys } from "../engine/refresh-lead-keys.js";
+import { takeOver } from "../engine/sequences/take-over.js";
 import { setLeadStatus } from "../engine/set-status.js";
 import { shownSignalText } from "../engine/sources/engagement.js";
 import { cleanUntrustedField, cleanUntrustedText } from "../engine/untrusted-text.js";
-import { requestedLead } from "./requested-lead.js";
+import { isSequenceOn } from "../lib/feature-flags.js";
+import { isOnSequenceStep, sequenceFieldOf } from "./lead-sequence.js";
+import { type LeadViewer, requestedLead } from "./requested-lead.js";
 
 const PAGE_SIZE = 25;
+const EVERY_FOUND_STATUS: readonly ShownLeadStatus[] = [...foundLeadStatuses, "in_sequence"];
 const SIGNAL_TEXT_MAX_LENGTH = 2000;
 
-export interface DecidableLead {
+export interface DecidableLead extends LeadViewer {
   isPreview: boolean;
-  leadId: string;
-  organizationId: string;
 }
 
 interface LeadListInput {
@@ -100,8 +103,11 @@ interface LeadListInput {
   search: string;
   sort: LeadSort;
   sources: readonly SignalSource[];
-  statuses: readonly LeadStatus[];
+  statuses: readonly ShownLeadStatus[];
+  userId: string;
 }
+
+type ShownLeadCounts = Record<ShownLeadStatus, number>;
 
 function activityOf(
   product: Product | null,
@@ -142,6 +148,21 @@ function campaignOf(
   return campaign === undefined ? { id: campaignId, name: "" } : toLeadCampaign(campaign);
 }
 
+export function toSequencePerson(
+  lead: LeadWithContext,
+  company: Company | undefined,
+): SequencePersonDto {
+  return {
+    id: lead.id,
+    name: leadTitleOf(lead, company),
+    photoUrl: shownPersonOf(lead).avatarUrl,
+    role: leadPositionOf(lead, company),
+    company: leadCompanyOf(lead, company),
+    companyLogoUrl: company?.logoUrl ?? null,
+    hasPerson: hasPerson(lead),
+  };
+}
+
 function toLeadHead(
   lead: LeadWithContext,
   grades: readonly LeadGrade[],
@@ -149,17 +170,11 @@ function toLeadHead(
   company: Company | undefined,
 ): LeadHeadDto {
   return {
-    id: lead.id,
+    ...toSequencePerson(lead, company),
     campaign: campaignOf(lead, campaigns),
     status: lead.status,
     score: lead.topScore,
     foundAt: lead.createdAt.toISOString(),
-    name: leadTitleOf(lead, company),
-    photoUrl: shownPersonOf(lead).avatarUrl,
-    role: leadPositionOf(lead, company),
-    company: leadCompanyOf(lead, company),
-    companyLogoUrl: company?.logoUrl ?? null,
-    hasPerson: hasPerson(lead),
     whyNow: whyNowOf(lead, grades),
     rejectionCode: lead.rejectionCode,
     rejectionReason: cleanUntrustedField(lead.rejectionReason),
@@ -192,7 +207,7 @@ export function toLeadSummary(
   };
 }
 
-function toLeadSignal(signal: Signal, grade?: LeadGrade): LeadSignalDto {
+export function toLeadSignal(signal: Signal, grade?: LeadGrade): LeadSignalDto {
   const { id, kind, postedAt, source, url } = signal;
 
   return {
@@ -241,6 +256,7 @@ interface LeadExtras {
   campaigns: readonly Campaign[];
   contact: Pick<LeadDetailsDto, "contact" | "contactSearch">;
   draft: DueDraft;
+  sequence: Pick<LeadDetailsDto, "sequence">;
   template: OwnTemplate | null;
 }
 
@@ -256,7 +272,7 @@ function toLeadDetails(
   lead: LeadWithContext,
   grades: readonly LeadGrade[],
   company: Company | undefined,
-  { campaigns, contact, draft: { state: draft, tasks }, template }: LeadExtras,
+  { campaigns, contact, draft: { state: draft, tasks }, sequence, template }: LeadExtras,
 ): LeadDetailsDto {
   const inUse = messagesInUse(lead, company, template);
   const messages = toLeadMessages(lead, inUse);
@@ -273,9 +289,28 @@ function toLeadDetails(
       ? messages.filter(({ channel }) => !tasks.some((task) => task.channel === channel))
       : messages,
     profiles: profilesOf(lead),
+    ...sequence,
     signals: signalsOf(lead, grades),
     templateIssue: inUse.issue,
   };
+}
+
+/** Counts the leads on a step of a sequence apart for who sees sequences, and nowhere else. */
+async function countLeads(
+  match: LeadMatchInput,
+  setsSequencesApart: boolean,
+): Promise<ShownLeadCounts> {
+  return setsSequencesApart
+    ? repositories.lead.countShown(match)
+    : { ...(await repositories.lead.countMatching(match)), in_sequence: 0 };
+}
+
+async function idsInSequence(leads: readonly LeadWithContext[]): Promise<ReadonlySet<string>> {
+  return new Set(await repositories.lead.listInSequence(leads.map(({ id }) => id)));
+}
+
+function everyLeadOf(organizationId: string): LeadMatchInput {
+  return { campaignIds: [], organizationId, scores: [], search: null, sources: [] };
 }
 
 function withoutContact(lead: LeadDetailsDto): LeadDetailsDto {
@@ -294,10 +329,12 @@ function withoutContact(lead: LeadDetailsDto): LeadDetailsDto {
 }
 
 export class LeadService {
-  public async find(organizationId: string, leadId: string): Promise<LeadDetailsDto> {
-    const [lead, products] = await Promise.all([
+  public async find(viewer: LeadViewer): Promise<LeadDetailsDto> {
+    const { leadId, organizationId } = viewer;
+    const [lead, products, sequence] = await Promise.all([
       requestedLead(organizationId, leadId),
       listCampaignsOfOrganization(organizationId),
+      sequenceFieldOf(viewer),
     ]);
     const [grades, companies, templates, draft] = await Promise.all([
       repositories.signalGrade.listShownByLeads([lead]),
@@ -313,26 +350,28 @@ export class LeadService {
       campaigns: products.map(({ rows }) => rows.campaign),
       contact,
       draft,
+      sequence,
       template: templates.get(lead.campaignId) ?? null,
     });
   }
 
-  public async open(
-    organizationId: string,
-    leadId: string,
-    { retry: isRetry }: OpenLeadBody,
-  ): Promise<LeadDetailsDto> {
+  public async open(viewer: LeadViewer, { retry: isRetry }: OpenLeadBody): Promise<LeadDetailsDto> {
+    const { leadId, organizationId, userId } = viewer;
     const lead = await requestedLead(organizationId, leadId);
-    await Promise.all([requestDraft(lead, { isRetry }), requestCompanyBrand(lead)]);
-    return this.find(organizationId, leadId);
+    const isWrittenTo = (await isSequenceOn(userId)) && (await isOnSequenceStep(leadId));
+    await Promise.all([
+      isWrittenTo ? null : requestDraft(lead, { isRetry }),
+      requestCompanyBrand(lead),
+    ]);
+    return this.find(viewer);
   }
 
   public async markSent(
-    organizationId: string,
-    leadId: string,
+    viewer: LeadViewer,
     { channel, text }: MarkLeadSentBody,
   ): Promise<LeadDetailsDto> {
-    const lead = await this.find(organizationId, leadId);
+    const { leadId, organizationId } = viewer;
+    const lead = await this.find(viewer);
 
     if (lead.status !== leadStatuses.ready) {
       return lead;
@@ -344,66 +383,57 @@ export class LeadService {
       outcome: "contacted",
       sentText: text,
     });
-    return this.find(organizationId, leadId);
+    await takeOver(viewer);
+    return this.find(viewer);
   }
 
   public async reject(
-    { isPreview, leadId, organizationId }: DecidableLead,
+    decidable: DecidableLead,
     rejection: RejectLeadBody,
   ): Promise<LeadDetailsDto> {
-    await rejectLead(organizationId, leadId, rejection);
-    const lead = await this.find(organizationId, leadId);
+    await rejectLead(decidable.organizationId, decidable.leadId, rejection);
+    await takeOver(decidable);
+    const lead = await this.find(decidable);
 
-    return isPreview ? withoutContact(lead) : lead;
+    return decidable.isPreview ? withoutContact(lead) : lead;
   }
 
-  public async undoRejection({
-    isPreview,
-    leadId,
-    organizationId,
-  }: DecidableLead): Promise<LeadDetailsDto> {
+  public async undoRejection(decidable: DecidableLead): Promise<LeadDetailsDto> {
+    const { isPreview, leadId, organizationId } = decidable;
     await undoOutcome(organizationId, leadId, "rejected", { continuesWork: !isPreview });
-    const lead = await this.find(organizationId, leadId);
+    const lead = await this.find(decidable);
 
     return isPreview ? withoutContact(lead) : lead;
   }
 
-  public async undoSent(organizationId: string, leadId: string): Promise<LeadDetailsDto> {
-    await undoOutcome(organizationId, leadId, "contacted");
-    return this.find(organizationId, leadId);
+  public async undoSent(viewer: LeadViewer): Promise<LeadDetailsDto> {
+    await undoOutcome(viewer.organizationId, viewer.leadId, "contacted");
+    return this.find(viewer);
   }
 
-  public async setStatus(
-    organizationId: string,
-    leadId: string,
-    status: SettableLeadStatus,
-  ): Promise<LeadDetailsDto> {
+  public async setStatus(viewer: LeadViewer, status: SettableLeadStatus): Promise<LeadDetailsDto> {
+    const { leadId, organizationId } = viewer;
     await requestedLead(organizationId, leadId);
 
     if (!(await setLeadStatus(organizationId, leadId, status))) {
       throw new HTTPException(httpStatus.CONFLICT, { message: errors.CONFLICT });
     }
 
-    return this.find(organizationId, leadId);
+    await takeOver(viewer);
+    return this.find(viewer);
   }
 
-  public async editContact(
-    organizationId: string,
-    leadId: string,
-    body: EditLeadContactBody,
-  ): Promise<LeadDetailsDto> {
+  public async editContact(viewer: LeadViewer, body: EditLeadContactBody): Promise<LeadDetailsDto> {
+    const { leadId, organizationId } = viewer;
     const lead = await requestedLead(organizationId, leadId);
     const { data } = await this.checkedEdit(lead, body);
     await this.saveContact(lead, data);
 
-    return this.find(organizationId, leadId);
+    return this.find(viewer);
   }
 
-  public async findContact(
-    organizationId: string,
-    leadId: string,
-    body: EditLeadContactBody,
-  ): Promise<LeadDetailsDto> {
+  public async findContact(viewer: LeadViewer, body: EditLeadContactBody): Promise<LeadDetailsDto> {
+    const { leadId, organizationId } = viewer;
     const stored = await requestedLead(organizationId, leadId);
     const { data, lead } = await this.checkedEdit(stored, body);
     const companies = await shownCompaniesOf([lead]);
@@ -415,16 +445,16 @@ export class LeadService {
     await this.saveContact(stored, data);
     await requestContactSearch(lead);
 
-    return this.find(organizationId, leadId);
+    return this.find(viewer);
   }
 
-  public async removeContact(organizationId: string, leadId: string): Promise<LeadDetailsDto> {
-    await rejectContact(await requestedLead(organizationId, leadId));
-    return this.find(organizationId, leadId);
+  public async removeContact(viewer: LeadViewer): Promise<LeadDetailsDto> {
+    await rejectContact(await requestedLead(viewer.organizationId, viewer.leadId));
+    return this.find(viewer);
   }
 
-  public async countWaiting(organizationId: string): Promise<number> {
-    const counts = await repositories.lead.countByStatus(organizationId);
+  public async countWaiting(organizationId: string, userId: string): Promise<number> {
+    const counts = await countLeads(everyLeadOf(organizationId), await isSequenceOn(userId));
     return counts.new + counts.ready;
   }
 
@@ -438,7 +468,9 @@ export class LeadService {
     sort,
     sources,
     statuses,
+    userId,
   }: LeadListInput): Promise<LeadListDto> {
+    const hasSequences = await isSequenceOn(userId);
     const match: LeadMatchInput = {
       campaignIds,
       organizationId,
@@ -448,33 +480,52 @@ export class LeadService {
     };
     const isNarrowed =
       match.search !== null || [campaignIds, scores, sources].some(({ length }) => length > 0);
-    const [products, counts, narrowed, searching] = await Promise.all([
+    const [products, everyLead, narrowed, searching] = await Promise.all([
       listCampaignsOfOrganization(organizationId),
-      repositories.lead.countByStatus(organizationId),
-      isNarrowed ? repositories.lead.countMatching(match) : null,
+      countLeads(everyLeadOf(organizationId), hasSequences),
+      isNarrowed ? countLeads(match, hasSequences) : null,
       areFirstSearchesRunning(organizationId),
     ]);
     const product = firstCampaignOf(products)?.rows.product ?? null;
     const campaigns = products.map(({ rows }) => rows.campaign);
-    const matching = narrowed ?? counts;
-    const shownStatuses = statuses.length === 0 ? foundLeadStatuses : statuses;
-    const total = shownStatuses.reduce((sum, status) => sum + matching[status], 0);
+    const { in_sequence: count, ...counts } = everyLead;
+    const { in_sequence: matchingInSequence, ...matching } = narrowed ?? everyLead;
+    const shownStatuses = statuses.length === 0 ? EVERY_FOUND_STATUS : statuses;
+    const total = shownStatuses.reduce((sum, status) => sum + (narrowed ?? everyLead)[status], 0);
     const shownPage = Math.min(page, Math.max(1, Math.ceil(total / PAGE_SIZE)));
     const leads = await repositories.lead.listPage({
       ...match,
       direction,
       limit: PAGE_SIZE,
+      setsSequencesApart: hasSequences,
       skip: (shownPage - 1) * PAGE_SIZE,
       sort,
       statuses: shownStatuses,
     });
-    const [grades, companies, templates, setupIssue] = await Promise.all([
+    const [grades, companies, templates, setupIssue, inSequence] = await Promise.all([
       repositories.signalGrade.listShownByLeads(leads),
       shownCompaniesOf(leads),
       ownTemplatesOf(products),
       product === null ? null : setupIssueOf(product),
+      hasSequences ? idsInSequence(leads) : null,
     ]);
     const gradesOf = Map.groupBy(grades, ({ leadId }) => leadId);
+    const toSummary = (lead: LeadWithContext): LeadSummaryDto => {
+      const summary = toLeadSummary(
+        lead,
+        gradesOf.get(lead.id) ?? [],
+        campaigns,
+        companies.get(lead.id),
+        templates.get(lead.campaignId),
+      );
+
+      if (inSequence === null) {
+        return summary;
+      }
+
+      const isInSequence = inSequence.has(lead.id);
+      return { ...summary, isInSequence, lacksMessage: summary.lacksMessage && !isInSequence };
+    };
 
     return {
       activity: activityOf(product, campaigns, searching),
@@ -482,15 +533,8 @@ export class LeadService {
       setupIssue,
       counts,
       matching,
-      leads: leads.map((lead) =>
-        toLeadSummary(
-          lead,
-          gradesOf.get(lead.id) ?? [],
-          campaigns,
-          companies.get(lead.id),
-          templates.get(lead.campaignId),
-        ),
-      ),
+      ...(hasSequences && { inSequence: { count, matching: matchingInSequence } }),
+      leads: leads.map(toSummary),
       page: shownPage,
       pageSize: PAGE_SIZE,
       total,

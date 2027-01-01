@@ -57,6 +57,12 @@ export {
   organizationCampaignSequenceUndoRoute,
 } from "./organization-campaign-sequence-history.route.js";
 export {
+  organizationCampaignSequenceLeadHandler,
+  organizationCampaignSequenceLeadRoute,
+  organizationCampaignSequencePeopleHandler,
+  organizationCampaignSequencePeopleRoute,
+} from "./organization-campaign-sequence-people.route.js";
+export {
   organizationCampaignSequencePickHandler,
   organizationCampaignSequencePickRoute,
 } from "./organization-campaign-sequence-pick.route.js";
@@ -254,6 +260,10 @@ export {
   organizationLeadsSendMessageHandler,
   organizationLeadsSendMessageRoute,
 } from "./organization-leads-send-message.route.js";
+export {
+  organizationLeadsSequenceHandler,
+  organizationLeadsSequenceRoute,
+} from "./organization-leads-sequence.route.js";
 export {
   organizationLeadsStatusHandler,
   organizationLeadsStatusRoute,

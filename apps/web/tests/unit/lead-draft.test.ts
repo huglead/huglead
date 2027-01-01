@@ -20,18 +20,28 @@ const OPENED: OpenRequest = { isRetry: false, status: "success" };
 
 describe("openPurposeOf", () => {
   it("opens a ready lead for its message, and one further along for its company", () => {
-    expect(openPurposeOf("ready")).toBe("message");
+    expect(openPurposeOf({ status: "ready" })).toBe("message");
     for (const status of ["contacted", "replied", "meeting", "won"] as const) {
-      expect(openPurposeOf(status)).toBe("company");
+      expect(openPurposeOf({ status })).toBe("company");
     }
   });
 
-  it.each(["new", "hidden", "rejected", undefined] as const)(
-    "never opens one that is %s",
-    (status) => {
-      expect(openPurposeOf(status)).toBeNull();
-    },
-  );
+  it("writes nothing for a lead on a step, until the sequence is over for them", () => {
+    const sequence = { campaignId: "studios", isRunning: true, turn: null };
+
+    expect(openPurposeOf({ sequence, status: "ready" })).toBe("company");
+    expect(openPurposeOf({ sequence: { ...sequence, isRunning: false }, status: "ready" })).toBe(
+      "message",
+    );
+  });
+
+  it.each(["new", "hidden", "rejected"] as const)("never opens one that is %s", (status) => {
+    expect(openPurposeOf({ status })).toBeNull();
+  });
+
+  it("waits until the lead is known", () => {
+    expect(openPurposeOf(undefined)).toBeNull();
+  });
 });
 
 describe("openedForOf", () => {

@@ -9,6 +9,7 @@ import {
   type RunningSequence,
 } from "@huglead/db";
 import { time } from "@huglead/shared/constants";
+import { ROOT_LINE } from "@huglead/shared/sequence";
 import { claimPlaces } from "../../lib/claim-places.js";
 import { reportError } from "../../lib/error-reporting.js";
 import { isSequenceOn } from "../../lib/feature-flags.js";
@@ -42,7 +43,7 @@ export async function takeReply(
   });
 
   if (campaignId === null) {
-    await repositories.sequenceLead.endReplied(leadId);
+    await repositories.sequenceLead.endReplied(leadId, { endLine: ROOT_LINE, endedAt: new Date() });
     return;
   }
 

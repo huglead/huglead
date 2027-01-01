@@ -24,7 +24,7 @@ export interface ChipMenuProps<Value extends string> {
   onPick: (value: Value) => void;
   options: ReadonlyArray<ChipMenuOption<Value>>;
   showsChevron?: boolean;
-  value: Value;
+  value: Value | null;
 }
 
 export function ChipMenu<Value extends string>({

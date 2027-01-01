@@ -43,6 +43,7 @@ describe("CampaignSequenceRepository on D1", () => {
 
     await expect(sequences().findByCampaignId("p_1")).resolves.toEqual({
       changeId,
+      isEditing: false,
       nextId: null,
       previousId: null,
       sender: null,
@@ -155,6 +156,7 @@ describe("CampaignSequenceRepository on D1", () => {
     const { changeId } = await seedRunning(d1.client, "2");
     await seedRunning(d1.client, "3");
     await seedRunning(d1.client, "4", { editingSince: NOW });
+    await expect(sequences().findByCampaignId("p_4")).resolves.toMatchObject({ isEditing: true });
     await seedRunning(d1.client, "5", { status: "paused" });
     await seedRunning(d1.client, "6", { senderId: null });
     await seedRunning(d1.client, "7");

@@ -51,6 +51,11 @@ export function roomBesidePanel({ height, width }: CanvasSize, isSheet: boolean)
     : { height, width: width - Math.min(PANEL_ROOM, width * PANEL_SHARE) };
 }
 
+/** A card, and what stands at its right side. */
+export interface FocusedCard extends Pick<PlacedStep, "height" | "x" | "y"> {
+  sideRoom?: number;
+}
+
 interface Extent {
   length: number;
   margin: number;
@@ -66,15 +71,27 @@ function scrolledTo({ length, margin, start }: Extent, at: number, room: number)
 }
 
 export function viewWith(
-  { height, x, y }: Pick<PlacedStep, "height" | "x" | "y">,
+  { height, sideRoom = 0, x, y }: FocusedCard,
   view: CanvasView,
   room: CanvasSize,
 ): CanvasView {
-  const across = { length: CARD_WIDTH, margin: SIDE_MARGIN, start: x - CARD_WIDTH / 2 };
+  const across = {
+    length: CARD_WIDTH + sideRoom,
+    margin: SIDE_MARGIN,
+    start: x - CARD_WIDTH / 2,
+  };
   const down = { length: height, margin: TOP_MARGIN, start: y };
 
   return {
     left: scrolledTo(across, view.left, room.width),
     top: Math.max(-FIRST_TOP, scrolledTo(down, view.top, room.height)),
+  };
+}
+
+/** In the middle of the room, for a card that somebody came straight to. */
+export function viewOn({ height, sideRoom = 0, x, y }: FocusedCard, room: CanvasSize): CanvasView {
+  return {
+    left: x + sideRoom / 2 - room.width / 2,
+    top: Math.max(-FIRST_TOP, y + height / 2 - room.height / 2),
   };
 }

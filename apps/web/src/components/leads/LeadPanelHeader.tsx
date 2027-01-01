@@ -9,7 +9,7 @@ import { useMediaQuery } from "../../hooks/useMediaQuery";
 import { aiScoreLevel } from "../../lib/ai-score";
 import type { ContactFormOpener } from "../../lib/contact-form";
 import { canEditDetails } from "../../lib/lead-contact";
-import { aiScoreLabels } from "../../lib/lead-labels";
+import { aiScoreLabels, type StatusOfLead } from "../../lib/lead-labels";
 import { leadPosition } from "../../lib/lead-position";
 import { oneLine } from "../../lib/one-line";
 import { UNDER_SM } from "../landing/landing-media";
@@ -25,7 +25,7 @@ interface LeadPanelHeaderProps {
   details: LeadDetailsDto | undefined;
   editRef: Ref<HTMLButtonElement>;
   isLoading: boolean;
-  lead: LeadHeadDto | undefined;
+  lead: (LeadHeadDto & StatusOfLead) | undefined;
   onClose: () => void;
   onEdit: (opener: ContactFormOpener) => void;
   onPickStatus: (leadId: string) => void;

@@ -14,6 +14,7 @@ import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 import { leadMessageService } from "../../src/services/index.js";
 import { SUBJECT, TEXT } from "../helpers/lead-email.js";
 import { writeFresh } from "../helpers/sequence-incoming.js";
+import { expectEverybodyCountedOnce } from "../helpers/sequence-people.js";
 import { addStep, stepsRightAway } from "../helpers/sequence-steps.js";
 import {
   bringTextLead,
@@ -25,6 +26,7 @@ import {
   replyByEmail,
   replyInChat,
   textsTo,
+  unlessSequenceSends,
   type SentText,
   type TextLead,
   type TextWorld,
@@ -202,8 +204,9 @@ class LeadStory {
       organizationId: lead.organizationId,
       userId: this.world.campaign.userId,
     };
+    const seen = { address, after: null, subject: SUBJECT, text: TEXT };
     await this.world.clock.run(
-      leadMessageService.sendEmail(viewer, { address, after: null, subject: SUBJECT, text: TEXT }),
+      unlessSequenceSends(async () => leadMessageService.sendEmail(viewer, seen)),
     );
 
     if (emailsTo(this.world, this.to).length > before) {
@@ -355,6 +358,7 @@ describe("a sequence with words, whatever people answer (integration)", () => {
           await world.clock.pass(hours * time.ONE_HOUR, 2 * time.ONE_HOUR);
           vi.restoreAllMocks();
           vi.spyOn(console, "log").mockReturnValue(undefined);
+          await expectEverybodyCountedOnce(world);
         }
 
         const until = Date.now() + DAYS_TO_FINISH * time.ONE_DAY;

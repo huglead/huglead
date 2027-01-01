@@ -2,17 +2,28 @@
 
 import type { CampaignDto, SequenceDto } from "@huglead/shared/dtos";
 import { channelsOf } from "@huglead/shared/sequence";
+import { useFreshPeople } from "../../../hooks/useFreshPeople";
+import { useLeadInSequence } from "../../../hooks/useLeadInSequence";
 import { useSending } from "../../../hooks/useSending";
 import { useSessionUser } from "../../../hooks/useSessionUser";
+import { useShownPeople } from "../../../hooks/useShownPeople";
+import { isMissing } from "../../../lib/api-response";
+import { peopleButton } from "../../../lib/sequence-focus";
+import { placeKey, placeOfLead } from "../../../lib/sequence-people";
 import { stillHeld } from "../../../lib/sequence-start";
+import { useActiveOrganization } from "../../../providers/ActiveOrganizationProvider";
+import { LeadInSequencePanel } from "./LeadInSequencePanel";
+import { PeoplePanel } from "./PeoplePanel";
 import { RunActions } from "./RunActions";
-import { SequenceCanvas } from "./SequenceCanvas";
+import { RunningCanvas } from "./RunningCanvas";
 import { SequenceFrame } from "./SequenceFrame";
 import { SequenceNotes } from "./SequenceNotes";
 
 interface StartedSequenceProps {
   campaign: CampaignDto;
   canManage: boolean;
+  countedAt: number;
+  onRecount: () => void;
   organizationId: string;
   sequence: SequenceDto;
 }
@@ -20,9 +31,13 @@ interface StartedSequenceProps {
 export function StartedSequence({
   campaign,
   canManage,
+  countedAt,
+  onRecount,
   organizationId,
   sequence,
 }: Readonly<StartedSequenceProps>) {
+  const { id: campaignId } = campaign;
+  const { slug } = useActiveOrganization();
   const user = useSessionUser();
   const { people, sender, status, steps } = sequence;
   const isOwn = sender !== null && sender.id === user?.id;
@@ -34,12 +49,30 @@ export function StartedSequence({
   const held = canSignIn ? stillHeld(sequence, sending) : sequence;
   const heldChannels = [...held.signedOut, ...held.unavailable];
   const isPaused = status === "paused";
+  const shown = useShownPeople(slug, campaignId);
+  const { place } = shown;
+  const found = useLeadInSequence({ campaignId, leadId: shown.leadId, organizationId });
+  const leadId = isMissing(found.error) ? null : shown.leadId;
+  const lead = leadId === null ? null : (found.data ?? null);
+  const shownSequence = { ...sequence, ...held };
+
+  useFreshPeople({ campaignId, organizationId }, countedAt);
+
+  const close = () => {
+    const left = lead === null ? place : placeOfLead(lead);
+    const hasFocus = document.activeElement?.closest("aside") != null;
+    shown.close();
+
+    if (hasFocus && left !== null) {
+      peopleButton(placeKey(left))?.focus({ preventScroll: true });
+    }
+  };
 
   return (
     <SequenceFrame
       actions={
         canManage ? (
-          <RunActions campaignId={campaign.id} organizationId={organizationId} status={status} />
+          <RunActions campaignId={campaignId} organizationId={organizationId} status={status} />
         ) : null
       }
       campaign={campaign}
@@ -47,7 +80,7 @@ export function StartedSequence({
       notes={
         isPaused || heldChannels.length > 0 ? (
           <SequenceNotes
-            campaignId={campaign.id}
+            campaignId={campaignId}
             canSignIn={canSignIn}
             held={held}
             isOwn={isOwn}
@@ -60,10 +93,42 @@ export function StartedSequence({
       }
       status={status}
     >
-      <SequenceCanvas
-        campaignId={campaign.id}
+      <RunningCanvas
+        campaignId={campaignId}
         heldOn={isPaused ? channelsOf(steps) : heldChannels}
+        isLeadOpen={leadId !== null}
+        lead={lead}
+        onPress={close}
+        onShow={(next) => {
+          shown.show(next);
+          onRecount();
+        }}
+        panel={
+          leadId === null ? (
+            place === null ? null : (
+              <PeoplePanel
+                leftLeadId={shown.leftLeadId}
+                list={{ campaignId, organizationId, place }}
+                onClose={close}
+                onOpen={shown.openLead}
+                sequence={shownSequence}
+              />
+            )
+          ) : (
+            <LeadInSequencePanel
+              isError={found.isError}
+              key={leadId}
+              lead={lead}
+              leadOfSequence={{ campaignId, leadId, organizationId }}
+              onBack={shown.back}
+              onClose={close}
+              onRetry={() => void found.refetch()}
+              sequence={shownSequence}
+            />
+          )
+        }
         people={people}
+        place={place}
         steps={steps}
       />
     </SequenceFrame>

@@ -230,8 +230,14 @@ describe("a new connection of an account", () => {
 });
 
 describe("the leads who accepted a member's request", () => {
-  const list = async (userId = "u_1", limit = 5) => {
-    const accepted = await connections().listAccepted({ limit, organizationId: "o_1", userId });
+  const list = async (userId = "u_1", limit = 5, leavesOutSequences = false) => {
+    const accepted = await connections().listAccepted({
+      leavesOutSequences,
+      limit,
+      organizationId: "o_1",
+      userId,
+    });
+
     return accepted.map(({ leadId }) => leadId);
   };
 
@@ -259,6 +265,21 @@ describe("the leads who accepted a member's request", () => {
     await expect(list()).resolves.toEqual(["l_2", "l_3", "l_1"]);
     await expect(list("u_1", 2)).resolves.toEqual(["l_2", "l_3"]);
     await expect(list("u_2")).resolves.toEqual([]);
+  });
+
+  it("leaves out whom a sequence goes on for, when asked to", async () => {
+    await seedReadyLead("l_2");
+    await seedAccepted("l_1", 1);
+    await seedAccepted("l_2", 2);
+    await d1.client.sequenceLead.createMany({
+      data: [
+        { campaignId: "p_1", enteredAt: NOW, leadId: "l_1", stepId: "step" },
+        { campaignId: "p_1", enteredAt: NOW, leadId: "l_2", outcome: "stopped" },
+      ],
+    });
+
+    await expect(list("u_1", 5, true)).resolves.toEqual(["l_2"]);
+    await expect(list()).resolves.toEqual(["l_2", "l_1"]);
   });
 
   it("leaves out who is only connected, and who isn't any more", async () => {

@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { canvasPlane, firstView, roomBesidePanel, viewWith } from "../../src/lib/sequence-canvas";
+import {
+  canvasPlane,
+  firstView,
+  roomBesidePanel,
+  viewOn,
+  viewWith,
+} from "../../src/lib/sequence-canvas";
 
 const SIZE = { height: 800, width: 1000 };
 
@@ -52,11 +58,27 @@ describe("viewWith", () => {
     expect(viewWith({ ...card, x: 600 }, view, SIZE).left).toBe(-248);
   });
 
+  it("shows the count beside the card too", () => {
+    const counted = { ...card, sideRoom: 64, x: 600 };
+
+    expect(viewWith(counted, view, SIZE).left).toBe(-184);
+    expect(viewOn(counted, SIZE).left).toBe(132);
+  });
+
   it("never goes above New lead", () => {
     expect(viewWith({ ...card, y: 0 }, view, SIZE).top).toBe(-28);
   });
 
   it("has the card in the middle when there is no room to spare", () => {
     expect(viewWith(card, view, { height: 100, width: 250 })).toEqual({ left: -125, top: 388 });
+  });
+});
+
+describe("viewOn", () => {
+  it("has the card in the middle, and nothing above New lead", () => {
+    const card = { height: 80, x: -100, y: 900 };
+
+    expect(viewOn(card, SIZE)).toEqual({ left: -600, top: 540 });
+    expect(viewOn({ ...card, y: 100 }, SIZE).top).toBe(-28);
   });
 });

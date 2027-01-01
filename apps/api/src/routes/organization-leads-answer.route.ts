@@ -44,6 +44,10 @@ export const organizationLeadsAnswerRoute = createRoute({
       description: "The conversation started from another member's account",
     },
     [httpStatus.NOT_FOUND]: organizationLeadConversationNotFoundResponse,
+    [httpStatus.CONFLICT]: {
+      content: { "application/json": { schema: ErrorResponseSchema } },
+      description: "Nothing was sent: a sequence sends to the lead right now (`SEQUENCE_SENDING`)",
+    },
     [httpStatus.SERVICE_UNAVAILABLE]: organizationSendingUnavailableResponse,
   },
 });

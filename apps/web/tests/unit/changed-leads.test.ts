@@ -8,6 +8,7 @@ import {
   withChangedLeads,
   type ChangedLead,
 } from "../../src/lib/changed-leads";
+import { leadDetailsFixture } from "../support/lead-preview-fixture";
 
 const BEFORE = 1;
 const CHANGE = 2;
@@ -112,6 +113,24 @@ describe("leads the founder just decided on", () => {
       rejected("fourth"),
       rejected("fifth"),
     ]);
+  });
+
+  it("says at once that a sequence has a lead, or no longer has them", () => {
+    const sequence = { campaignId: "studios", isRunning: true, turn: null };
+    const inSequence = { ...second, isInSequence: true };
+    const details = { ...leadDetailsFixture(), ...second };
+    const [started] = addChangedLead([], LISTED, { ...details, sequence }, CHANGE);
+    const [ended] = addChangedLead(
+      [],
+      { leads: [inSequence], start: 0 },
+      { ...details, sequence: { ...sequence, isRunning: false }, status: "contacted" },
+      CHANGE,
+    );
+    const [decided] = addChangedLead([], { leads: [inSequence], start: 0 }, inSequence, CHANGE);
+
+    expect(started?.lead).toMatchObject({ isInSequence: true, status: "ready" });
+    expect(ended?.lead).toMatchObject({ isInSequence: false, status: "contacted" });
+    expect(decided?.lead.isInSequence).toBe(true);
   });
 
   it("ignores a lead that is not in the list", () => {

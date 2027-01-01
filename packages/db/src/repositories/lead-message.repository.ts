@@ -13,7 +13,7 @@ import { type LeadMessage as LeadMessageRow, Prisma, type SendingAccount } from 
 import * as z from "zod";
 import { D1DateSchema, decodeJsonColumn } from "../d1-columns.js";
 import { NEVER_SENT } from "./never-sent.js";
-import { parseRawRows } from "./row-page.js";
+import { IdRowSchema, parseRawRows } from "./row-page.js";
 import { hasOpenReply, TEXT_TYPES } from "./running-sequence.js";
 
 const WITH_ACCOUNT = {
@@ -265,6 +265,19 @@ function isLeftBySequence(
   `;
 }
 
+/** An invitation of a sequence goes to nobody whom it was stopped for since the claim. */
+function isStillOnStep(leadStepId: string | null): Prisma.Sql {
+  return leadStepId === null
+    ? Prisma.empty
+    : Prisma.sql`
+        AND EXISTS (
+          SELECT 1 FROM "lead_step" t
+          JOIN "sequence_lead" q ON q."leadId" = t."leadId" AND q."stepId" = t."stepId"
+          WHERE t."id" = ${leadStepId}
+        )
+      `;
+}
+
 function mayBeSent(press: NewPress) {
   const { channel, leadId, leadStepId, organizationId, sequenceFreeSince } = press;
 
@@ -278,6 +291,7 @@ function mayBeSent(press: NewPress) {
         AND NOT (l."sentText" IS NOT NULL AND l."sentChannel" = ${channel})
     )
     AND ${isLeftBySequence(leadId, sequenceFreeSince, leadStepId)}
+    ${isStillOnStep(leadStepId)}
   `;
 }
 
@@ -494,6 +508,20 @@ export class LeadMessageRepository {
     `);
 
     return claimed > 0;
+  }
+
+  /** Whether a sequence is sending to the lead, so that nobody can write to them by hand. */
+  public async isHeldBySequence(
+    leadId: string,
+    { sequenceFreeSince }: ByHand,
+    tx: LeadMessageRepositoryParams = this.prisma,
+  ): Promise<boolean> {
+    const rows = await tx.$queryRaw(Prisma.sql`
+      SELECT "id" FROM "lead"
+      WHERE "id" = ${leadId} AND NOT (${isLeftBySequence(leadId, sequenceFreeSince)})
+    `);
+
+    return parseRawRows("isHeldBySequence", IdRowSchema, rows).length > 0;
   }
 
   /** Takes the text of a step, as long as the step is still claimed by the same job. */

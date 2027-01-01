@@ -29,6 +29,9 @@ const lines = {
 const linkedinSignedOut = "Your LinkedIn is signed out.";
 const messageChanged = "The message changed. Check it and send again.";
 
+export const SEQUENCE_IS_SENDING =
+  "Huglead is sending to this lead right now. Try again in a minute.";
+
 export const connectionLines = {
   asked: "They asked to connect. Accept it on LinkedIn first.",
 };

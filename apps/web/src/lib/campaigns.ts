@@ -78,6 +78,19 @@ export function campaignHref(path: string, campaignId: string | null): string {
     : `${path}?${new URLSearchParams({ [campaignQueryParams.CAMPAIGN]: campaignId }).toString()}`;
 }
 
+export function leadInSequenceHref(
+  organizationSlug: string,
+  campaignId: string,
+  leadId: string,
+): string {
+  const params = new URLSearchParams({
+    [campaignQueryParams.CAMPAIGN]: campaignId,
+    [campaignQueryParams.LEAD]: leadId,
+  });
+
+  return `${routes.organizationSequence(organizationSlug)}?${params.toString()}`;
+}
+
 export function chosenCampaign(
   campaigns: readonly CampaignDto[],
   requestedId: string | null,

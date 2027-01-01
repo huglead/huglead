@@ -10,13 +10,18 @@ import { useState } from "react";
 import { toast } from "sonner";
 import type { ChangeLead } from "../../hooks/useChangeLead";
 import { getErrorMessage } from "../../lib/api-response";
-import { leadStatusColors, leadStatusLabels } from "../../lib/lead-labels";
+import {
+  leadStatusColors,
+  leadStatusLabels,
+  shownStatusOf,
+  type StatusOfLead,
+} from "../../lib/lead-labels";
 import { LeadStatusChip } from "./LeadStatusChip";
 
 interface LeadStatusMenuProps {
   align?: ChipMenuProps<SettableLeadStatus>["align"];
   changeLead: ChangeLead;
-  lead: Pick<LeadHeadDto, "id" | "name" | "status">;
+  lead: Pick<LeadHeadDto, "id" | "name"> & StatusOfLead;
   onPick: (leadId: string) => void;
   showsChevron?: boolean;
 }
@@ -41,14 +46,16 @@ export function LeadStatusMenu({
   }
 
   const isSaving = picked !== null && statusOf("set_status") === "pending";
+  const isInSequence = !isSaving && shownStatusOf(lead) === "in_sequence";
   const status = isSaving ? picked : current.data;
+  const face = isInSequence ? "in_sequence" : status;
 
   return (
     <ChipMenu
       align={align}
       aria-label={`Status of ${lead.name}`}
       className={cn("z-10", isSaving ? "opacity-60" : "")}
-      color={leadStatusColors[status]}
+      color={leadStatusColors[face]}
       onPick={(next) => {
         setPicked(next);
         onPick(lead.id);
@@ -63,10 +70,10 @@ export function LeadStatusMenu({
       }}
       options={OPTIONS}
       showsChevron={showsChevron}
-      value={status}
+      value={isInSequence ? null : status}
     >
       <span className="sr-only">Status: </span>
-      {leadStatusLabels[status]}
+      {leadStatusLabels[face]}
     </ChipMenu>
   );
 }

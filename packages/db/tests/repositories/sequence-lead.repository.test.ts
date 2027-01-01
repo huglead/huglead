@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { LeadConnectionRepository } from "../../src/repositories/lead-connection.repository.js";
 import type { RunningSteps } from "../../src/repositories/running-sequence.js";
 import {
+  type SequenceEnding,
   SequenceLeadRepository,
   type SequencePosition,
 } from "../../src/repositories/sequence-lead.repository.js";
@@ -23,6 +24,7 @@ const d1 = useScratchPrisma();
 
 const FIRST: SequencePosition = { endLine: null, outcome: null, stepId: VISIT.id };
 const END: SequencePosition = { endLine: "root", outcome: "done", stepId: null };
+const LAST: SequenceEnding = { endLine: "root", endedAt: minutesFromNow(7) };
 
 let sequence: RunningSteps;
 
@@ -62,6 +64,7 @@ describe("who comes into a sequence", () => {
 
     await expect(leads().countNew("p_1")).resolves.toBe(3);
     await leads().enter(sequence, FIRST, NOW);
+    await expect(d1.client.sequenceLead.findFirst()).resolves.toMatchObject({ endedAt: null });
     await leads().enter(sequence, END, minutesFromNow(5));
 
     await expect(places()).resolves.toEqual({
@@ -98,6 +101,16 @@ describe("who comes into a sequence", () => {
     await expect(places()).resolves.toEqual({ connected: VISIT.id });
   });
 
+  it("is through at once without a step", async () => {
+    await seedReady(d1.client, "l_1");
+    await leads().enter(sequence, END, NOW);
+
+    await expect(d1.client.sequenceLead.findFirst()).resolves.toMatchObject({
+      ...END,
+      endedAt: NOW,
+    });
+  });
+
   it.each<[string, Prisma.CampaignSequenceUncheckedUpdateInput]>([
     ["is paused", { status: "paused" }],
     ["is being edited", { editingSince: NOW }],
@@ -107,7 +120,7 @@ describe("who comes into a sequence", () => {
     await changeSequence(data);
 
     await leads().enter(sequence, FIRST, NOW);
-    await leads().move(sequence, [{ ...END, from: VISIT.id, leadId: "l_1" }]);
+    await leads().move(sequence, [{ ...END, from: VISIT.id, leadId: "l_1" }], NOW);
 
     await expect(places()).resolves.toEqual({ l_1: VISIT.id });
   });
@@ -118,18 +131,21 @@ describe("moving on", () => {
     await seedAtStep(d1.client, "l_1");
     const next = { ...FIRST, from: VISIT.id, leadId: "l_1", stepId: EMAIL_WITH_MESSAGE.id };
 
-    await leads().move({ ...sequence, changeId: "older" }, [next]);
+    await leads().move({ ...sequence, changeId: "older" }, [next], NOW);
     await expect(places()).resolves.toEqual({ l_1: VISIT.id });
 
-    await leads().move(sequence, [next, { ...next, leadId: "gone" }]);
-    await leads().move(sequence, [{ ...END, from: VISIT.id, leadId: "l_1" }]);
+    await leads().move(sequence, [next, { ...next, leadId: "gone" }], NOW);
+    await leads().move(sequence, [{ ...END, from: VISIT.id, leadId: "l_1" }], NOW);
     await expect(places()).resolves.toEqual({ l_1: EMAIL_WITH_MESSAGE.id });
     await expect(leads().listWithoutStep({ campaignId: "p_1", limit: 5 })).resolves.toEqual([
       { leadId: "l_1", stepId: EMAIL_WITH_MESSAGE.id },
     ]);
 
-    await leads().move(sequence, [{ ...END, from: EMAIL_WITH_MESSAGE.id, leadId: "l_1" }]);
-    await expect(d1.client.sequenceLead.findFirst()).resolves.toMatchObject(END);
+    await leads().move(sequence, [{ ...END, from: EMAIL_WITH_MESSAGE.id, leadId: "l_1" }], NOW);
+    await expect(d1.client.sequenceLead.findFirst()).resolves.toMatchObject({
+      ...END,
+      endedAt: NOW,
+    });
     await expect(leads().listWithoutStep({ campaignId: "p_1", limit: 5 })).resolves.toEqual([]);
   });
 
@@ -143,18 +159,27 @@ describe("moving on", () => {
 
     await seedAtStep(d1.client, "thanked", { stepId: EMAIL_WITH_MESSAGE.id, type: "email" });
     await d1.client.lead.update({ where: { id: "thanked" }, data: { status: "replied" } });
-    await leads().stop({ behindReply: [EMAIL_WITH_MESSAGE.id], campaignId: "p_1" });
+    await leads().stop({ behindReply: [EMAIL_WITH_MESSAGE.id], campaignId: "p_1", ...LAST });
 
     const rows = await d1.client.sequenceLead.findMany({ orderBy: { leadId: "asc" } });
-    expect(rows.map(({ leadId, outcome, stepId }) => [leadId, stepId !== null, outcome])).toEqual([
-      ["contacted", true, null],
-      ["hidden", false, "stopped"],
-      ["meeting", false, "replied"],
-      ["ready", true, null],
-      ["rejected", false, "stopped"],
-      ["replied", false, "replied"],
-      ["thanked", true, null],
-      ["won", false, "stopped"],
+    const on = { endedAt: null, endLine: null, outcome: null, stoppedStepId: null };
+    const stopped = {
+      endedAt: LAST.endedAt,
+      endLine: null,
+      outcome: "stopped",
+      stepId: null,
+      stoppedStepId: VISIT.id,
+    };
+    const replied = { ...LAST, outcome: "replied", stepId: null, stoppedStepId: null };
+    expect(rows).toMatchObject([
+      { leadId: "contacted", ...on, stepId: VISIT.id },
+      { leadId: "hidden", ...stopped },
+      { leadId: "meeting", ...replied },
+      { leadId: "ready", ...on, stepId: VISIT.id },
+      { leadId: "rejected", ...stopped },
+      { leadId: "replied", ...replied },
+      { leadId: "thanked", ...on, stepId: EMAIL_WITH_MESSAGE.id },
+      { leadId: "won", ...stopped },
     ]);
   });
 
@@ -162,23 +187,30 @@ describe("moving on", () => {
     await seedAtStep(d1.client, "ended", { answer: "replied" });
     await seedAtStep(d1.client, "stopped", { answer: "replied" });
     await seedAtStep(d1.client, "moved", { answer: "replied", leftAt: NOW });
-    await leads().move(sequence, [{ ...END, from: VISIT.id, leadId: "ended" }]);
+    await leads().move(sequence, [{ ...END, from: VISIT.id, leadId: "ended" }], NOW);
     await d1.client.sequenceLead.update({
       where: { leadId: "stopped" },
       data: { outcome: "stopped", stepId: null },
     });
     const next = { ...FIRST, from: null, stepId: EMAIL_WITH_MESSAGE.id };
-    await leads().move(sequence, [
-      { ...next, leadId: "ended" },
-      { ...next, leadId: "stopped" },
-      { ...next, leadId: "moved" },
-    ]);
+    await leads().move(
+      sequence,
+      [
+        { ...next, leadId: "ended" },
+        { ...next, leadId: "stopped" },
+        { ...next, leadId: "moved" },
+      ],
+      NOW,
+    );
 
     await expect(places()).resolves.toEqual({
       ended: EMAIL_WITH_MESSAGE.id,
       moved: VISIT.id,
       stopped: null,
     });
+    await expect(
+      d1.client.sequenceLead.findUnique({ where: { leadId: "ended" } }),
+    ).resolves.toMatchObject({ endedAt: null });
   });
 
   it.each<[string, Partial<Prisma.LeadStepUncheckedCreateInput>[], string]>([
@@ -220,7 +252,7 @@ describe("moving on", () => {
     }
 
     const end = { ...END, from: VISIT.id, leadId: "l_1", outcome: "declined" } as const;
-    await leads().move(sequence, [end]);
+    await leads().move(sequence, [end], NOW);
     await expect(d1.client.sequenceLead.findFirst()).resolves.toMatchObject({ outcome });
   });
 
@@ -232,7 +264,7 @@ describe("moving on", () => {
     await d1.client.lead.update({ where: { id: "replied" }, data: { status: "replied" } });
     await seedAtStep(d1.client, "earlier");
     await seedMessageTo(d1.client, "earlier", { occurredAt: minutesFromNow(-1) });
-    await leads().stop({ behindReply: [], campaignId: "p_1" });
+    await leads().stop({ behindReply: [], campaignId: "p_1", ...LAST });
 
     await expect(places()).resolves.toEqual({
       earlier: VISIT.id,
@@ -250,33 +282,16 @@ describe("moving on", () => {
     await seedMessageTo(d1.client, "taken");
 
     await changeSequence({ editingSince: NOW });
-    await leads().endReplied("l_1");
+    await leads().endReplied("l_1", LAST);
     await expect(places()).resolves.toMatchObject({ l_1: VISIT.id });
 
     await changeSequence({ editingSince: null });
-    await leads().endReplied("l_1");
-    await leads().endReplied("taken");
+    await leads().endReplied("l_1", LAST);
+    await leads().endReplied("taken", LAST);
     await expect(places()).resolves.toEqual({ l_1: null, taken: VISIT.id });
     await expect(
       d1.client.sequenceLead.findUnique({ where: { leadId: "l_1" } }),
-    ).resolves.toMatchObject({ outcome: "replied" });
-  });
-
-  it("counts who is on each step and at each end", async () => {
-    await seedAtStep(d1.client, "l_1");
-    await seedAtStep(d1.client, "l_2");
-    await seedAtStep(d1.client, "l_3");
-    await leads().move(sequence, [{ ...END, from: VISIT.id, leadId: "l_3" }]);
-
-    const people = await leads().countPeople("p_1");
-
-    expect(people).toHaveLength(2);
-    expect(people).toEqual(
-      expect.arrayContaining([
-        { count: 2, endLine: null, stepId: VISIT.id },
-        { count: 1, endLine: "root", stepId: null },
-      ]),
-    );
+    ).resolves.toMatchObject({ ...LAST, outcome: "replied" });
   });
 
   it("goes with its lead", async () => {
@@ -285,6 +300,91 @@ describe("moving on", () => {
 
     await expect(d1.client.sequenceLead.count()).resolves.toBe(0);
     await expect(d1.client.leadStep.count()).resolves.toBe(0);
+  });
+});
+
+describe("ending it for one lead", () => {
+  const SOON = minutesFromNow(1);
+  const PRESS = { canUndoUntil: minutesFromNow(2), stoppedAt: SOON };
+  const STOPPED = {
+    endedAt: SOON,
+    endLine: null,
+    outcome: "stopped",
+    stepId: null,
+    stoppedStepId: VISIT.id,
+  };
+  const own = (leadId: string) => ({ leadId, organizationId: "o_1" });
+  const read = async () => d1.client.sequenceLead.findUnique({ where: { leadId: "l_1" } });
+
+  beforeEach(async () => {
+    await seedAtStep(d1.client, "l_1");
+  });
+
+  it("stops where they stand, once, and comes back to the same step in time", async () => {
+    const before = await d1.client.leadStep.findFirst();
+    await leads().stopByPress("l_1", PRESS);
+    await leads().stopByPress("l_1", { canUndoUntil: NOW, stoppedAt: NOW });
+    await expect(read()).resolves.toMatchObject({ ...STOPPED, canUndoUntil: PRESS.canUndoUntil });
+
+    await expect(leads().undoPress("l_1", PRESS.canUndoUntil)).resolves.toBe(false);
+    await expect(leads().undoPress("l_1", SOON)).resolves.toBe(true);
+    await expect(leads().undoPress("l_1", SOON)).resolves.toBe(false);
+    await expect(read()).resolves.toMatchObject({
+      canUndoUntil: null,
+      endedAt: null,
+      outcome: null,
+      stepId: VISIT.id,
+      stoppedStepId: null,
+    });
+    await expect(d1.client.leadStep.findFirst()).resolves.toEqual(before);
+  });
+
+  it("stays over once a member took over, whatever was pressed before", async () => {
+    await leads().takeOver({ leadId: "l_1", organizationId: "o_2" }, NOW);
+    await expect(read()).resolves.toMatchObject({ outcome: null, stepId: VISIT.id });
+
+    await leads().takeOver(own("l_1"), SOON);
+    await expect(read()).resolves.toMatchObject({ ...STOPPED, canUndoUntil: null });
+    await expect(leads().undoPress("l_1", SOON)).resolves.toBe(false);
+
+    await seedAtStep(d1.client, "l_2");
+    await leads().stopByPress("l_2", PRESS);
+    await leads().takeOver(own("l_2"), minutesFromNow(5));
+    await expect(leads().undoPress("l_2", SOON)).resolves.toBe(false);
+    await expect(
+      d1.client.sequenceLead.findUnique({ where: { leadId: "l_2" } }),
+    ).resolves.toMatchObject({ ...STOPPED, canUndoUntil: null });
+  });
+
+  it("isn't taken back once a member wrote to them", async () => {
+    await leads().stopByPress("l_1", PRESS);
+    await seedMessageTo(d1.client, "l_1");
+    await expect(leads().undoPress("l_1", SOON)).resolves.toBe(false);
+  });
+
+  it("changes nothing for who is through, or never came in", async () => {
+    await leads().move(sequence, [{ ...END, from: VISIT.id, leadId: "l_1" }], NOW);
+    await leads().takeOver(own("l_1"), SOON);
+    await leads().stopByPress("l_1", PRESS);
+    await expect(read()).resolves.toMatchObject({ ...END, endedAt: NOW });
+    await expect(leads().undoPress("l_2", SOON)).resolves.toBe(false);
+  });
+
+  it("is found for the lead's own organization alone", async () => {
+    await expect(leads().findByLead(own("l_1"))).resolves.toEqual({
+      campaignId: "p_1",
+      endedAt: null,
+      endLine: null,
+      enteredAt: NOW,
+      leadId: "l_1",
+      outcome: null,
+      stepId: VISIT.id,
+      stoppedStepId: null,
+    });
+    await expect(leads().findByLead({ leadId: "l_1", organizationId: "o_2" })).resolves.toBeNull();
+    await expect(leads().isOnStep({ leadId: "l_1", stepId: VISIT.id })).resolves.toBe(true);
+    await leads().takeOver(own("l_1"), SOON);
+    await expect(leads().isOnStep({ leadId: "l_1", stepId: VISIT.id })).resolves.toBe(false);
   });
 });
 

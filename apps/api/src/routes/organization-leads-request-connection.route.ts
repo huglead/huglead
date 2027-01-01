@@ -40,7 +40,9 @@ export const organizationLeadsRequestConnectionRoute = createRoute({
     [httpStatus.NOT_FOUND]: organizationLeadConversationNotFoundResponse,
     [httpStatus.CONFLICT]: {
       content: { "application/json": { schema: ErrorResponseSchema } },
-      description: "The profile isn't the one the caller saw. Nothing was sent",
+      description:
+        "Nothing was sent: the profile isn't the one the caller saw (`MESSAGE_CHANGED`), or a " +
+        "sequence sends to the lead right now (`SEQUENCE_SENDING`)",
     },
     [httpStatus.SERVICE_UNAVAILABLE]: organizationSendingUnavailableResponse,
   },

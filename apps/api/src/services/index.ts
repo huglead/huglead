@@ -28,6 +28,7 @@ import { PreviewService } from "./preview.service.js";
 import { ProductDraftService } from "./product-draft.service.js";
 import { ProductService } from "./product.service.js";
 import { SendingService } from "./sending.service.js";
+import { SequencePeopleService } from "./sequence-people.service.js";
 import { SequenceService } from "./sequence.service.js";
 import { storageService } from "./storage.service.js";
 import { UnipileWebhookService } from "./unipile-webhook.service.js";
@@ -87,6 +88,7 @@ export const productService = new ProductService({
     organizationService.nameAfterCompany(organizationId, companyName),
 });
 export const sendingService = new SendingService();
+export const sequencePeopleService = new SequencePeopleService();
 export const sequenceService = new SequenceService();
 export const unipileWebhookService = new UnipileWebhookService();
 const paddleAccountService = new PaddleAccountService(paddleProvider);

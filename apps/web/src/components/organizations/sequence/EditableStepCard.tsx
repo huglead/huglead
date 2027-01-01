@@ -6,7 +6,7 @@ import { sequenceStepDefinitions } from "@huglead/shared/sequence";
 import { ActionHint, Button, cn } from "@huglead/ui";
 import { memo, type PointerEvent } from "react";
 import type { SequenceDesk } from "../../../hooks/useSequenceDesk";
-import { CardHead, SequenceCard, type CardLook } from "./SequenceCard";
+import { CardHead, CardName, SequenceCard, type CardLook } from "./SequenceCard";
 import { StepMenu } from "./StepMenu";
 import { StepTile } from "./StepTile";
 import { TimingPopover } from "./TimingPopover";
@@ -89,9 +89,7 @@ export const EditableStepCard = memo(function EditableStepCard({
           variant="bare"
         >
           <StepTile type={type} />
-          <span className="min-w-0 flex-1 truncate text-card/5 font-semibold tracking-snug">
-            {name}
-          </span>
+          <CardName>{name}</CardName>
           {problem === null ? null : (
             <ActionHint className="text-danger" hint={problem}>
               <ExclamationCircleIcon aria-hidden="true" className="size-4.75" />

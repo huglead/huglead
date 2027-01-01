@@ -26,6 +26,10 @@ export const OrganizationCampaignParamsSchema = z.object({
   campaignId: z.uuid(),
 });
 
+export const OrganizationCampaignLeadParamsSchema = OrganizationCampaignParamsSchema.extend({
+  leadId: z.uuid(),
+});
+
 export const CampaignQuerySchema = z.object({
   campaign: z
     .uuid()
@@ -166,6 +170,13 @@ export const organizationSequenceNotFoundResponse = {
   description:
     "Not found: the organization, one the caller is a member of, the campaign, or the whole " +
     "feature, which isn't on for every user",
+} as const;
+
+export const organizationSequenceLeadNotFoundResponse = {
+  content: { "application/json": { schema: ErrorResponseSchema } },
+  description:
+    "Not found: the organization, one the caller is a member of, a lead who came into the " +
+    "sequence, or the whole feature, which isn't on for every user",
 } as const;
 
 export const organizationSequenceConflictResponse = {

@@ -8,6 +8,10 @@ export function addButton(placeId: string): HTMLElement | null {
   return document.querySelector(`[data-place="${CSS.escape(placeId)}"]`);
 }
 
+export function peopleButton(key: string): HTMLElement | null {
+  return document.querySelector(`[data-people="${CSS.escape(key)}"]`);
+}
+
 export function isTextField(target: EventTarget | null): boolean {
   return target instanceof Element && target.matches("input, textarea, select");
 }

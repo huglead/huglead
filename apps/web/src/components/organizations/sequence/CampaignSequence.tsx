@@ -34,6 +34,7 @@ export function CampaignSequence({
   const summary = sequenceSummaryOf(summaries, campaign.id);
   const {
     data: sequence,
+    dataUpdatedAt,
     isError,
     refetch,
   } = useSequence({ campaignId: campaign.id, enabled: !isLapsed, organizationId });
@@ -84,6 +85,8 @@ export function CampaignSequence({
       <StartedSequence
         campaign={campaign}
         canManage={canManage}
+        countedAt={dataUpdatedAt}
+        onRecount={() => void refetch()}
         organizationId={organizationId}
         sequence={sequence}
       />

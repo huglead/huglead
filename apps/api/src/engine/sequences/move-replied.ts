@@ -26,7 +26,7 @@ export async function moveReplied(sequence: RunningSequence): Promise<void> {
 
   const places = moves.map(({ from, leadId, ...stop }) => ({ ...positionAt(stop), from, leadId }));
   await leadStep.create(sequence, arrivalsOf(moves, now));
-  await sequenceLead.move(sequence, places);
+  await sequenceLead.move(sequence, places, now);
   await leadStep.closeReplied(
     replied.map(({ id }) => id),
     places,

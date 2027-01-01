@@ -106,5 +106,6 @@ export async function advance(sequence: RunningSequence): Promise<void> {
   await sequenceLead.move(
     sequence,
     moves.map(({ from, leadId, ...stop }) => ({ ...positionAt(stop), from, leadId })),
+    now,
   );
 }

@@ -1,11 +1,17 @@
-import type { LeadHeadDto } from "@huglead/shared/dtos";
 import { Chip } from "@huglead/ui";
-import { leadStatusColors, leadStatusLabels } from "../../lib/lead-labels";
+import {
+  leadStatusColors,
+  leadStatusLabels,
+  shownStatusOf,
+  type StatusOfLead,
+} from "../../lib/lead-labels";
 
 interface LeadStatusChipProps {
-  lead: Pick<LeadHeadDto, "status">;
+  lead: StatusOfLead;
 }
 
-export function LeadStatusChip({ lead: { status } }: Readonly<LeadStatusChipProps>) {
+export function LeadStatusChip({ lead }: Readonly<LeadStatusChipProps>) {
+  const status = shownStatusOf(lead);
+
   return <Chip color={leadStatusColors[status]}>{leadStatusLabels[status]}</Chip>;
 }

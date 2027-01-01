@@ -194,7 +194,7 @@ export interface LeadStepDelegate {
     where: Prisma.LeadStepWhereInput;
     omit: typeof WITHOUT_WAIT;
     orderBy: Prisma.LeadStepOrderByWithRelationInput[];
-    take: number;
+    take?: number;
   }): Promise<StoredStep[]>;
   updateMany(args: {
     where: Prisma.LeadStepWhereInput;
@@ -313,6 +313,20 @@ export class LeadStepRepository {
   ): Promise<LeadStep | null> {
     const step = await tx.leadStep.findFirst({ where: { id }, omit: WITHOUT_WAIT });
     return step === null ? null : toLeadStep(step);
+  }
+
+  /** Every step that a lead came to, in the order they came to them. */
+  public async listByLead(
+    leadId: string,
+    tx: LeadStepRepositoryParams = this.prisma,
+  ): Promise<LeadStep[]> {
+    const steps = await tx.leadStep.findMany({
+      where: { leadId },
+      omit: WITHOUT_WAIT,
+      orderBy: [{ arrivedAt: "asc" }, { id: "asc" }],
+    });
+
+    return steps.map(toLeadStep);
   }
 
   public async create(
@@ -596,7 +610,6 @@ export class LeadStepRepository {
       FROM "sending_account" a JOIN "lead_message" m ON m."sendingAccountId" = a."id"
       WHERE ${accountsOf(account)} AND m."occurredAt" > ${since} AND m."leadStepId" IS NULL
         AND m."direction" = ${LeadMessageDirection.outgoing}
-        AND m."kind" <> ${LeadMessageKind.answer}
         AND m."state" NOT IN (${Prisma.join(NEVER_SENT)})
     `);
 

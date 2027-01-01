@@ -71,14 +71,10 @@ export function SequenceFrame({
         </>
       }
     >
-      {notes === null ? (
-        children
-      ) : (
-        <div className="flex h-full flex-col">
-          <div className="shrink-0">{notes}</div>
-          <div className="relative min-h-0 flex-1">{children}</div>
-        </div>
-      )}
+      <div className="flex h-full flex-col">
+        {notes === null ? null : <div className="shrink-0">{notes}</div>}
+        <div className="relative min-h-0 flex-1">{children}</div>
+      </div>
     </AppCanvasPage>
   );
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import type { SequenceStep } from "@huglead/shared/dtos";
-import { sequenceLimits, type SequenceEntry, type SequenceProblem } from "@huglead/shared/sequence";
+import { sequenceLimits, type SequenceProblem } from "@huglead/shared/sequence";
 import { useLayoutEffect, useMemo, useRef, type ReactNode } from "react";
 import { useCanvasView, type CanvasFocus } from "../../../hooks/useCanvasView";
 import type { SequenceDesk } from "../../../hooks/useSequenceDesk";
@@ -10,12 +10,15 @@ import { useTextWidth } from "../../../hooks/useTextWidth";
 import {
   CARD_WIDTH,
   layoutSequence,
+  wireIdOf,
   type PlacedStep,
   type PlacedWire,
 } from "../../../lib/sequence-layout";
 import { wordsBefore } from "../../../lib/sequence-words";
 import { CanvasStage } from "./CanvasStage";
 import { EditableStepCard, MOVING_HELP_ID } from "./EditableStepCard";
+import { FirstCard } from "./FirstCard";
+import { PathPill } from "./PathPill";
 import type { CardLook } from "./SequenceCard";
 import { StepCopy } from "./StepCopy";
 import { StepGap } from "./StepGap";
@@ -35,10 +38,6 @@ interface SequenceTreeProps {
   steps: readonly SequenceStep[];
 }
 
-function placeIdOf({ index, line }: SequenceEntry): string {
-  return `${line}/${String(index)}`;
-}
-
 function focusOf(
   steps: readonly PlacedStep[],
   drag: StepDrag | null,
@@ -56,7 +55,7 @@ function focusOf(
   }
 
   const { entry, height, x, y } = placed;
-  return { height, key: drag === null ? entry.step.id : placeIdOf(entry), x, y };
+  return { height, key: drag === null ? entry.step.id : wireIdOf(entry), x, y };
 }
 
 function gapWidth({ fork, index, isEnd }: PlacedWire): number {
@@ -137,7 +136,7 @@ export function SequenceTree({
   };
 
   const gapAndCard = (wire: PlacedWire) => {
-    const placed = layout.steps.find(({ entry }) => placeIdOf(entry) === wire.id);
+    const placed = layout.steps.find(({ entry }) => wireIdOf(entry) === wire.id);
 
     return [
       isFull ? null : (
@@ -169,6 +168,7 @@ export function SequenceTree({
         {spoken}
       </p>
       <CanvasStage canvasRef={canvasRef} layout={layout} onPress={onPress} plane={plane}>
+        <FirstCard />
         {drag === null
           ? layout.wires.flatMap(gapAndCard)
           : layout.steps
@@ -178,6 +178,9 @@ export function SequenceTree({
                   drag.held.order.indexOf(other.entry.step.id),
               )
               .map(cardOf)}
+        {layout.pills.map((pill) => (
+          <PathPill key={pill.id} pill={pill} />
+        ))}
       </CanvasStage>
       {drag === null ? panel : null}
       <StepCopy drag={drag} ref={copyRef} steps={steps} />

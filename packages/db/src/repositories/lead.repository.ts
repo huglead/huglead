@@ -3,6 +3,7 @@ import type {
   LeadMessages,
   LeadStatus,
   RejectionCode,
+  ShownLeadStatus,
   SignalSource,
 } from "@huglead/storage-values";
 import {
@@ -11,6 +12,7 @@ import {
   LeadMessagesSchema,
   LeadStatusSchema,
   RejectionCodeSchema,
+  ShownLeadStatusSchema,
   SignalKind,
   SignalKindSchema,
 } from "@huglead/storage-values";
@@ -167,9 +169,11 @@ export interface LeadMatchInput {
 export interface LeadPageInput extends LeadMatchInput {
   direction: "asc" | "desc";
   limit: number;
+  /** Whether leads on a step of a sequence are listed as such, and not by their status. */
+  setsSequencesApart: boolean;
   skip: number;
   sort: LeadSort;
-  statuses: readonly LeadStatus[];
+  statuses: readonly ShownLeadStatus[];
 }
 
 interface CampaignCountInput {
@@ -347,17 +351,30 @@ const hasUncheckedLinksSql = Prisma.sql`(
 const CountRowsSchema = z.tuple([z.object({ count: z.number() })]);
 
 const StatusCountRowSchema = z.object({ status: LeadStatusSchema, leads: z.number() });
+const ShownCountRowSchema = z.object({ status: ShownLeadStatusSchema, leads: z.number() });
 const CampaignCountRowSchema = z.object({ campaignId: z.string(), leads: z.number() });
 
-const statusRanks: Record<LeadStatus, number> = {
+const NO_LEADS: Readonly<Record<LeadStatus, number>> = {
+  new: 0,
+  ready: 0,
+  contacted: 0,
+  replied: 0,
+  meeting: 0,
+  won: 0,
+  rejected: 0,
+  hidden: 0,
+};
+
+const statusRanks: Record<ShownLeadStatus, number> = {
   new: 0,
   ready: 1,
-  contacted: 2,
-  replied: 3,
-  meeting: 4,
-  won: 5,
-  rejected: 6,
-  hidden: 7,
+  in_sequence: 2,
+  contacted: 3,
+  replied: 4,
+  meeting: 5,
+  won: 6,
+  rejected: 7,
+  hidden: 8,
 };
 
 const signalKindRanks: Record<SignalKind, number> = {
@@ -386,16 +403,29 @@ const shownKindSql = Prisma.sql`coalesce(
   (SELECT s."kind" FROM "signal" s WHERE s."id" = l."topSignalId")
 )`;
 
+/** A lead on a step of a sequence, unless a paused one still has somebody who was decided on. */
+const isInSequenceSql = Prisma.sql`(
+  l."status" IN ('ready', 'contacted', 'replied', 'meeting')
+  AND EXISTS (
+    SELECT 1 FROM "sequence_lead" q WHERE q."leadId" = l."id" AND q."stepId" IS NOT NULL
+  )
+)`;
+
+function shownStatusSql(setsSequencesApart: boolean): Prisma.Sql {
+  return setsSequencesApart
+    ? Prisma.sql`iif(${isInSequenceSql}, 'in_sequence', l."status")`
+    : Prisma.sql`l."status"`;
+}
+
 const sortSql = {
   company: Prisma.sql`l."companyKey"`,
   contact: Prisma.sql`l."contactKey"`,
   found: Prisma.sql`l."createdAt"`,
   score: Prisma.sql`l."topScore"`,
   signal: rankSql(shownKindSql, signalKindRanks),
-  status: rankSql(Prisma.sql`l."status"`, statusRanks),
 };
 
-type LeadSort = keyof typeof sortSql;
+type LeadSort = keyof typeof sortSql | "status";
 
 const directionSql: Record<LeadPageInput["direction"], Prisma.Sql> = {
   asc: Prisma.sql`ASC`,
@@ -668,13 +698,15 @@ export class LeadRepository {
   }
 
   public async listPage(
-    { direction, limit, skip, sort, statuses, ...match }: LeadPageInput,
+    { direction, limit, setsSequencesApart, skip, sort, statuses, ...match }: LeadPageInput,
     tx: LeadRepositoryParams = this.prisma,
   ): Promise<LeadWithContext[]> {
+    const shown = shownStatusSql(setsSequencesApart);
+    const order = sort === "status" ? rankSql(shown, statusRanks) : sortSql[sort];
     const rows = await tx.$queryRaw(Prisma.sql`
       SELECT l."id" FROM "lead" l
-      WHERE ${matchSql(match)} AND l."status" IN (${Prisma.join([...statuses])})
-      ORDER BY ${sortSql[sort]} ${directionSql[direction]} NULLS LAST, l."createdAt" DESC, l."id" ASC
+      WHERE ${matchSql(match)} AND ${shown} IN (${Prisma.join([...statuses])})
+      ORDER BY ${order} ${directionSql[direction]} NULLS LAST, l."createdAt" DESC, l."id" ASC
       LIMIT ${limit} OFFSET ${skip}
     `);
 
@@ -868,16 +900,7 @@ export class LeadRepository {
     match: LeadMatchInput,
     tx: LeadRepositoryParams = this.prisma,
   ): Promise<Record<LeadStatus, number>> {
-    const counts: Record<LeadStatus, number> = {
-      new: 0,
-      ready: 0,
-      contacted: 0,
-      replied: 0,
-      meeting: 0,
-      won: 0,
-      rejected: 0,
-      hidden: 0,
-    };
+    const counts = { ...NO_LEADS };
     const counted = await tx.$queryRaw(Prisma.sql`
       SELECT l."status", count(*) AS "leads" FROM "lead" l
       WHERE ${matchSql(match)}
@@ -889,6 +912,39 @@ export class LeadRepository {
     }
 
     return counts;
+  }
+
+  /** Counts the leads on a step of a sequence apart, in none of the statuses. */
+  public async countShown(
+    match: LeadMatchInput,
+    tx: LeadRepositoryParams = this.prisma,
+  ): Promise<Record<ShownLeadStatus, number>> {
+    const counts = { ...NO_LEADS, in_sequence: 0 };
+    const counted = await tx.$queryRaw(Prisma.sql`
+      SELECT ${shownStatusSql(true)} AS "status", count(*) AS "leads" FROM "lead" l
+      WHERE ${matchSql(match)}
+      GROUP BY 1
+    `);
+
+    for (const { leads, status } of parseRawRows("countShown", ShownCountRowSchema, counted)) {
+      counts[status] = leads;
+    }
+
+    return counts;
+  }
+
+  /** Which of these leads are on a step of a sequence. */
+  public async listInSequence(
+    ids: readonly string[],
+    tx: LeadRepositoryParams = this.prisma,
+  ): Promise<string[]> {
+    const rows = await tx.$queryRaw(Prisma.sql`
+      SELECT l."id" FROM "lead" l
+      WHERE l."id" IN (SELECT "value" FROM json_each(${JSON.stringify(ids)}))
+        AND ${isInSequenceSql}
+    `);
+
+    return parseRawRows("listInSequence", IdRowSchema, rows).map(({ id }) => id);
   }
 
   public async countByCampaign(

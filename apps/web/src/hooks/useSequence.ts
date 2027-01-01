@@ -1,7 +1,7 @@
 "use client";
 
 import type { RpcClient } from "@huglead/rpc";
-import { queryKeys } from "@huglead/shared/constants";
+import { queryKeys, time } from "@huglead/shared/constants";
 import type { SequenceDto } from "@huglead/shared/dtos";
 import { queryOptions, skipToken, useQuery } from "@tanstack/react-query";
 import { unwrapJson } from "../lib/api-response";
@@ -11,6 +11,8 @@ export interface CampaignOfSequence {
   campaignId: string;
   organizationId: string;
 }
+
+const PEOPLE_POLL_MS = 15 * time.ONE_SECOND;
 
 interface UseSequenceOptions extends CampaignOfSequence {
   enabled: boolean;
@@ -46,6 +48,8 @@ export function useSequence({ enabled, ...campaign }: UseSequenceOptions) {
   return useQuery({
     ...query,
     queryFn: enabled ? query.queryFn : skipToken,
+    refetchInterval: ({ state: { data } }) =>
+      data == null || data.status === "draft" ? false : PEOPLE_POLL_MS,
     refetchOnWindowFocus: "always",
   });
 }

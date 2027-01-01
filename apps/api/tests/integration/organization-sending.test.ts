@@ -114,11 +114,12 @@ describe("the flag of sending from Huglead (integration)", () => {
     await expect(ask(owner)).resolves.toEqual(OFF);
     expect(asked).toEqual([
       { api_key: POSTHOG_KEY, distinct_id: member.id },
+      { api_key: POSTHOG_KEY, distinct_id: member.id },
       { api_key: POSTHOG_KEY, distinct_id: owner.id },
     ]);
   });
 
-  it("follows PostHog within a minute, and asks once a minute at most", async () => {
+  it("follows PostHog within a minute, and asks once a minute at most for each flag", async () => {
     const { member } = organization;
     flagsFor(member.id);
     await ask(member);
@@ -126,7 +127,7 @@ describe("the flag of sending from Huglead (integration)", () => {
 
     vi.setSystemTime(Date.now() + time.ONE_MINUTE - 1);
     await expect(ask(member)).resolves.toEqual(ON);
-    expect(asked).toHaveLength(1);
+    expect(asked).toHaveLength(2);
 
     vi.setSystemTime(Date.now() + 1);
     await expect(ask(member)).resolves.toEqual(OFF);

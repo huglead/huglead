@@ -61,6 +61,10 @@ export const foundLeadStatuses: readonly LeadStatus[] = LeadStatusSchema.exclude
   "hidden",
 ]).options;
 
+/** What the list of leads says about a lead: on a step of a sequence, or else its status. */
+export const ShownLeadStatusSchema = z.enum([...LeadStatusSchema.options, "in_sequence"]);
+export type ShownLeadStatus = z.infer<typeof ShownLeadStatusSchema>;
+
 export const RejectionCodeSchema = z.enum(["wrong_role", "wrong_industry", "wrong_location"]);
 export type RejectionCode = z.infer<typeof RejectionCodeSchema>;
 export const RejectionCode = RejectionCodeSchema.enum;

@@ -5,9 +5,10 @@ import { sequenceDailyLimits, updateStep } from "@huglead/shared/sequence";
 import fc from "fast-check";
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 import { env } from "../../src/env.js";
-import { leadMessageService } from "../../src/services/index.js";
+import { leadMessageService, sequencePeopleService } from "../../src/services/index.js";
 import { serveDurableObjects } from "../helpers/durable-objects.js";
 import { type LinkedinLead, seenProfile } from "../helpers/lead-linkedin.js";
+import { expectEverybodyCountedOnce } from "../helpers/sequence-people.js";
 import { addStep, stepsRightAway } from "../helpers/sequence-steps.js";
 import {
   actions,
@@ -54,7 +55,7 @@ const eventArbitrary = fc.record({
   what: fc.oneof(
     { arbitrary: cutArbitrary, weight: 3 },
     { arbitrary: stopArbitrary, weight: 2 },
-    fc.constantFrom("accept", "by hand", "join"),
+    fc.constantFrom("accept", "by hand", "join", "stop", "stop and undo"),
   ),
 });
 
@@ -152,6 +153,29 @@ async function acceptOne(world: SequenceWorld, leads: readonly LinkedinLead[]): 
   }
 }
 
+/** Stops it for whoever is still on a step, and takes that back for one of the two presses. */
+async function stopOne(
+  world: SequenceWorld,
+  leads: readonly LinkedinLead[],
+  what: SequenceEvent["what"],
+): Promise<void> {
+  for (const { lead } of leads) {
+    const { id: leadId, organizationId } = lead;
+    const pressed = await sequencePeopleService.find({ ...world.campaign, leadId });
+
+    if (pressed.outcome === null) {
+      await sequencePeopleService.setStopped({ isStopped: true, leadId, organizationId });
+      await expectEverybodyCountedOnce(world);
+
+      if (what === "stop and undo") {
+        await sequencePeopleService.setStopped({ isStopped: false, leadId, organizationId });
+      }
+
+      return;
+    }
+  }
+}
+
 afterEach(async () => {
   await closeSequenceWorld();
 });
@@ -186,14 +210,18 @@ describe("a sequence, whatever happens to it (integration)", () => {
             leads.push(await bringLead(world));
           } else if (what === "accept") {
             await acceptOne(world, leads);
+          } else if (what === "stop" || what === "stop and undo") {
+            await stopOne(world, leads, what);
           } else {
             cutOff(world, what, action);
           }
 
           await pass(world, ms);
+          await expectEverybodyCountedOnce(world);
         }
 
         await passUntilAllFinished(world, leads);
+        await expectEverybodyCountedOnce(world);
 
         for (const to of leads) {
           const done = actsOn(world, to.person);

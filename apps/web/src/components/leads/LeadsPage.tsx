@@ -37,6 +37,7 @@ function OpenLeads() {
         hasToolbar ? (
           <LeadToolbar
             campaigns={list?.campaigns ?? []}
+            hasSequences={list?.inSequence !== undefined}
             onFilter={show}
             onSearch={search}
             view={view}

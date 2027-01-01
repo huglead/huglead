@@ -58,10 +58,9 @@ export const organizationLeadsUndoSentHandler: RouteHandler<
   AppEnv
 > = async (c) => {
   const { leadId, organizationId } = c.req.valid("param");
-  await requirePaidOrganizationActionOf("decideLeads", organizationId, requireUser(c).id);
+  const { id: userId } = requireUser(c);
+  await requirePaidOrganizationActionOf("decideLeads", organizationId, userId);
+  const data = await leadService.undoSent({ leadId, organizationId, userId });
 
-  return c.json(
-    { success: true, data: await leadService.undoSent(organizationId, leadId) },
-    httpStatus.OK,
-  );
+  return c.json({ success: true, data }, httpStatus.OK);
 };

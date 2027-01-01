@@ -1,6 +1,12 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { addButton, cardButton, isTextField, stepIdAt } from "../../src/lib/sequence-focus";
+import {
+  addButton,
+  cardButton,
+  isTextField,
+  peopleButton,
+  stepIdAt,
+} from "../../src/lib/sequence-focus";
 
 function byId(id: string): HTMLElement | null {
   return document.getElementById(id);
@@ -10,6 +16,7 @@ beforeEach(() => {
   document.body.innerHTML = `
     <div data-step="one"><button id="timing"></button><button aria-describedby="help" id="one"></button></div>
     <button data-place="root/1" id="add"></button>
+    <button data-people="end:root" id="end"></button>
     <textarea id="text"></textarea>`;
 });
 
@@ -27,6 +34,11 @@ describe("finding what to focus", () => {
   it("finds the button of a gap", () => {
     expect(addButton("root/1")).toBe(byId("add"));
     expect(addButton("root/2")).toBeNull();
+  });
+
+  it("finds the card or the end that lists people", () => {
+    expect(peopleButton("end:root")).toBe(byId("end"));
+    expect(peopleButton("all:true")).toBeNull();
   });
 });
 

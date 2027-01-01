@@ -88,6 +88,10 @@ function isOurAnswer({ direction, kind }: Message): boolean {
   return kind === "answer" && direction === "outgoing";
 }
 
+function isFromSequence({ direction, kind, state }: Message): boolean {
+  return kind === "step" && direction === "outgoing" && SETTLED.has(state);
+}
+
 function isAttempt(message: Message): boolean {
   return isOurAnswer(message) && !SETTLED.has(message.state);
 }
@@ -105,6 +109,10 @@ function titleOf(
   message: Message,
   { answering, channel, leadAddress, leadName }: Conversation,
 ): string {
+  if (isFromSequence(message)) {
+    return channel === "direct" ? "Message sent" : "Email sent";
+  }
+
   if (message.direction === "outgoing") {
     switch (answering?.by) {
       case "caller":
@@ -279,8 +287,9 @@ export function conversationView(
   const { conversation = NOTHING_SAID, isSending, notice, sending } = facts;
   const messages = messagesOn(channel, conversation);
   const last = messages.at(-1);
+  const isShown = messages.some((message) => isIncoming(message) || isFromSequence(message));
 
-  if (sending?.status !== "on" || last === undefined || !messages.some(isIncoming)) {
+  if (sending?.status !== "on" || last === undefined || !isShown) {
     return null;
   }
 
@@ -289,7 +298,9 @@ export function conversationView(
   const context = { answering, channel, leadAddress, leadName };
   const kind = sendingAccountKinds[channel];
   const entries = messages
-    .filter((message) => message.kind === "answer" && !isAttempt(message))
+    .filter(
+      (message) => isFromSequence(message) || (message.kind === "answer" && !isAttempt(message)),
+    )
     .map((message) => ({
       id: message.id,
       isFromLead: isIncoming(message),

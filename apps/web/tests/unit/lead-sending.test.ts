@@ -500,6 +500,15 @@ describe("a press that failed", () => {
     expect(sendNotice(null, "email")).toBeNull();
   });
 
+  it("says that the sequence is sending to them, and not that the message changed", () => {
+    const sending = new ApiError(errors.SEQUENCE_SENDING, httpStatus.CONFLICT);
+
+    expect(mayHaveSent(sending)).toBe(false);
+    expect(sendNotice(sending, "direct")).toBe(
+      "Huglead is sending to this lead right now. Try again in a minute.",
+    );
+  });
+
   it("is unconfirmed until the api says what became of it", () => {
     const answer = conversationMessageFixture({ direction: "incoming", kind: "answer" });
     const before = {

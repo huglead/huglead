@@ -1,4 +1,4 @@
-import { httpStatus, time } from "@huglead/shared/constants";
+import { errors, httpStatus, time } from "@huglead/shared/constants";
 import type {
   LeadConversationDto,
   LeadConversationMessageDto,
@@ -21,7 +21,13 @@ import type {
   SendLeadMessageBody,
 } from "@huglead/shared/validators";
 import { ApiError } from "./api-response";
-import { connectionLines, sendingFailures, sendingLines, type SendingPress } from "./sending-lines";
+import {
+  connectionLines,
+  sendingFailures,
+  sendingLines,
+  SEQUENCE_IS_SENDING,
+  type SendingPress,
+} from "./sending-lines";
 
 const SETTLING_POLL_MS = time.FIVE_SECONDS;
 const ANSWER_POLL_MS = time.THIRTY_SECONDS;
@@ -490,7 +496,12 @@ export function sendNotice(err: Error | null, press: SendingPress): string | nul
   }
 
   const { changed, unavailable } = sendingLines[press];
-  return err instanceof ApiError && err.status === httpStatus.CONFLICT ? changed : unavailable;
+
+  if (!(err instanceof ApiError) || err.status !== httpStatus.CONFLICT) {
+    return unavailable;
+  }
+
+  return err.message === errors.SEQUENCE_SENDING ? SEQUENCE_IS_SENDING : changed;
 }
 
 type Press = Pick<

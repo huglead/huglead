@@ -16,6 +16,7 @@ export interface CampaignSequence extends Pick<
   CampaignSequenceRow,
   "changeId" | "status" | "version"
 > {
+  isEditing: boolean;
   nextId: string | null;
   previousId: string | null;
   sender: Pick<User, "id" | "name"> | null;
@@ -136,10 +137,11 @@ export class CampaignSequenceRepository {
       return null;
     }
 
-    const { change, changeId, sender, status, version } = row;
+    const { change, changeId, editingSince, sender, status, version } = row;
 
     return {
       changeId,
+      isEditing: editingSince !== null,
       nextId: change.next[0]?.id ?? null,
       previousId: change.previousId,
       sender,

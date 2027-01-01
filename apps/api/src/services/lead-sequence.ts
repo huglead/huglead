@@ -1,0 +1,55 @@
+import { repositories } from "@huglead/db";
+import type { LeadDetailsDto, LeadSequenceDto } from "@huglead/shared/dtos";
+import { channelsOf, holdOf } from "@huglead/shared/sequence";
+import { isSequenceOn } from "../lib/feature-flags.js";
+import { heldChannelsOf } from "./held-channels.js";
+import { turnOf } from "./lead-turn.js";
+import type { LeadViewer } from "./requested-lead.js";
+
+type HeldTurn = NonNullable<LeadSequenceDto["turn"]>;
+
+export async function isOnSequenceStep(leadId: string): Promise<boolean> {
+  return (await repositories.lead.listInSequence([leadId])).length > 0;
+}
+
+async function heldTurnOf(
+  { leadId, organizationId }: LeadViewer,
+  { campaignId, stepId }: { campaignId: string; stepId: string | null },
+): Promise<HeldTurn | null> {
+  const [steps, sequence, accounts] = await Promise.all([
+    repositories.leadStep.listByLead(leadId),
+    repositories.campaignSequence.findByCampaignId(campaignId),
+    repositories.sendingAccount.listConnected({ organizationId }),
+  ]);
+  const step = steps.find((one) => one.stepId === stepId);
+
+  if (step === undefined || sequence === null) {
+    return null;
+  }
+
+  const { isEditing, sender, status } = sequence;
+  const held = heldChannelsOf(channelsOf(sequence.steps), sender?.id ?? null, accounts);
+  const turn = turnOf(step);
+
+  return { ...turn, heldBy: holdOf(turn, { ...held, isEditing, status }, Date.now()) };
+}
+
+/** Where a lead is in a sequence, or nothing at all for a viewer who has none. */
+export async function sequenceFieldOf(
+  viewer: LeadViewer,
+): Promise<Pick<LeadDetailsDto, "sequence">> {
+  if (!(await isSequenceOn(viewer.userId))) {
+    return {};
+  }
+
+  const place = await repositories.sequenceLead.findByLead(viewer);
+
+  if (place === null) {
+    return { sequence: null };
+  }
+
+  const isRunning = await isOnSequenceStep(viewer.leadId);
+  const turn = isRunning ? await heldTurnOf(viewer, place) : null;
+
+  return { sequence: { campaignId: place.campaignId, isRunning, turn } };
+}

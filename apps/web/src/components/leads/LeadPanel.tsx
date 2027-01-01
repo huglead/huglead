@@ -10,6 +10,7 @@ import { useLeadSender } from "../../hooks/useLeadSender";
 import { useOpenLead } from "../../hooks/useOpenLead";
 import { isMissing } from "../../lib/api-response";
 import type { ContactFormOpener } from "../../lib/contact-form";
+import type { StatusOfLead } from "../../lib/lead-labels";
 import type { LeadNeighbours, LeadStep } from "../../lib/lead-neighbours";
 import { LoadErrorRetry } from "../LoadErrorRetry";
 import { EditDetailsDialog } from "./EditDetailsDialog";
@@ -19,6 +20,7 @@ import { LeadMessages } from "./LeadMessages";
 import { LeadPanelHeader } from "./LeadPanelHeader";
 import { LeadPanelSection } from "./LeadPanelSection";
 import { LeadPanelSkeleton } from "./LeadPanelSkeleton";
+import { LeadSequence } from "./LeadSequence";
 import { LeadSignals } from "./LeadSignals";
 import { LeadWhy } from "./LeadWhy";
 
@@ -27,7 +29,7 @@ interface LeadPanelProps extends LeadRef {
   onClose: () => void;
   onPickStatus: (leadId: string) => void;
   onStep: (step: LeadStep) => void;
-  summary: LeadHeadDto | undefined;
+  summary: (LeadHeadDto & StatusOfLead) | undefined;
 }
 
 interface OpenLeadContentProps extends LeadRef {
@@ -38,7 +40,7 @@ interface OpenLeadContentProps extends LeadRef {
   onEdit: (opener: ContactFormOpener) => void;
   onPickStatus: (leadId: string) => void;
   onRetry: () => void;
-  summary: LeadHeadDto | undefined;
+  summary: (LeadHeadDto & StatusOfLead) | undefined;
   titleId: string;
 }
 
@@ -177,13 +179,17 @@ function OpenLeadContent({
       ) : (
         <>
           <LeadWhy lead={lead} />
-          <LeadMessages
-            answers={answers}
-            changeLead={changeLead}
-            lead={lead}
-            openLead={openLead}
-            sender={sender}
-          />
+          {lead.sequence?.isRunning === true ? (
+            <LeadSequence answers={answers} lead={lead} sender={sender} sequence={lead.sequence} />
+          ) : (
+            <LeadMessages
+              answers={answers}
+              changeLead={changeLead}
+              lead={lead}
+              openLead={openLead}
+              sender={sender}
+            />
+          )}
           <LeadSignals lead={lead} />
           <LeadCompany lead={lead} />
         </>

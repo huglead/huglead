@@ -16,6 +16,7 @@ import {
   IdealCustomerSchema,
   isNameTaken,
   keptCampaignId,
+  leadInSequenceHref,
   NewCampaignFormSchema,
   pausedCampaignText,
   requestedCampaignId,
@@ -42,6 +43,12 @@ describe("the campaign in the address", () => {
     expect(requestedCampaignId(searchParams)).toBe(SECOND.id);
     expect(campaignHref(TARGETING, null)).toBe(TARGETING);
     expect(requestedCampaignId(new URLSearchParams())).toBeNull();
+  });
+
+  it("stands beside the lead that is open in its sequence", () => {
+    expect(leadInSequenceHref("acme", SECOND.id, "7a1c3a55")).toBe(
+      `/acme/settings/sequence?campaign=${SECOND.id}&lead=7a1c3a55`,
+    );
   });
 
   it.each([

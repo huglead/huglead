@@ -1,5 +1,10 @@
-import { SequenceStatusSchema, SequenceTemplateSchema } from "@huglead/storage-values";
+import {
+  SequencePeopleGroupSchema,
+  SequenceStatusSchema,
+  SequenceTemplateSchema,
+} from "@huglead/storage-values";
 import * as z from "zod";
+import { ROOT_LINE } from "../sequence/reading.js";
 import { SequenceStepsSchema } from "../sequence/schema.js";
 
 export const PickSequenceBodySchema = z.object({
@@ -48,3 +53,29 @@ export const SequenceStatusBodySchema = z.object({
 });
 
 export type SequenceStatusBody = z.infer<typeof SequenceStatusBodySchema>;
+
+export const SequencePeopleQuerySchema = z
+  .object({
+    all: z.literal("true").optional().describe("Everybody who came in"),
+    end: z
+      .union([z.literal(ROOT_LINE), z.uuid()])
+      .optional()
+      .describe("Who finished on a path: `root`, or the id of the step it belongs to"),
+    step: z.uuid().optional().describe("Who is on a step, skipped it or was stopped there"),
+    group: SequencePeopleGroupSchema.optional().describe("One group alone, for its next page"),
+    page: z.coerce.number().int().positive().max(1000).default(1),
+  })
+  .refine(
+    ({ all, end, step }) => [all, end, step].filter((place) => place !== undefined).length === 1,
+    "Name one of step, end and all",
+  );
+
+export type SequencePeopleQuery = z.infer<typeof SequencePeopleQuerySchema>;
+
+export const LeadSequenceBodySchema = z.object({
+  isStopped: z
+    .boolean()
+    .describe("False brings back a lead whom it was stopped for within the last minute"),
+});
+
+export type LeadSequenceBody = z.infer<typeof LeadSequenceBodySchema>;

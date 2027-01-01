@@ -1,4 +1,4 @@
-import type { SequenceStep } from "@huglead/shared/dtos";
+import type { SequenceStep, SplitSequenceStep } from "@huglead/shared/dtos";
 import {
   isSplitStep,
   pathText,
@@ -22,7 +22,7 @@ export const END_HEIGHT = 30;
 const END_GAP = 24;
 const STEM = 24;
 const PILL_ROOM = 66;
-const COUNT_ROOM = 64;
+export const COUNT_ROOM = 64;
 const SIDE_GAP = 28;
 const LEVEL_GAP = 12;
 const CORNER = 10;
@@ -47,7 +47,9 @@ export interface PlacedStep extends Point {
 export interface PlacedPill extends Point {
   id: string;
   path: SequencePath;
+  step: SplitSequenceStep;
   text: string;
+  wireId: string;
 }
 
 export interface PlacedWire extends SequencePlace {
@@ -73,6 +75,10 @@ export interface SequenceLayout extends Omit<Block, "areas"> {
 }
 
 export type MeasureText = (text: string) => number;
+
+export function wireIdOf({ index, line }: SequencePlace): string {
+  return `${line}/${String(index)}`;
+}
 
 function centered(width: number, top: number, height: number): Area {
   return { bottom: top + height, left: -width / 2, right: width / 2, top };
@@ -129,7 +135,7 @@ export function layoutSequence(
     const wire: PlacedWire = {
       bottom,
       fork: null,
-      id: `${line}/${index}`,
+      id: wireIdOf({ index, line }),
       index,
       isEnd: entry === undefined,
       line,
@@ -165,23 +171,33 @@ export function layoutSequence(
     }
 
     const pillTop = bottom + STEM;
-    const pathFrom = (path: SequencePath, rest: Block): Block => {
+    const pathFrom = (path: SequencePath, place: SequencePlace): Block => {
       const text = pathText(step, path);
       const width = Math.ceil(measureText(text)) + PILL_ROOM;
 
       return joined([
         {
           areas: [centered(width, pillTop, PILL_HEIGHT)],
-          pills: [{ id: `${step.id}-${path}`, path, text, x: 0, y: pillTop }],
+          pills: [
+            {
+              id: `${step.id}-${path}`,
+              path,
+              step,
+              text,
+              wireId: wireIdOf(place),
+              x: 0,
+              y: pillTop,
+            },
+          ],
           steps: [],
           wires: [],
         },
-        rest,
+        lineFrom(place.line, place.index, pillTop + PILL_HEIGHT),
       ]);
     };
     const { main } = splitOf(step);
-    const mainPart = pathFrom(main, lineFrom(line, index + 1, pillTop + PILL_HEIGHT));
-    const sidePart = pathFrom(sidePathOf(step), lineFrom(step.id, 0, pillTop + PILL_HEIGHT));
+    const mainPart = pathFrom(main, { index: index + 1, line });
+    const sidePart = pathFrom(sidePathOf(step), { index: 0, line: step.id });
     const distance =
       main === "yes" ? distanceBetween(mainPart, sidePart) : distanceBetween(sidePart, mainPart);
     const mainShift = main === "yes" ? -Math.round(distance / 2) : 0;

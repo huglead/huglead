@@ -1,5 +1,6 @@
 import { prisma, repositories } from "@huglead/db";
 import { time } from "@huglead/shared/constants";
+import { ROOT_LINE } from "@huglead/shared/sequence";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { runSequences } from "../../src/engine/sequences/run-sequences.js";
 import { env } from "../../src/env.js";
@@ -277,11 +278,11 @@ describe("nothing goes out (integration)", () => {
 
       expect(actsOn(world, to.person)).toEqual([]);
       await expect(stepOf(to, stepId)).resolves.toMatchObject({ state: "waiting" });
-      await expect(placeOf(to)).resolves.toEqual({
-        endLine: null,
-        outcome: status === "replied" || status === "meeting" ? "replied" : "stopped",
-        stepId: null,
-      });
+      await expect(placeOf(to)).resolves.toEqual(
+        status === "replied" || status === "meeting"
+          ? { endLine: ROOT_LINE, outcome: "replied", stepId: null }
+          : { endLine: null, outcome: "stopped", stepId: null },
+      );
     },
   );
 }, 60_000);

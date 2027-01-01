@@ -250,10 +250,10 @@ describe("whoever a sequence reached may stop it (integration)", () => {
 const decide = {
   hide: async ({ lead: { id } }: TextLead) =>
     prisma.lead.update({ where: { id }, data: { status: "hidden" } }),
-  reject: async ({ lead: { id: leadId, organizationId } }: TextLead) =>
-    leadService.reject({ isPreview: false, leadId, organizationId }, { reason: null }),
-  win: async ({ lead: { id, organizationId } }: TextLead) =>
-    leadService.setStatus(organizationId, id, "won"),
+  reject: async ({ lead: { id: leadId } }: TextLead) =>
+    leadService.reject({ ...world.campaign, isPreview: false, leadId }, { reason: null }),
+  win: async ({ lead: { id: leadId } }: TextLead) =>
+    leadService.setStatus({ ...world.campaign, leadId }, "won"),
 };
 
 const endings: ReadonlyArray<{ end: (to: TextLead) => Promise<unknown>; when: string }> = [

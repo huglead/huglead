@@ -1,10 +1,9 @@
 import { ChevronDownIcon, FunnelIcon, GlobeAltIcon } from "@heroicons/react/24/outline";
-import {
-  LeadStatusSchema,
-  type AiScoreLevel,
-  type LeadListDto,
-  type LeadStatus,
-  type SignalSource,
+import type {
+  AiScoreLevel,
+  LeadListDto,
+  ShownLeadStatus,
+  SignalSource,
 } from "@huglead/shared/dtos";
 import {
   Button,
@@ -29,12 +28,14 @@ import {
   clearedLeadFilters,
   countLeadFilters,
   hasSeveralCampaigns,
+  shownLeadStatuses,
   type LeadsView,
 } from "../../lib/leads-view";
 import { LeadFlames } from "./LeadFlames";
 
 interface LeadFiltersProps {
   campaigns: LeadListDto["campaigns"];
+  hasSequences: boolean;
   onChange: (
     change: Partial<Pick<LeadsView, "campaigns" | "scores" | "sources" | "statuses">>,
   ) => void;
@@ -47,13 +48,15 @@ interface SourceOption {
   value: SignalSource;
 }
 
-const STATUS_OPTIONS: readonly MultiSelectOption<LeadStatus>[] = LeadStatusSchema.options.map(
+const STATUS_OPTIONS: readonly MultiSelectOption<ShownLeadStatus>[] = shownLeadStatuses.map(
   (status) => ({
     face: <Chip color={leadStatusColors[status]}>{leadStatusLabels[status]}</Chip>,
     label: leadStatusLabels[status],
     value: status,
   }),
 );
+
+const WITHOUT_SEQUENCES = STATUS_OPTIONS.filter(({ value }) => value !== "in_sequence");
 
 const SCORES_BEST_FIRST: readonly AiScoreLevel[] = ["3", "2", "1"];
 
@@ -90,7 +93,12 @@ const SOURCE_OPTIONS: readonly MultiSelectOption<SignalSource>[] = SOURCES.map(
   }),
 );
 
-export function LeadFilters({ campaigns, onChange, view }: Readonly<LeadFiltersProps>) {
+export function LeadFilters({
+  campaigns,
+  hasSequences,
+  onChange,
+  view,
+}: Readonly<LeadFiltersProps>) {
   const { scores, sources, statuses } = view;
   const count = countLeadFilters(view);
 
@@ -116,7 +124,7 @@ export function LeadFilters({ campaigns, onChange, view }: Readonly<LeadFiltersP
         <Label>Status</Label>
         <MultiSelect
           onValuesChange={(next) => onChange({ statuses: next })}
-          options={STATUS_OPTIONS}
+          options={hasSequences ? STATUS_OPTIONS : WITHOUT_SEQUENCES}
           placeholder="All statuses"
           values={statuses}
         />

@@ -18,6 +18,7 @@ import {
   openTextWorld,
   type TextLead,
   type TextWorld,
+  unlessSequenceSends,
 } from "../helpers/sequence-texts.js";
 import {
   closeSequenceWorld,
@@ -406,14 +407,16 @@ class PrivacyStory {
       return;
     }
 
-    await (channel === "email"
-      ? leadMessageService.sendEmail(viewer, {
-          address: this.personOf(this.emailOf).email,
-          after: null,
-          subject: SUBJECT,
-          text: TEXT,
-        })
-      : leadMessageService.sendMessage(viewer, seenMessage({ address })));
+    await unlessSequenceSends(async () =>
+      channel === "email"
+        ? leadMessageService.sendEmail(viewer, {
+            address: this.personOf(this.emailOf).email,
+            after: null,
+            subject: SUBJECT,
+            text: TEXT,
+          })
+        : leadMessageService.sendMessage(viewer, seenMessage({ address })),
+    );
   }
 
   private seenAtUnipile(): Seen[] {

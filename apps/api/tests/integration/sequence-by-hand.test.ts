@@ -1,12 +1,16 @@
 import { prisma, repositories } from "@huglead/db";
-import { time } from "@huglead/shared/constants";
+import { errors, httpStatus, limits, time } from "@huglead/shared/constants";
 import type { LeadConversationDto } from "@huglead/shared/dtos";
 import { ROOT_LINE, updateStep } from "@huglead/shared/sequence";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { leadMessageService } from "../../src/services/index.js";
+import { recordOutcomesTool } from "../../src/engine/tools/record-outcomes.tool.js";
+import { env } from "../../src/env.js";
+import { claimPlaces } from "../../src/lib/claim-places.js";
+import { readClaim } from "../../src/lib/claims.js";
+import { leadMessageService, leadService } from "../../src/services/index.js";
 import { answerSeen, SUBJECT, TEXT } from "../helpers/lead-email.js";
 import { seenMessage, seenProfile } from "../helpers/lead-linkedin.js";
-import { addStep, stepsRightAway } from "../helpers/sequence-steps.js";
+import { addStep, stepsRightAway, waitOf } from "../helpers/sequence-steps.js";
 import {
   bringTextLead,
   emailsTo,
@@ -22,8 +26,10 @@ import {
   bringLead,
   closeSequenceWorld,
   placeOf,
+  SEQUENCE_FLAGS,
   startSequence,
 } from "../helpers/sequence-world.js";
+import { toolCaller } from "../helpers/tool-caller.js";
 
 vi.mock("../../src/lib/error-reporting.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../src/lib/error-reporting.js")>()),
@@ -53,6 +59,8 @@ const byHand = {
 };
 
 const ways = ["email", "message"] as const;
+
+const SEQUENCE_WAS_FIRST = { message: errors.SEQUENCE_SENDING, status: httpStatus.CONFLICT };
 
 const stepsOf = { email: stepsRightAway("email"), message: stepsRightAway("connect", "message") };
 
@@ -106,13 +114,13 @@ describe("somebody writes by hand while a sequence runs (integration)", () => {
   );
 
   it.each(ways.flatMap((hand) => ways.map((sequence) => ({ hand, sequence }))))(
-    "$hand right after the claim of $sequence: only the sequence writes",
+    "$hand right after the claim of $sequence: only the sequence writes, and the member hears why",
     async ({ hand, sequence }) => {
       const to = await bringDraftedLead();
       const claim = leadStep.claim.bind(leadStep);
       vi.spyOn(leadStep, "claim").mockImplementationOnce(async (step) => {
         const isClaimed = await claim(step);
-        await byHand[hand](to);
+        await expect(byHand[hand](to)).rejects.toMatchObject(SEQUENCE_WAS_FIRST);
         return isClaimed;
       });
       await runSteps(world, stepsOf[sequence], time.TEN_MINUTES);
@@ -129,7 +137,7 @@ describe("somebody writes by hand while a sequence runs (integration)", () => {
       let pressed: Promise<unknown> = Promise.resolve();
       const spy = vi.spyOn(leadStep, "claim").mockImplementationOnce(async (step) => {
         const claimed = claim(step);
-        pressed = byHand[hand](to);
+        pressed = Promise.allSettled([byHand[hand](to)]);
         return claimed;
       });
 
@@ -158,7 +166,7 @@ describe("somebody writes by hand while a sequence runs (integration)", () => {
     let sentMeanwhile: number | null = null;
     vi.spyOn(leadStep, "claim").mockImplementationOnce(async (step) => {
       const isClaimed = await claim(step);
-      await answer();
+      await expect(answer()).rejects.toMatchObject(SEQUENCE_WAS_FIRST);
       sentMeanwhile = emailsTo(world, to).length;
       return isClaimed;
     });
@@ -181,7 +189,9 @@ describe("somebody writes by hand while a sequence runs (integration)", () => {
     const claim = leadStep.claim.bind(leadStep);
     vi.spyOn(leadStep, "claim").mockImplementationOnce(async (step) => {
       const isClaimed = await claim(step);
-      await leadMessageService.requestConnection(viewerOf(to), seenProfile(to));
+      await expect(
+        leadMessageService.requestConnection(viewerOf(to), seenProfile(to)),
+      ).rejects.toMatchObject(SEQUENCE_WAS_FIRST);
       return isClaimed;
     });
     await runSteps(world, updateStep(steps, id, { note: true }));
@@ -211,5 +221,161 @@ describe("somebody writes by hand while a sequence runs (integration)", () => {
       { kind: "step", state: "not_found" },
       { kind: "first", state: "sent" },
     ]);
+  });
+}, 60_000);
+
+describe("whoever writes to a lead or decides on them by hand (integration)", () => {
+  const LATER = addStep([], "visit", { wait: waitOf(1) }).steps;
+
+  async function record(to: TextLead, outcome: string): Promise<unknown> {
+    const { id: lead_id, organizationId } = to.lead;
+    return recordOutcomesTool.call(toolCaller(organizationId), {
+      outcomes: [{ lead_id, outcome }],
+    });
+  }
+
+  async function waitingLead(): Promise<TextLead> {
+    const to = await bringDraftedLead();
+    await startSequence(world, LATER);
+    await expect(placeOf(to)).resolves.toMatchObject({ outcome: null });
+
+    return to;
+  }
+
+  const decisions: Record<string, (to: TextLead) => Promise<unknown>> = {
+    "marks the message as sent": async (to) =>
+      leadService.markSent(viewerOf(to), { channel: "direct", text: "Hi" }),
+    "records over MCP what happened": async (to) => record(to, "contacted"),
+    "rejects them": async (to) =>
+      leadService.reject({ ...viewerOf(to), isPreview: false }, { reason: null }),
+    "sends an email": byHand.email,
+    "sends a message": byHand.message,
+    "sets another status": async (to) => leadService.setStatus(viewerOf(to), "contacted"),
+  };
+
+  it.each(Object.entries(decisions))("%s, and has them from then on", async (_, decide) => {
+    const to = await waitingLead();
+    await decide(to);
+
+    await expect(placeOf(to)).resolves.toMatchObject({ outcome: "stopped", stepId: null });
+    await world.clock.pass(time.ONE_DAY + time.ONE_HOUR, time.ONE_HOUR);
+    expect(actsOn(world, to.person)).toEqual([]);
+  });
+
+  it.each(Object.entries(decisions))(
+    "%s while the flag is off, and nothing goes out once it is back",
+    async (_, decide) => {
+      const to = await waitingLead();
+      env.FEATURE_FLAGS_ON = ["send-from-huglead"];
+      await decide(to);
+      env.FEATURE_FLAGS_ON = SEQUENCE_FLAGS;
+
+      await expect(placeOf(to)).resolves.toMatchObject({ outcome: "stopped" });
+      await world.clock.pass(time.ONE_DAY + time.ONE_HOUR, time.ONE_HOUR);
+      expect(actsOn(world, to.person)).toEqual([]);
+    },
+  );
+
+  it("invites them, and has them from then on", async () => {
+    const to = await bringLead(world);
+    await startSequence(world, LATER);
+    await leadMessageService.requestConnection(viewerOf(to), seenProfile(to));
+
+    await expect(placeOf(to)).resolves.toMatchObject({ outcome: "stopped" });
+    expect(actsOn(world, to.person)).toEqual(["connect"]);
+  });
+
+  it("answers them, and has them from then on", async () => {
+    const to = await bringTextLead(world);
+    const { id: line, steps } = addStep([], "email");
+    await runSteps(world, addStep(steps, "visit", { line, wait: waitOf(1) }).steps);
+    await replyByEmail(world, to);
+    await expect(placeOf(to)).resolves.toMatchObject({ outcome: null });
+    const { messages } = await leadMessageService.conversation(viewerOf(to));
+    await leadMessageService.answer(viewerOf(to), answerSeen(messages, "Of course"));
+
+    await expect(placeOf(to)).resolves.toMatchObject({ outcome: "stopped" });
+  });
+
+  it("leaves them where they are when nothing went out", async () => {
+    const to = await waitingLead();
+    vi.spyOn(repositories.leadMessage, "claimFirst").mockResolvedValueOnce(false);
+    await byHand.message(to);
+    world.unipile.linkedin.loseNextAnswer(async () =>
+      Response.json(
+        { status: httpStatus.UNPROCESSABLE_CONTENT, title: "No", type: "errors/cannot_resend_yet" },
+        { status: httpStatus.UNPROCESSABLE_CONTENT },
+      ),
+    );
+    await byHand.message(to);
+
+    await expect(placeOf(to)).resolves.toMatchObject({ outcome: null });
+  });
+
+  it("decides on leads of their own organization alone", async () => {
+    const to = await waitingLead();
+    await recordOutcomesTool.call(toolCaller(crypto.randomUUID()), {
+      outcomes: [{ lead_id: to.lead.id, outcome: "won" }],
+    });
+
+    await expect(placeOf(to)).resolves.toMatchObject({ outcome: null });
+  });
+}, 60_000);
+
+describe("an answer by hand and the limits of a day (integration)", () => {
+  const LIMIT = limits.MAX_FIRST_EMAILS_PER_DAY;
+
+  async function emailPlaces(): Promise<string> {
+    const { id, providerUserId } = await prisma.sendingAccount.findFirstOrThrow({
+      where: { unipileAccountId: world.mailboxId },
+    });
+    return `sending:email:${providerUserId ?? id}`;
+  }
+
+  async function countTaken(): Promise<number> {
+    const key = await emailPlaces();
+    const places = Array.from({ length: LIMIT }, async (_, place) =>
+      readClaim(`${key}:${String(place + 1)}`),
+    );
+    return (await Promise.all(places)).filter((claim) => claim !== null).length;
+  }
+
+  async function answerTo(to: TextLead): Promise<void> {
+    const { messages } = await leadMessageService.conversation(viewerOf(to));
+    await leadMessageService.answer(viewerOf(to), answerSeen(messages, "Of course"));
+    expect(emailsTo(world, to)).toHaveLength(2);
+  }
+
+  async function bringReply(): Promise<TextLead> {
+    const to = await bringTextLead(world);
+    await runSteps(world, stepsOf.email);
+    await replyByEmail(world, to);
+    await expect(countTaken()).resolves.toBe(1);
+
+    return to;
+  }
+
+  it("takes a place that the sequence would else use", async () => {
+    await answerTo(await bringReply());
+    await expect(countTaken()).resolves.toBe(2);
+  });
+
+  it("goes out without one when none is left", async () => {
+    const to = await bringReply();
+    const limit = { count: LIMIT, key: await emailPlaces(), lifetimeMs: time.ONE_DAY };
+
+    for (let place = 1; place < LIMIT; place += 1) {
+      await claimPlaces([limit], { id: crypto.randomUUID() });
+    }
+
+    await expect(countTaken()).resolves.toBe(LIMIT);
+    await answerTo(to);
+  });
+
+  it("takes none for who has no sequences", async () => {
+    const to = await bringReply();
+    env.FEATURE_FLAGS_ON = ["send-from-huglead"];
+    await answerTo(to);
+    await expect(countTaken()).resolves.toBe(1);
   });
 }, 60_000);

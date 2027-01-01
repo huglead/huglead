@@ -11,6 +11,7 @@ import { lookAtAccount } from "../engine/sending/look-at-account.js";
 import { deleteRemovedInBackground } from "../engine/sending/removed-accounts.js";
 import { createAuthLink, isAccountGone } from "../engine/vendors/unipile.js";
 import { env } from "../env.js";
+import { isFeatureOn } from "../lib/feature-flags.js";
 import { isSignedOut, toSendingAccountDtos } from "./sending-view.js";
 
 const MAX_ACCEPTED = 5;
@@ -60,6 +61,7 @@ export class SendingService {
   public async listAccepted(member: SendingMember): Promise<AcceptedLeadDto[]> {
     const accepted = await repositories.leadConnection.listAccepted({
       ...member,
+      leavesOutSequences: await isFeatureOn("campaign-sequence", member.userId),
       limit: MAX_ACCEPTED_READ,
     });
     const leads = await repositories.lead.listByIds(

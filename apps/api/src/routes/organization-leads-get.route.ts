@@ -35,10 +35,9 @@ export const organizationLeadsGetHandler: RouteHandler<
   AppEnv
 > = async (c) => {
   const { leadId, organizationId } = c.req.valid("param");
-  await requirePaidOrganizationActionOf("readLeads", organizationId, requireUser(c).id);
+  const { id: userId } = requireUser(c);
+  await requirePaidOrganizationActionOf("readLeads", organizationId, userId);
+  const data = await leadService.find({ leadId, organizationId, userId });
 
-  return c.json(
-    { success: true, data: await leadService.find(organizationId, leadId) },
-    httpStatus.OK,
-  );
+  return c.json({ success: true, data }, httpStatus.OK);
 };

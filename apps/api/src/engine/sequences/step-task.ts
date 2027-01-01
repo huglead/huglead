@@ -52,8 +52,6 @@ export interface ReadyStep {
 /** `null` says that the step has to be looked at again from the start. */
 export type Prepared = LeadStepChanges | ReadyStep | null;
 
-export const NO_PLACES: ClaimedPlaces = { keys: [], value: "" };
-
 export const NOT_REACHED: Readonly<Record<SendingAccountKind, LeadStepSkip>> = {
   email: LeadStepSkip.no_address,
   linkedin: LeadStepSkip.no_profile,
