@@ -1,4 +1,4 @@
-import { testMaxWorkers } from "@huglead/vitest-config";
+import { PROPERTY_TESTS_SETUP, testMaxWorkers } from "@huglead/vitest-config";
 import { defineConfig } from "vitest/config";
 
 export default defineConfig({
@@ -7,7 +7,7 @@ export default defineConfig({
     maxWorkers: testMaxWorkers(),
     testTimeout: 10_000,
     globalSetup: ["./tests/global-setup.ts"],
-    setupFiles: ["./tests/setup.ts"],
+    setupFiles: [PROPERTY_TESTS_SETUP, "./tests/setup.ts"],
     include: ["tests/**/*.test.ts"],
     env: { CHECKPOINT_DISABLE: "1", PRISMA_HIDE_UPDATE_MESSAGE: "1" },
     coverage: {
