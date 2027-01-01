@@ -58,7 +58,6 @@ function knownFacts(facts: CompanyFacts | null): Partial<CompanyFacts> {
   return Object.fromEntries(Object.entries(facts ?? {}).filter(([, fact]) => fact !== null));
 }
 
-// The first lookup that found something wins, so that a country page looked up later changes nobody.
 function byLookup(left: Company, right: Company): number {
   return (
     Number(left.enrichedAt === null) - Number(right.enrichedAt === null) ||

@@ -68,8 +68,6 @@ function recheckOf(
     : [{ type: "lead.recheck", leadId: lead.id, news, ...(words.length > 0 && { words }) }];
 }
 
-// Call it before the new facts are saved: a retry after that finds them known and tells nobody.
-// A reader that is still new is placed by what it read, so only a shown one is judged again.
 export async function queueRechecks(
   scope: RecheckScope,
   { exceptId, readerId }: LeftOut = {},
@@ -87,7 +85,6 @@ export async function queueRechecks(
 }
 
 export async function queueRecheckSince(leadId: string, leftAt: Date): Promise<void> {
-  // A recheck that was queued just before found the lead gone.
   const since = new Date(leftAt.getTime() - RECHECK_DELAY_MS);
   const leads = await repositories.lead.listForRecheck({ leadId });
   const companies = await companiesOf(leads);

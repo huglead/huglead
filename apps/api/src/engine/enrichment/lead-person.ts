@@ -324,7 +324,6 @@ async function refreshPerson(
 }
 
 async function linkUnread(lead: LeadWithContext, profileUrl: string): Promise<void> {
-  // Who somebody stored before may work at an excluded company, and once linked that is no news.
   if (lead.person === null) {
     await queueRechecks({ leadId: lead.id }, { readerId: lead.id });
   }
