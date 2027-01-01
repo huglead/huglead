@@ -1,4 +1,4 @@
-import { testMaxWorkers, workerTestAliases } from "@huglead/vitest-config";
+import { PROPERTY_TESTS_SETUP, testMaxWorkers, workerTestAliases } from "@huglead/vitest-config";
 import { config as loadDotenv } from "dotenv";
 import { availableParallelism } from "node:os";
 import { defineConfig } from "vitest/config";
@@ -17,7 +17,7 @@ export default defineConfig({
   test: {
     environment: "node",
     maxWorkers: testMaxWorkers() ?? Math.max(availableParallelism() - 1, 1),
-    setupFiles: ["./tests/setup.ts"],
+    setupFiles: [PROPERTY_TESTS_SETUP, "./tests/setup.ts"],
     testTimeout: 10_000,
     env: testEnv,
     coverage: {

@@ -16,6 +16,9 @@ const flag = "\u{1F1E9}\u{1F1EA}";
 const keycap = "1\u20E3";
 const joinedEmoji = [technologist, tonedTechnologist, family, heartOnFire];
 
+const anyText = fc.string({ unit: "binary" });
+const anyCharacters = fc.string({ maxLength: 2, unit: "binary" });
+
 const graphemes = new Intl.Segmenter("en", { granularity: "grapheme" });
 
 function longestWholePart(text: string, maxLength: number): string {
@@ -72,7 +75,7 @@ describe("cleanUntrustedText", () => {
         "\u0301",
         "\u0338",
       ),
-      fc.string({ maxLength: 2, unit: "binary" }),
+      anyCharacters,
     );
 
     fc.assert(
@@ -119,7 +122,7 @@ describe("cleanUntrustedText", () => {
 
   it("returns well-formed NFC text within the limit for any input", () => {
     fc.assert(
-      fc.property(fc.string({ unit: "binary" }), fc.nat({ max: 20 }), (text, maxLength) => {
+      fc.property(anyText, fc.nat({ max: 20 }), (text, maxLength) => {
         const cleaned = cleanUntrustedText(text, maxLength);
 
         expect(cleaned.length).toBeLessThanOrEqual(maxLength);

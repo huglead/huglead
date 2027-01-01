@@ -38,7 +38,9 @@ label_e2e_if_needed() {
   gh pr view "$number" --json labels --jq '.labels[].name' 2>/dev/null | grep -qx e2e && return 0
   out=$(gh label create e2e --force --color 0E8A16 --description "Runs the E2E workflow" 2>&1) \
     || { echo "FAIL: gh label create e2e — $(last "$out")"; exit 1; }
-  out=$(gh pr edit "$number" --add-label e2e 2>&1) || { echo "FAIL: gh pr edit #$number --add-label e2e — $(last "$out")"; exit 1; }
+  out=$({ gh pr view "$number" --json id \
+    && gh api --silent -X POST "repos/{owner}/{repo}/issues/$number/labels" -f 'labels[]=e2e'; } 2>&1) \
+    || { echo "FAIL: #$number not labeled e2e — $(last "$out")"; exit 1; }
   labeled=", labeled e2e"
 }
 
@@ -127,7 +129,8 @@ case "$cmd" in
     existing=$(gh pr list --head "$branch" --state open --json number,url --jq 'first // empty | "\(.number) \(.url)"')
     if [ -n "$existing" ]; then
       number=${existing%% *} url=${existing#* }
-      gh pr edit "$number" --title "$title" --body-file "$body" >/dev/null || { echo "FAIL: gh pr edit #$number"; exit 1; }
+      gh api -X PATCH "repos/{owner}/{repo}/pulls/$number" -f "title=$title" -F "body=@$body" >/dev/null \
+        || { echo "FAIL: #$number title and body not updated"; exit 1; }
     else
       url=$(gh pr create --draft --base main --head "$branch" --title "$title" --body-file "$body" 2>&1 | tail -1)
       number=${url##*/}
@@ -140,7 +143,7 @@ case "$cmd" in
   refresh)
     set_number "$@"
     need_body
-    gh pr edit "$number" --body-file "$body" >/dev/null || { echo "FAIL: gh pr edit #$number"; exit 1; }
+    gh api -X PATCH "repos/{owner}/{repo}/pulls/$number" -F "body=@$body" >/dev/null || { echo "FAIL: #$number body not refreshed"; exit 1; }
     echo "OK: #$number body refreshed, $(wc -c <"$body") bytes"
     ;;
   shots)

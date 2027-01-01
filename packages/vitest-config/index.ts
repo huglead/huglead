@@ -4,6 +4,8 @@ import { defineConfig, type ViteUserConfig } from "vitest/config";
 
 const LOCAL_MAX_WORKERS = 2;
 
+export const PROPERTY_TESTS_SETUP = "@huglead/vitest-config/property-tests";
+
 type ResolveAliases = NonNullable<NonNullable<ViteUserConfig["resolve"]>["alias"]>;
 
 const JS_EXTENSION_ALIAS = { find: /^(\.{1,2}\/.*)\.js$/, replacement: "$1" };
@@ -38,6 +40,7 @@ export function nodeTestConfig({
     test: {
       environment: "node",
       maxWorkers: testMaxWorkers(),
+      setupFiles: [PROPERTY_TESTS_SETUP],
       include: ["tests/**/*.test.ts"],
       coverage: {
         provider: "v8",
