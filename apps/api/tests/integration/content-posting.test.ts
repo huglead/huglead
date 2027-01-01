@@ -1656,6 +1656,76 @@ describe("a draft at AdaptlyPost that a person wrote in (integration)", () => {
     expect(drafts()).toEqual([expect.objectContaining({ id: first.id, text: OWN_WORDS })]);
   });
 
+  async function waitedFor(): Promise<[id: string, first: FakePost]> {
+    const [id, first] = await failedOnce();
+    first.status = "PENDING";
+    await dataOf(await sendAgain(id, "x"));
+    await runUntilTaken();
+    await expect(states(id)).resolves.toEqual({ x: "sending" });
+
+    return [id, first];
+  }
+
+  it("is no longer waited for once they moved it to another network", async () => {
+    const [id, first] = await waitedFor();
+    first.platform = "LINKEDIN";
+    pass(time.FIVE_MINUTES + 1);
+    await runCron();
+    await networksAnswer();
+
+    expect(adaptlyPost.posts.live.map(({ platform, text }) => [platform, text]).toSorted()).toEqual(
+      [
+        ["LINKEDIN", OWN_WORDS],
+        ["TWITTER", WORDS.x],
+      ],
+    );
+    await expect(states(id)).resolves.toEqual({ x: "posted" });
+  });
+
+  it("is made again when they moved it to another network just before it is published", async () => {
+    adaptlyPost.answerNext("POST publish", async (next) => {
+      Object.assign(onlyDraft(), { platform: "LINKEDIN", status: "PENDING", text: OWN_WORDS });
+      await next();
+      return undefined;
+    });
+    const { id } = await draft({ x: WORDS.x });
+    await publish(id);
+    await runUntilTaken();
+    await expect(states(id)).resolves.toEqual({ x: "sending" });
+    pass(time.FIVE_MINUTES + 1);
+    await runCron();
+    await networksAnswer();
+
+    expect(liveTexts()).toEqual([WORDS.x, OWN_WORDS]);
+    await expect(states(id)).resolves.toEqual({ x: "posted" });
+  });
+
+  it("can be sent again once they moved it to another network after a day", async () => {
+    const [id, first] = await waitedFor();
+    pass(time.ONE_DAY + 1);
+    await runCron();
+    await runUntilTaken();
+    await expect(states(id)).resolves.toEqual({ x: "unsure" });
+
+    first.platform = "LINKEDIN";
+    await checkUnsurePosts();
+    await runUntilTaken();
+    await expect(states(id)).resolves.toEqual({ x: "not_sent" });
+  });
+
+  it("is still waited for when the account it may have gone out from was replaced", async () => {
+    const [id, first] = await waitedFor();
+    await disconnect("x");
+    pass(time.FIVE_MINUTES + 1);
+    await connectAtFake(adaptlyPost, organization, "x");
+    first.platform = "LINKEDIN";
+    await runCron();
+    await runUntilTaken();
+
+    expect(atAdaptlyPost()).toEqual([first]);
+    await expect(states(id)).resolves.toEqual({ x: "sending" });
+  });
+
   it("is made again when they deleted it before it is published again", async () => {
     adaptlyPost.refuseNext("POST publish", httpStatus.TOO_MANY_REQUESTS);
     const { id } = await draft({ x: WORDS.x });

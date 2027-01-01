@@ -52,6 +52,7 @@ interface World {
   edits: number;
   events: AdaptlyPostEvent[];
   held: Array<() => Promise<void>>;
+  movedByHand: Set<string>;
   posts: Array<{ id: string; organizationId: string }>;
   publishedByHand: Set<string>;
   queue: QueuedJob[];
@@ -60,6 +61,7 @@ interface World {
 type Step = (world: World, first: number, second: number) => Promise<void>;
 
 const NETWORKS = ["linkedin", "x"] as const satisfies readonly ContentNetwork[];
+const PLATFORMS = { linkedin: "LINKEDIN", x: "TWITTER" } as const;
 const OPERATIONS = [
   "POST social-posts",
   "POST publish",
@@ -268,7 +270,10 @@ const STEPS = {
       return isLeaving
         ? []
         : ofVersion.filter(
-            ({ accountId, status }) => status === "DRAFT" && adaptlyPost.accounts.has(accountId),
+            ({ accountId, id, status }) =>
+              status === "DRAFT" &&
+              adaptlyPost.accounts.has(accountId) &&
+              adaptlyPost.answeredPosts.has(id),
           );
     });
 
@@ -276,6 +281,17 @@ const STEPS = {
       const post = at(drafts, index);
       post.status = "PENDING";
       publishedByHand.add(post.id);
+    }
+  },
+  moveByHand: async ({ movedByHand, publishedByHand }, index) => {
+    const leaving = [...adaptlyPost.posts.stored.values()].filter(
+      ({ id, status }) => publishedByHand.has(id) && !movedByHand.has(id) && status === "PENDING",
+    );
+
+    if (leaving.length > 0) {
+      const post = at(leaving, index);
+      post.platform = post.platform === "LINKEDIN" ? "TWITTER" : "LINKEDIN";
+      movedByHand.add(post.id);
     }
   },
   networksTake: async ({ events }) => void events.push(...adaptlyPost.finishPosts()),
@@ -357,6 +373,7 @@ const stepName = fc.oneof(
       "hearTwice",
       "linkedinRefuses",
       "morning",
+      "moveByHand",
       "pressTwice",
       "publishByHand",
       "refuseKey",
@@ -371,8 +388,11 @@ const stepName = fc.oneof(
   },
 ) satisfies fc.Arbitrary<keyof typeof STEPS>;
 
-function liveCount(tag: string): number {
-  return adaptlyPost.posts.live.filter(({ text }) => text.startsWith(tag)).length;
+function liveCount(postId: string, network: ContentNetwork): number {
+  return adaptlyPost.posts.live.filter(
+    ({ platform, text }) =>
+      platform === PLATFORMS[network] && text.startsWith(tagOf(postId, network)),
+  ).length;
 }
 
 async function storedVersions({ posts }: World) {
@@ -383,7 +403,7 @@ async function storedVersions({ posts }: World) {
 
   return versions.map((version) => ({
     ...version,
-    live: liveCount(tagOf(version.postId, version.network)),
+    live: liveCount(version.postId, version.network),
   }));
 }
 
@@ -433,6 +453,10 @@ async function expectEveryPressToEnd(world: World): Promise<void> {
     await letGo(world, 0);
   }
 
+  if (world.movedByHand.size > 0) {
+    await pass(time.ONE_DAY);
+  }
+
   for (let round = 0; round < 16; round += 1) {
     await pass(time.FIVE_MINUTES + 1);
     await checkUnconfirmedPosts();
@@ -465,7 +489,10 @@ async function expectNoDraftForgotten(world: World): Promise<void> {
   const { answeredPosts, posts } = adaptlyPost;
   const left = () =>
     [...posts.stored.values()].filter(
-      ({ id, status }) => answeredPosts.has(id) && (status === "DRAFT" || status === "FAILED"),
+      ({ id, status }) =>
+        answeredPosts.has(id) &&
+        !world.movedByHand.has(id) &&
+        (status === "DRAFT" || status === "FAILED"),
     );
   const old = await prisma.contentOldPost.findMany();
   const held = await prisma.contentVersion.findMany({ where: { adaptlyPostId: { not: null } } });
@@ -494,6 +521,7 @@ async function newWorld(): Promise<World> {
     edits: 0,
     events: [],
     held: [],
+    movedByHand: new Set(),
     posts: [],
     publishedByHand: new Set(),
     queue: [],
@@ -561,6 +589,23 @@ it("publishes a version at most once and loses no words a person wrote, whatever
     {
       numRuns: 60,
       examples: [
+        [
+          [
+            ["press", 0, 0],
+            ["refuseKey", 1, 0],
+            ["refuseKey", 1, 0],
+            ["runJobsAtOnce", 0, 0],
+            ["publishByHand", 0, 0],
+            ["tryAgain", 0, 0],
+            ["tryAgain", 0, 1],
+            ["runJobsAtOnce", 0, 0],
+            ["moveByHand", 0, 0],
+            ["wait", 2, 0],
+            ["cron", 0, 0],
+            ["runJobsAtOnce", 0, 0],
+            ["networksTake", 0, 0],
+          ],
+        ],
         [
           [
             ["press", 0, 0],

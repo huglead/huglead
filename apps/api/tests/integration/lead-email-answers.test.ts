@@ -332,7 +332,7 @@ describe("an answer after the mailbox was connected again (integration)", () => 
     expect(unipile.mailboxes.sent).toHaveLength(2);
   });
 
-  it("is stored once when two members connected the same mailbox", async () => {
+  it("is stored once, for who wrote last, when two members connected the same mailbox", async () => {
     const lead = await writtenTo();
     const [first] = unipile.mailboxes.sent;
     const { name, user_id } = unipile.accountOf(accountId);
@@ -381,6 +381,7 @@ describe("an answer after the mailbox was connected again (integration)", () => 
     const stored = await received(lead.id);
     expect(stored.map(({ text }) => text).toSorted()).toEqual(["one", "two"]);
     await expect(thread(owner, lead)).resolves.toMatchObject({
+      answering: [{ by: "caller", channel: "email" }],
       messages: [{}, { text: "one" }, { text: "Gladly" }, { text: "two" }],
     });
   });

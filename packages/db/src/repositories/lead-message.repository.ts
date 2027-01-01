@@ -220,17 +220,23 @@ const {
   unconfirmed,
 } = LeadMessageState;
 
-const isTakenOver = Prisma.sql`(
-  m."providerUserId" = a."providerUserId"
-  AND NOT EXISTS (
-    SELECT 1 FROM "sending_account" o
-    WHERE o."organizationId" = a."organizationId"
-      AND o."connectedAt" IS NOT NULL
-      AND (
-        o."id" = m."sendingAccountId"
-        OR (o."providerUserId" = a."providerUserId" AND o."id" < a."id")
-      )
-  )
+const lastSender = Prisma.sql`(
+  SELECT n."sendingAccountId" FROM "sent" n
+  JOIN "sending_account" o ON o."id" = n."sendingAccountId"
+  WHERE n."leadId" = s."leadId"
+    AND o."connectedAt" IS NOT NULL
+    AND (o."id" = s."accountId" OR o."status" = 'running')
+  ORDER BY n."occurredAt" DESC, n."id" DESC
+  LIMIT 1
+)`;
+
+const firstOfMailbox = Prisma.sql`(
+  SELECT min(o."id") FROM "sending_account" o
+  WHERE o."organizationId" = s."organizationId"
+    AND o."connectedAt" IS NOT NULL
+    AND (
+      o."id" = s."accountId" OR (o."providerUserId" = s."accountUserId" AND o."status" = 'running')
+    )
 )`;
 
 function isFromMailboxOf({
@@ -695,27 +701,28 @@ export class LeadMessageRepository {
     tx: LeadMessageRepositoryParams = this.prisma,
   ): Promise<AnswerableMessage[]> {
     const rows = await tx.$queryRaw(Prisma.sql`
-      WITH "ours" AS NOT MATERIALIZED (
+      WITH "sent" AS NOT MATERIALIZED (
         SELECT m."id", m."kind", m."leadId", m."messageId", m."occurredAt", m."organizationId",
-          m."sendTo", m."sentFrom", m."subject", m."threadId", a."id" AS "accountId",
-          a."name" AS "accountName", a."providerUserId" AS "accountUserId"
+          m."sendingAccountId", m."sendTo", m."sentFrom", m."subject", m."threadId",
+          a."id" AS "accountId", a."name" AS "accountName", a."providerUserId" AS "accountUserId"
         FROM "sending_account" a
         JOIN "lead_message" m ON m."organizationId" = a."organizationId"
-          AND (m."sendingAccountId" = a."id" OR ${isTakenOver})
+          AND (m."sendingAccountId" = a."id" OR m."providerUserId" = a."providerUserId")
         WHERE a."unipileAccountId" = ${unipileAccountId}
           AND a."connectedAt" IS NOT NULL
           AND a."removedAt" IS NULL
           AND m."direction" = 'outgoing'
           AND m."state" <> ${failed}
       )
-      SELECT * FROM "ours"
-      WHERE "leadId" IN (
-        SELECT "leadId" FROM "ours"
+      SELECT s.* FROM (
+        SELECT DISTINCT "leadId" FROM "sent"
         WHERE "threadId" = ${threadId}
           OR "messageId" IN (SELECT "value" FROM json_each(${JSON.stringify(messageIds)}))
           OR ("messageId" IS NULL AND "threadId" IS NULL AND lower("sendTo") = ${sendTo})
-      )
-      ORDER BY "occurredAt" DESC, "id" DESC
+      ) l
+      JOIN "sent" s ON s."leadId" = l."leadId"
+      WHERE s."accountId" = COALESCE(${lastSender}, ${firstOfMailbox})
+      ORDER BY s."occurredAt" DESC, s."id" DESC
     `);
 
     return parseRawRows("listAnswerable", AnswerableRowSchema, rows);

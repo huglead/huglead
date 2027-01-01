@@ -816,6 +816,47 @@ describe("the messages an email may answer", () => {
     }
   });
 
+  it("go to the account of a shared mailbox that wrote last, while that one runs", async () => {
+    const foundBy = async (id: string) => {
+      const found = await messages().listAnswerable({ ...SEARCH, unipileAccountId: `acc_${id}` });
+      return found.map(({ accountId, id: messageId }) => [accountId, messageId]);
+    };
+    await inState("sent", IDS);
+    await seedUser(d1.client, "u_2");
+    await seedAccount({ id: "a_2", providerUserId: "ada", userId: "u_2" });
+    await d1.client.leadMessage.create({
+      data: {
+        channel: "email",
+        direction: "outgoing",
+        id: "m_2",
+        kind: "answer",
+        leadId: "l_1",
+        occurredAt: minutesAfter(5),
+        organizationId: "o_1",
+        pressId: "press_2",
+        providerUserId: "ada",
+        sendingAccountId: "a_2",
+        sendTo: PRESS.sendTo,
+        state: "sent",
+        text: "Hi",
+      },
+    });
+    await d1.client.sendingAccount.update({
+      data: { providerUserId: "ada" },
+      where: { id: "a_1" },
+    });
+    const byLast = [
+      ["a_2", "m_2"],
+      ["a_2", "m_1"],
+    ];
+    await expect(foundBy("a_2")).resolves.toEqual(byLast);
+    await expect(foundBy("a_1")).resolves.toEqual([]);
+
+    await d1.client.sendingAccount.update({ data: { status: "errored" }, where: { id: "a_2" } });
+    await expect(foundBy("a_2")).resolves.toEqual(byLast);
+    await expect(foundBy("a_1")).resolves.toEqual(byLast.map(([, id]) => ["a_1", id]));
+  });
+
   it("are all those to the leads that a full search would match, and no others", async () => {
     const LEADS = ["l_1", "l_2", "l_3"];
     const MESSAGE_IDS = ["<1@mail.example>", "2@mail.example", "<3@mail.example>"];
