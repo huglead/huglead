@@ -47,14 +47,8 @@ export const organizationContentNewsHandler: RouteHandler<
 > = async (c) => {
   const { organizationId } = c.req.valid("param");
   const { waiting } = c.req.valid("query");
-  const { id: userId } = requireUser(c);
-  await requireContentOf(organizationId, userId);
-
-  const data = await contentService.readNews({
-    isWaiting: waiting !== undefined,
-    organizationId,
-    userId,
-  });
+  await requireContentOf(organizationId, requireUser(c).id);
+  const data = await contentService.readNews({ isWaiting: waiting !== undefined, organizationId });
 
   return c.json({ success: true, data }, httpStatus.OK);
 };

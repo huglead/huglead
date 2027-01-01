@@ -920,7 +920,7 @@ describe("people who can't or mustn't be read, on D1 (integration)", () => {
     await pollAndCollect(query);
     const others = [publicAddress("ada"), memberAddress("ada"), searchAddress("ada")];
 
-    await expect(findStoredPerson(address, "")).resolves.toMatchObject({
+    await expect(findStoredPerson({ emails: [], links: [address] }, "")).resolves.toMatchObject({
       isRemoved: false,
       linkedProfiles: others.filter((url) => url !== address).toSorted(),
       names: ["ada Example"],

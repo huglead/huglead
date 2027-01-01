@@ -13,7 +13,7 @@ interface ConnectMenuRow {
   name: string;
 }
 
-export type ConnectMenuSurface = "night" | "sky";
+export type ConnectMenuSurface = "night" | "scene";
 
 interface ConnectMenuButtonProps {
   children: ReactNode;
@@ -34,7 +34,7 @@ export function ConnectMenuButton({
   rows,
   surface,
 }: Readonly<ConnectMenuButtonProps>) {
-  const isOnSky = surface === "sky";
+  const isOnScene = surface === "scene";
   const hydrated = useIsHydrated();
   const {
     buttonRef,
@@ -50,7 +50,7 @@ export function ConnectMenuButton({
     side,
     textRef,
     toggle,
-  } = useConnectMenu<HTMLAnchorElement>({ opensUpwards: !isOnSky });
+  } = useConnectMenu<HTMLAnchorElement>({ opensUpwards: !isOnScene });
   const menuId = useId();
 
   const handleButtonClick = (event: MouseEvent) => {
@@ -67,14 +67,14 @@ export function ConnectMenuButton({
       <Button
         className={cn(
           "group",
-          isOnSky ? "" : "w-full gap-3 max-[22.5rem]:gap-2 max-[22.5rem]:px-2 sm:pr-4 sm:pl-3.5",
+          isOnScene ? "" : "w-full gap-3 max-[22.5rem]:gap-2 max-[22.5rem]:px-2 sm:pr-4 sm:pl-3.5",
         )}
         href={routes.connect}
         onClick={handleButtonClick}
         onKeyDown={handleButtonKeyDown}
         ref={buttonRef}
-        {...(isOnSky
-          ? { size: "marketing-line", variant: "marketing-plain" }
+        {...(isOnScene
+          ? { size: "marketing-line", variant: "marketing-scene-plain" }
           : { color: "neutral", size: "marketing", variant: "marketing-night" })}
         {...(hydrated
           ? {
@@ -89,8 +89,8 @@ export function ConnectMenuButton({
         <ChevronDownIcon
           aria-hidden="true"
           className={cn(
-            "text-landing-fg-muted transition-transform duration-150 ease-quick",
-            "group-aria-expanded:rotate-180",
+            "transition-transform duration-150 ease-quick group-aria-expanded:rotate-180",
+            isOnScene ? "" : "text-landing-fg-muted",
           )}
           strokeWidth={2.2}
         />
@@ -99,7 +99,7 @@ export function ConnectMenuButton({
       <MenuPanel
         className={cn(
           "w-full sm:w-85",
-          isOnSky ? "right-0" : "left-0",
+          isOnScene ? "right-0" : "left-0",
           side === "bottom" ? "top-full mt-2" : "bottom-full mb-2",
         )}
         open={open}

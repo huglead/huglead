@@ -15,9 +15,9 @@ export type ButtonVariant =
   | "scene"
   | "marketing"
   | "marketing-chip"
-  | "marketing-flat"
   | "marketing-night"
-  | "marketing-plain"
+  | "marketing-scene"
+  | "marketing-scene-plain"
   | "marketing-tint";
 export type ButtonColor = "primary" | "neutral" | "strong" | "danger";
 export type ButtonSize =
@@ -30,8 +30,8 @@ export type ButtonSize =
   | "strip"
   | "tile"
   | "marketing"
-  | "marketing-chapter"
   | "marketing-chip"
+  | "marketing-lg"
   | "marketing-line"
   | "marketing-sm";
 export type ButtonShape = "pill";
@@ -60,13 +60,13 @@ const sizeStyles: Record<ButtonSize, string> = {
     "h-12 rounded-landing-control px-6 text-base/6 tracking-normal",
     "sm:h-11 sm:text-card/5.5 [&_[data-slot=icon]]:size-3.5",
   ),
-  "marketing-chapter": cn(
-    "flex-col items-stretch justify-start gap-4 rounded-chip",
-    "text-left text-base/6 font-normal tracking-snug whitespace-normal sm:text-lg/6",
-  ),
   "marketing-chip": cn(
     "h-12 rounded-landing-tile rounded-br-landing-tail px-4.75 text-card/5.5 tracking-landing-ui",
     "max-[22.5rem]:px-4 max-[22.5rem]:text-sm/5",
+  ),
+  "marketing-lg": cn(
+    "h-14 gap-2 rounded-landing-control px-6 text-base/6 tracking-snug",
+    "[&_[data-slot=icon]]:size-5",
   ),
   "marketing-line": cn("gap-2 rounded-chip text-row/5.25 tracking-normal"),
   "marketing-sm": cn(
@@ -84,8 +84,8 @@ const linkSizeStyles: Record<ButtonSize, string> = {
   strip: cn("text-sm"),
   tile: cn("text-sm"),
   marketing: cn("text-sm"),
-  "marketing-chapter": cn("text-sm"),
   "marketing-chip": cn("text-sm"),
+  "marketing-lg": cn("text-sm"),
   "marketing-line": cn("text-sm"),
   "marketing-sm": cn("text-sm"),
 };
@@ -130,17 +130,17 @@ const marketingChipStyles = cn(
   "bg-glass/60 text-accent-ink inset-ring inset-ring-glass/85 hover:bg-glass",
   marketingFocusStyles,
 );
-const marketingFlatStyles = cn(marketingAccentStyles, "shadow-landing-cta-flat");
 const marketingNightStyles = cn(
   "bg-accent-fill text-accent-fg shadow-landing-cta-night hover:bg-landing-accent-hover",
   marketingNightFocusStyles,
 );
-const marketingPlainFocusStyles = cn(
-  "focus-visible:outline-3 focus-visible:outline-offset-4 focus-visible:outline-landing-focus",
+const marketingSceneStyles = cn(
+  "bg-white/10 text-white hover:bg-white/20",
+  marketingNightFocusStyles,
 );
-const marketingPlainStyles = cn(
-  "text-fg hover:text-accent aria-expanded:text-accent",
-  marketingPlainFocusStyles,
+const marketingScenePlainStyles = cn(
+  "text-white underline-offset-3 hover:underline",
+  "focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white",
 );
 const marketingTintStyles = cn(
   "bg-landing-tint text-fg hover:bg-landing-soon",
@@ -207,10 +207,6 @@ const variantStyles: Record<`${ButtonVariant}-${ButtonColor}`, string> = {
   "marketing-chip-neutral": marketingChipStyles,
   "marketing-chip-strong": marketingChipStyles,
   "marketing-chip-danger": marketingChipStyles,
-  "marketing-flat-primary": marketingFlatStyles,
-  "marketing-flat-neutral": cn(marketingWhiteStyles, "shadow-landing-button-flat"),
-  "marketing-flat-strong": marketingFlatStyles,
-  "marketing-flat-danger": marketingFlatStyles,
   "marketing-night-primary": marketingNightStyles,
   "marketing-night-neutral": cn(
     "bg-bg text-fg shadow-landing-button-night",
@@ -218,13 +214,14 @@ const variantStyles: Record<`${ButtonVariant}-${ButtonColor}`, string> = {
   ),
   "marketing-night-strong": marketingNightStyles,
   "marketing-night-danger": marketingNightStyles,
-  "marketing-plain-primary": marketingPlainStyles,
-  "marketing-plain-neutral": cn(
-    "text-landing-fg-muted hover:text-fg aria-[current=true]:text-fg",
-    marketingPlainFocusStyles,
-  ),
-  "marketing-plain-strong": marketingPlainStyles,
-  "marketing-plain-danger": marketingPlainStyles,
+  "marketing-scene-primary": marketingSceneStyles,
+  "marketing-scene-neutral": marketingSceneStyles,
+  "marketing-scene-strong": marketingSceneStyles,
+  "marketing-scene-danger": marketingSceneStyles,
+  "marketing-scene-plain-primary": marketingScenePlainStyles,
+  "marketing-scene-plain-neutral": marketingScenePlainStyles,
+  "marketing-scene-plain-strong": marketingScenePlainStyles,
+  "marketing-scene-plain-danger": marketingScenePlainStyles,
   "marketing-tint-primary": marketingTintStyles,
   "marketing-tint-neutral": marketingTintStyles,
   "marketing-tint-strong": marketingTintStyles,

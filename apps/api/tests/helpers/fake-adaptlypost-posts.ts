@@ -117,6 +117,23 @@ export class FakeAdaptlyPosts {
     this.app.delete("/:id", (c) => this.remove(c, c.req.param("id")));
   }
 
+  public store(
+    post: Pick<FakePost, "accountId" | "platform" | "text"> & Partial<FakePost>,
+  ): FakePost {
+    const stored: FakePost = {
+      errorMessage: null,
+      id: randomUUID(),
+      link: null,
+      postUrl: null,
+      publishedAt: null,
+      status: "DRAFT",
+      ...post,
+    };
+    this.stored.set(stored.id, stored);
+
+    return stored;
+  }
+
   public finish(refusals: FakeRefusals = {}): FakePost[] {
     const waiting = [...this.stored.values()].filter(({ status }) => status === "PENDING");
 
@@ -158,18 +175,13 @@ export class FakeAdaptlyPosts {
       return refusedByFake(c, httpStatus.BAD_REQUEST, ...DISCONNECTED);
     }
 
-    const post: FakePost = {
+    const post = this.store({
       accountId: account.id,
-      errorMessage: null,
-      id: randomUUID(),
       link: config?.link ?? null,
       platform: account.platform,
-      postUrl: null,
-      publishedAt: null,
       status: body.saveAsDraft === true ? "DRAFT" : "PENDING",
       text: body.text,
-    };
-    this.stored.set(post.id, post);
+    });
 
     return c.json(
       { isScheduled: false, postId: post.id, queuedPlatforms: [], skippedPlatforms: [] },

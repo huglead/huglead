@@ -32,14 +32,12 @@
   --color-landing-headline-soft: light-dark(#5a6f8c, #8ba1c4);
   --color-landing-fg-muted: light-dark(#40536f, #a3b3cd);
   --color-landing-fg-sky: light-dark(#263a56, #cbd8ee);
-  --color-landing-fg-badge: light-dark(#20344f, #dbe6f8);
   --color-landing-fg-dusk: light-dark(#33486a, #a9badb);
   --color-landing-fg-row: light-dark(#2f435f, #b7c5dc);
   --color-landing-accent-hover: #0f47cf;
   --color-landing-focus: light-dark(#1656f047, #7fabff66);
-  --color-landing-danger: light-dark(#9c1f33, #ffc4cc);
   --color-landing-field-line: light-dark(#ffffff00, #a0beff47);
-  --color-landing-tint: light-dark(#eaf3fc, #1a2640);
+  --color-landing-tint: light-dark(#eaf3fc, #476ebe1a);
   --color-landing-soon: light-dark(#dcebfa, #1f3459);
   --color-landing-soon-ink: light-dark(#1d3f70, #b3d3fb);
   --color-landing-why: light-dark(#fff1e6, #35261e);
@@ -49,7 +47,6 @@
   --color-landing-warm: light-dark(#f2a477, #b8683a);
   --color-landing-bolt: light-dark(#b5602e, #ffc7a4);
   --color-landing-cable: light-dark(#141e2c, #c5d3ea);
-  --color-landing-fg-night: #e6eefb;
   --color-landing-night-blue: #0f47cf;
   --color-landing-fg-footer: #dce8f8;
   --color-landing-link-footer: #c3d5ee;
@@ -58,15 +55,13 @@
 
   --color-landing-nightfall: light-dark(#ffffff00, #3b4f80);
   --color-landing-nightfall-inverse: light-dark(#ffffff00, #c4b07f);
-  --color-landing-afterglow: light-dark(#ff9d6b00, #ff9d6b38);
   --color-landing-photo-signal: light-dark(#6e9fd6, #1b2f4d);
   --color-landing-photo-score: light-dark(#aebbcb, #262f3c);
   --color-landing-photo-reach: light-dark(#7c8ea2, #1c2530);
   --color-landing-photo-setup: light-dark(#c5d6ee, #1f2c45);
 
-  --color-landing-sky-top: light-dark(#74aadc, #0b1836);
   --color-landing-sky: light-dark(#bddcf7, #274778);
-  --color-landing-peach: light-dark(#ffceac, #ffffff);
+  --color-landing-scene-low: light-dark(#f0cda6, #1c2650);
   --color-landing-fog: light-dark(#eaf3fc, #0c1526);
   --color-landing-mist: light-dark(#f5f9fd, #0a111f);
   --color-landing-dawn: light-dark(#fcf4ee, #0c1322);
@@ -76,20 +71,17 @@
 
   --radius-landing-button-sm: 10px;
   --radius-landing-control: 12px;
-  --radius-landing-field: calc(var(--text-landing-hero) * 0.36);
   --radius-landing-panel: 20px;
   --radius-landing-tile: 24px;
   --radius-landing-tail: 6px;
 
   --landing-hairline: 0 0 0 1px light-dark(#ffffff00, #a0beff1f);
   --shadow-landing-cta: inset 0 1px 0 #ffffff3d, 0 1px 2px #0b2c7a4d, 0 12px 24px -12px #1656f080;
-  --shadow-landing-cta-flat: inset 0 1px 0 #ffffff3d, 0 1px 2px #0b2c7a4d;
   --shadow-landing-cta-bar: inset 0 1px 0 #ffffff3d;
   --shadow-landing-cta-night: inset 0 1px 0 #ffffff3d, 0 1px 2px #0000004d;
   --shadow-landing-button:
     var(--landing-hairline), 0 1px 2px light-dark(#143c781a, #0000003a),
     0 12px 24px -12px light-dark(#143c7847, #00000067);
-  --shadow-landing-button-flat: var(--landing-hairline), 0 1px 2px light-dark(#143c781f, #0000003f);
   --shadow-landing-button-night: 0 1px 2px #0000004d;
   --shadow-landing-menu:
     var(--landing-hairline), 0 1px 2px light-dark(#143c7814, #00000034),
@@ -120,7 +112,6 @@
     0 20px 40px -24px light-dark(#143c7857, #00000077);
   --shadow-landing-footer: 0 40px 80px -32px #000000b3;
 
-  --animate-landing-fog: landing-fog 30s ease-in-out infinite alternate;
   --animate-landing-feed: landing-feed 900ms var(--ease-travel) backwards;
   --animate-landing-lift: landing-lift 700ms var(--ease-arrival) 700ms backwards;
   --animate-landing-tuck: landing-tuck 500ms var(--ease-arrival) 1200ms backwards;
@@ -130,12 +121,6 @@
   --animate-landing-arrive: landing-arrive 500ms var(--ease-arrival) backwards;
   --animate-landing-settle: landing-settle 500ms var(--ease-arrival) backwards;
   --animate-landing-tick: landing-tick 350ms var(--ease-travel) backwards;
-
-  @keyframes landing-fog {
-    to {
-      transform: translateY(-20px);
-    }
-  }
 
   @keyframes landing-feed {
     from {
@@ -223,15 +208,6 @@
       @slot;
     }
   }
-}
-
-@utility landing-sky-veil {
-  background-image: linear-gradient(
-    in oklab,
-    var(--color-landing-sky-top),
-    var(--color-landing-sky) 387px
-  );
-  mask-image: linear-gradient(black 75%, transparent);
 }
 
 @utility landing-typed {

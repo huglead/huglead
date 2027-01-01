@@ -93,7 +93,6 @@ const DueContentPostSchema = z.object({
   id: z.string(),
   organizationId: z.string(),
   scheduledAt: D1DateSchema,
-  scheduledById: z.string(),
 });
 
 export type DueContentPost = z.infer<typeof DueContentPostSchema>;
@@ -107,7 +106,11 @@ const UNSENT = {
 } satisfies Prisma.ContentPostWhereInput;
 
 const NOTHING_LEFT_BEHIND = {
-  versions: { none: { adaptlyPostId: { not: null }, state: { not: "posted" } } },
+  versions: {
+    none: {
+      OR: [{ adaptlyPostId: { not: null }, state: { not: "posted" } }, { oldPosts: { some: {} } }],
+    },
+  },
 } satisfies Prisma.ContentPostWhereInput;
 
 const SCHEDULED = {
@@ -245,7 +248,7 @@ export class ContentPostRepository {
     tx: ContentPostRepositoryParams = this.prisma,
   ): Promise<DueContentPost[]> {
     const rows = await tx.$queryRaw(Prisma.sql`
-      SELECT p."id", p."organizationId", p."scheduledAt", p."scheduledById"
+      SELECT p."id", p."organizationId", p."scheduledAt"
       FROM "content_post" p
       JOIN "organization" o ON o."id" = p."organizationId" AND o."deletedAt" IS NULL
       JOIN "organization_member" m
@@ -351,10 +354,15 @@ export class ContentPostRepository {
 
   public async restore(
     { id, organizationId }: ContentPostPlace,
+    discardedAfter: Date,
     tx: ContentPostRepositoryParams = this.prisma,
   ): Promise<boolean> {
     const { count } = await tx.contentPost.updateMany({
-      where: { id, organizationId },
+      where: {
+        id,
+        organizationId,
+        OR: [{ discardedAt: null }, { discardedAt: { gt: discardedAfter } }],
+      },
       data: { discardedAt: null },
     });
 

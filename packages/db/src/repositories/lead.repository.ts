@@ -1180,47 +1180,32 @@ export class LeadRepository {
     }
   }
 
-  public async countByProfileUrl(
+  public async listByProfileUrl(
     profileUrl: string,
     otherKeys: readonly string[] = [],
     tx: LeadRepositoryParams = this.prisma,
-  ): Promise<number> {
-    return tx.lead.count({ where: ofProfile(profileUrl, otherKeys) });
-  }
-
-  public async listAddedProfileUrls(
-    profileUrl: string,
-    otherKeys: readonly string[] = [],
-    tx: LeadRepositoryParams = this.prisma,
-  ): Promise<string[]> {
-    const leads = await tx.lead.findMany({
-      select: {
-        contactPerson: { select: { profileUrl: true } },
-        editedLinkedinUrl: true,
-        editedXUrl: true,
-      },
-      where: ofProfile(profileUrl, otherKeys),
-    });
-    const added = leads.flatMap(({ contactPerson, editedLinkedinUrl, editedXUrl }) => [
-      contactPerson?.profileUrl ?? null,
-      editedLinkedinUrl,
-      editedXUrl,
-    ]);
-
-    return [...new Set(added)].filter((url) => url !== null);
+  ): Promise<Array<Pick<Lead, "id">>> {
+    return tx.lead.findMany({ select: { id: true }, where: ofProfile(profileUrl, otherKeys) });
   }
 
   public async deleteByProfileUrl(
     profileUrl: string,
     otherKeys: readonly string[] = [],
+    onlyIds: readonly string[] | null = null,
     tx: LeadRepositoryParams = this.prisma,
   ): Promise<number> {
     const person = Prisma.sql`SELECT "id" FROM "person" WHERE "profileUrl" = ${profileUrl}`;
+    const isCounted =
+      onlyIds === null
+        ? Prisma.empty
+        : Prisma.sql`AND "id" IN (SELECT "value" FROM json_each(${JSON.stringify(onlyIds)}))`;
     const deleted = await tx.$queryRaw(Prisma.sql`
       DELETE FROM "lead"
-      WHERE "personKey" IN (${Prisma.join([profileUrl, ...otherKeys])})
+      WHERE (
+        "personKey" IN (${Prisma.join([profileUrl, ...otherKeys])})
         OR "personId" IN (${person}) OR "contactPersonId" IN (${person})
         OR "editedLinkedinUrl" = ${profileUrl} OR "editedXUrl" = ${profileUrl}
+      ) ${isCounted}
       RETURNING "id"
     `);
 

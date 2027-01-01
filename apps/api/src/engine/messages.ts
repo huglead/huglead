@@ -124,14 +124,12 @@ export const EngineMessageSchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("content.news"),
     organizationId: IdSchema,
-    userId: IdSchema,
     requestedAt: z.iso.datetime(),
   }),
   z.object({
     type: z.literal("content.write"),
     postId: IdSchema,
     networks: z.array(ContentNetworkSchema).min(1),
-    userId: IdSchema,
     startedAt: z.iso.datetime(),
   }),
   z.object({ type: z.literal("content.account"), accountId: IdSchema }),
@@ -157,6 +155,14 @@ export const EngineMessageSchema = z.discriminatedUnion("type", [
   }),
   z.object({
     type: z.literal("message.received"),
+    answered: z
+      .object({
+        accountId: IdSchema,
+        leadId: IdSchema,
+        organizationId: IdSchema,
+        sendTo: z.string(),
+      })
+      .optional(),
     leadMessageId: IdSchema,
     folderIds: z.array(z.string()),
     message: z.object({

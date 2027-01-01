@@ -8,7 +8,7 @@ import { reserveMonthlyForQuery } from "../monthly-cap.js";
 import { noneIfOptedOut } from "../own-read.js";
 import { ReadRefusedError, unlessRefused } from "../read-refused.js";
 import { type Charge, settledTreg } from "../reserved-treg.js";
-import { VendorError } from "../vendor-error.js";
+import { failedForFree, VendorError } from "../vendor-error.js";
 import { COST_MICROS_PER_USD, type TregCaller } from "../vendors/treg.js";
 
 export interface CompetitorQuery extends SignalQuery {
@@ -18,6 +18,10 @@ export interface CompetitorQuery extends SignalQuery {
 export interface EmployeesRun {
   queryId: string;
   runId: string;
+}
+
+export interface EmployeesTry extends EmployeesRun {
+  isLastTry: boolean;
 }
 
 export interface EmployeesTreg extends TregCaller {
@@ -37,12 +41,15 @@ interface ReadCount {
   tried: number;
 }
 
-interface FailedReads extends EmployeesRun, Omit<ReadCount, "read"> {
+interface FailedReads extends EmployeesTry, Omit<ReadCount, "read"> {
   failures: readonly VendorError[];
   phase: string;
 }
 
-const { monthlyMaxMicros, operation } = engineConstants.competitorEmployees;
+const {
+  competitorEmployees: { monthlyMaxMicros, operation },
+  triesPerJob,
+} = engineConstants;
 
 export function reservationsOf(queryId: string, endpoint: string): string {
   return `employees:${queryId}:${endpoint}:`;
@@ -135,8 +142,20 @@ export function isTooFew({ needed, read, tried }: ReadCount): boolean {
   return needed === "half" ? read * 2 < tried : read === 0;
 }
 
+export async function isLastTryOf({ queryId, runId }: EmployeesRun): Promise<boolean> {
+  for (let turn = 1; turn < triesPerJob; turn += 1) {
+    const key = `engine:competitor-employees-try:${String(turn)}:${queryId}:${runId}`;
+
+    if (await claimOnce(key, time.ONE_DAY)) {
+      return false;
+    }
+  }
+
+  return true;
+}
+
 export async function settleFailures(reads: FailedReads): Promise<void> {
-  const { failures, phase, queryId, runId, tried } = reads;
+  const { failures, isLastTry, phase, queryId, runId, tried } = reads;
   const passing = failures.find(({ retryable }) => retryable);
   const retryKey = `engine:competitor-employees-retry:${phase}:${queryId}:${runId}`;
 
@@ -144,11 +163,16 @@ export async function settleFailures(reads: FailedReads): Promise<void> {
     return;
   }
 
-  if (
-    isTooFew({ ...reads, read: tried - failures.length }) ||
-    (passing !== undefined && (await claimOnce(retryKey, time.ONE_DAY)))
-  ) {
+  if (isTooFew({ ...reads, read: tried - failures.length })) {
     throw passing ?? failures[0];
+  }
+
+  if (
+    !isLastTry &&
+    passing !== undefined &&
+    (failures.some(failedForFree) || (await claimOnce(retryKey, time.ONE_DAY)))
+  ) {
+    throw passing;
   }
 
   for (const err of failures) {
@@ -156,7 +180,7 @@ export async function settleFailures(reads: FailedReads): Promise<void> {
   }
 }
 
-export function listReads(run: EmployeesRun, phase: string): ListReads {
+export function listReads(run: EmployeesTry, phase: string): ListReads {
   const failures: VendorError[] = [];
   let tried = 0;
 

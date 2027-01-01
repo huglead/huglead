@@ -1,4 +1,5 @@
 import { httpStatus, time } from "@huglead/shared/constants";
+import type { SendLeadEmailBody } from "@huglead/shared/validators";
 import fc from "fast-check";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { sentJobs, settleBackgroundWork } from "../helpers/cloudflare-workers.js";
@@ -52,7 +53,7 @@ const { cronExpressions, runCron } = await import("../../src/cron.js");
 
 const web = sessionClient(app, mockGetSession);
 const accounts = sendingClient(app, web);
-const { check, conversation, markAnswerSent, send } = leadMessageClient(web);
+const { check, conversation, markAnswerSent, send, thread } = leadMessageClient(web);
 
 const SENT = { sentChannel: "email", sentText: TEXT, status: "contacted" };
 const UNTOUCHED = { sentChannel: null, sentText: null, status: "ready" };
@@ -742,10 +743,20 @@ describe("a third address after a lost email and a bounced one (integration)", (
   const SECOND = "t.new@example.com";
   const THIRD = "tobin@work.example";
 
-  async function sendTo(user: SessionTestUser, lead: Lead, address: string) {
-    await prisma.lead.update({ where: { id: lead.id }, data: { editedEmail: address } });
+  type Words = Pick<SendLeadEmailBody, "subject" | "text">;
+
+  const SAME_WORDS: Words = { subject: SUBJECT, text: TEXT };
+
+  async function sendTo(
+    user: SessionTestUser,
+    lead: Lead,
+    address: string,
+    { subject, text }: Words = SAME_WORDS,
+  ) {
+    const messages = { email: written(text, subject) };
+    await prisma.lead.update({ where: { id: lead.id }, data: { editedEmail: address, messages } });
     const { pressId } = await storedMessage(lead.id);
-    return send(user, lead, seenEmail(pressId, { address }));
+    return send(user, lead, seenEmail(pressId, { address, subject, text }));
   }
 
   async function lostFirst() {
@@ -758,17 +769,17 @@ describe("a third address after a lost email and a bounced one (integration)", (
     return { first, lead, showUp: () => void unipile.mailboxes.sent.push(...kept) };
   }
 
-  async function lostAndRefused() {
+  async function lostAndRefused(words?: Words) {
     const lost = await lostFirst();
     refuseNextSend();
-    await sendTo(member, lost.lead, SECOND);
+    await sendTo(member, lost.lead, SECOND, words);
 
     return lost;
   }
 
-  async function lostAndBounced() {
+  async function lostAndBounced(words?: Words) {
     const lost = await lostFirst();
-    await sendTo(member, lost.lead, SECOND);
+    await sendTo(member, lost.lead, SECOND, words);
     const [second] = unipile.mailboxes.sentTo(SECOND);
 
     if (second === undefined) {
@@ -778,7 +789,7 @@ describe("a third address after a lost email and a bounced one (integration)", (
     const bounce = async () => accounts.receive({ event: unipile.bounce(second) });
     await bounce();
 
-    return { ...lost, bounce };
+    return { ...lost, bounce, second };
   }
 
   async function failLook(user: SessionTestUser, lead: Lead) {
@@ -852,6 +863,51 @@ describe("a third address after a lost email and a bounced one (integration)", (
     vi.setSystemTime(Date.now() + time.ONE_MINUTE);
     await accounts.receive({ event: unipile.answer(first) });
     await expect(leadState(lead.id)).resolves.toMatchObject({ status: "replied" });
+  });
+
+  it.each([
+    ["was refused", lostAndRefused],
+    ["came back", lostAndBounced],
+  ])(
+    "takes an answer from the second address, which %s, for one to the first one",
+    async (_what, pressBoth) => {
+      unipile.mailboxes.answerSendsWith(() => ({}));
+      const { lead } = await pressBoth({ subject: SUBJECT, text: "Hi again" });
+      await expect(storedMessage(lead.id)).resolves.toMatchObject({
+        sendTo: SECOND,
+        text: "Hi again",
+      });
+      vi.setSystemTime(Date.now() + time.ONE_MINUTE);
+
+      await accounts.receive({
+        event: unipile.arrive(accountId, {
+          from: [{ email: SECOND }],
+          subject: `Re: ${SUBJECT}`,
+        }),
+      });
+
+      const { messages } = await thread(member, lead);
+      expect(messages).toMatchObject([
+        { failure: null, sendTo: ADDRESS, state: "sent", text: TEXT },
+        { sentFrom: SECOND, state: "received" },
+      ]);
+      await expect(storedMessage(lead.id)).resolves.toMatchObject({ lostPresses: [] });
+      await expect(leadState(lead.id)).resolves.toEqual({ ...SENT, status: "replied" });
+    },
+  );
+
+  it("still doesn't know about the first one when the second, which came back, is answered", async () => {
+    const { lead, second } = await lostAndBounced();
+    vi.setSystemTime(Date.now() + time.ONE_MINUTE);
+
+    await accounts.receive({ event: unipile.answer(second) });
+
+    await expect(leadState(lead.id)).resolves.toMatchObject({ status: "replied" });
+    await expect(storedMessage(lead.id)).resolves.toMatchObject({
+      lostPresses: [{ sendTo: ADDRESS }],
+      sendTo: SECOND,
+      state: "bounced",
+    });
   });
 
   it("keeps what a look found while the first one was being marked as sent", async () => {

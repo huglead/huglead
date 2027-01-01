@@ -33,7 +33,7 @@ import {
 } from "../helpers/person-lookups.js";
 import { answerImage } from "../helpers/pinned-pages.js";
 import { costRows, endWhenStartedAgo, previewTimes, subscribePaying } from "../helpers/preview.js";
-import { SCRAPE_URL } from "../helpers/reddit-answers.js";
+import { redditUser, SCRAPE_URL } from "../helpers/reddit-answers.js";
 import { sessionClient, type SessionTestUser } from "../helpers/session-client.js";
 
 const { mockGetSession } = vi.hoisted(() => {
@@ -697,10 +697,6 @@ describe("the pictures of Reddit users in a preview (integration)", () => {
 
   let personSearches: Request[][];
 
-  function redditAnswer(user: object, init: ResponseInit = CHARGED): Response {
-    return Response.json({ parsed: { success: true, data: { user } } }, init);
-  }
-
   async function seedRedditLead(product: SeededProduct, data: Partial<LeadSeed> = {}) {
     const profileUrl = data.lead?.personKey ?? REDDIT_URL;
     return seedLead(product, {
@@ -724,7 +720,7 @@ describe("the pictures of Reddit users in a preview (integration)", () => {
   });
 
   it("are asked for once for each of the first five, who are shown before", async () => {
-    const requests = answerFetch(SCRAPE_URL, () => redditAnswer({ avatar_url: PHOTO, bio: null }));
+    const requests = answerFetch(SCRAPE_URL, () => redditUser({ avatar_url: PHOTO, bio: null }));
     const product = await seedProduct({ previewEndsAt: previewTimes.searched() });
     await seedSearch(product, new Date());
     const leads = [];
@@ -764,9 +760,9 @@ describe("the pictures of Reddit users in a preview (integration)", () => {
   });
 
   it.each([
-    { answer: () => redditAnswer({ avatar_url: DEFAULT_PHOTO }), what: "Reddit's own default" },
-    { answer: () => redditAnswer({ icon: PHOTO }), what: "under another name" },
-    { answer: () => redditAnswer({ avatar_url: "https://gone.example/a.png" }), what: "gone" },
+    { answer: () => redditUser({ avatar_url: DEFAULT_PHOTO }), what: "Reddit's own default" },
+    { answer: () => redditUser({ icon: PHOTO }), what: "under another name" },
+    { answer: () => redditUser({ avatar_url: "https://gone.example/a.png" }), what: "gone" },
     { answer: () => Response.json({ parsed: {} }, CHARGED), what: "in an unusable answer" },
     {
       answer: () =>
@@ -818,7 +814,7 @@ describe("the pictures of Reddit users in a preview (integration)", () => {
       status: "done",
     });
 
-    const requests = answerFetch(SCRAPE_URL, () => redditAnswer({ avatar_url: PHOTO }));
+    const requests = answerFetch(SCRAPE_URL, () => redditUser({ avatar_url: PHOTO }));
     await subscribePaying(organization.organizationId);
     await enrichAll([lead]);
 
@@ -827,8 +823,30 @@ describe("the pictures of Reddit users in a preview (integration)", () => {
     expect(person?.avatarUrl).toMatch(`${env.CDN_URL}/people/`);
   });
 
+  it("come with a bio that makes room for the next lead when it has an excluded word", async () => {
+    answerFetch(SCRAPE_URL, () => redditUser({ avatar_url: null, bio: "Recruiter for startups" }));
+    const product = await seedProduct({
+      exclusions: ["recruiter"],
+      previewEndsAt: previewTimes.searched(),
+    });
+    await seedSearch(product, new Date());
+    const recruiter = await seedRedditLead(product);
+    const others = await seedFound(product, 4, { lead: { createdAt: undefined } });
+    const next = await seedRedditLead(product, {
+      lead: { personKey: "https://reddit.com/user/next" },
+    });
+    const idsOf = (leads: ReadonlyArray<{ id: string }>) => leads.map(({ id }) => ({ id }));
+    await expect(read()).resolves.toMatchObject({ leads: idsOf([recruiter, ...others]) });
+    sentJobs.length = 0;
+
+    await enrichAll([recruiter]);
+
+    await expect(read()).resolves.toMatchObject({ leads: idsOf([...others, next]) });
+    expect(sentJobs).toEqual([{ type: "lead.enrich", leadId: next.id }]);
+  });
+
   it("are not asked for while there is no money for them, which holds nobody back", async () => {
-    const requests = answerFetch(SCRAPE_URL, () => redditAnswer({ avatar_url: PHOTO }));
+    const requests = answerFetch(SCRAPE_URL, () => redditUser({ avatar_url: PHOTO }));
     const product = await seedProduct({ previewEndsAt: previewTimes.searched() });
     await seedSearch(product, new Date());
     await spendAll(product);
@@ -875,7 +893,7 @@ describe("the pictures of Reddit users in a preview (integration)", () => {
     const seenMeanwhile: unknown[] = [];
     routeFetch(SCRAPE_URL, async () => {
       seenMeanwhile.push(await read());
-      return redditAnswer({ avatar_url: PHOTO });
+      return redditUser({ avatar_url: PHOTO });
     });
 
     await enrichAll([lead]);
@@ -885,7 +903,7 @@ describe("the pictures of Reddit users in a preview (integration)", () => {
   });
 
   it("do not make a shown lead wait for the employer its post names", async () => {
-    answerFetch(SCRAPE_URL, () => redditAnswer({ avatar_url: PHOTO }));
+    answerFetch(SCRAPE_URL, () => redditUser({ avatar_url: PHOTO }));
     const product = await seedProduct({
       previewEndsAt: previewTimes.searched(),
       targetLocations: ["Germany"],

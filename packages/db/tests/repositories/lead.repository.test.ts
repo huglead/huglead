@@ -1761,26 +1761,6 @@ describe("LeadRepository.listContactSearches on D1", () => {
   });
 });
 
-describe("LeadRepository.listAddedProfileUrls on D1", () => {
-  it("lists what was typed or found on one person's leads, and on nobody else's", async () => {
-    const found = "https://linkedin.com/in/ada-found";
-    const typed = "https://linkedin.com/in/ada-typed";
-    const x = "https://x.com/ada";
-    await seedPerson(d1.client, "ada", { profileUrl: ADA });
-    await seedPerson(d1.client, "found", { profileUrl: found });
-    await seedOwnLead("l_found", { contactPersonId: "found", personId: "ada" });
-    await seedOwnLead("l_typed", { editedLinkedinUrl: typed, editedXUrl: x, personKey: ADA });
-    await seedOwnLead("l_handle", { editedXUrl: `${x}_2`, personKey: "linkedin:ada" });
-    await seedOwnLead("l_plain", { personId: "ada", personKey: "linkedin:ada-2" });
-    await seedOwnLead("l_other", { editedLinkedinUrl: `${typed}-2` });
-
-    const added = await leads().listAddedProfileUrls(ADA);
-    expect(added.toSorted()).toEqual([found, typed, x]);
-    const withHandle = await leads().listAddedProfileUrls(ADA, ["linkedin:ada"]);
-    expect(withHandle.toSorted()).toEqual([found, typed, x, `${x}_2`]);
-  });
-});
-
 describe("LeadRepository.deleteByProfileUrl on D1", () => {
   it("counts and deletes a person's leads by any key or by profile, and counts only the leads", async () => {
     await seedPerson(d1.client, "ada", { profileUrl: ADA });
@@ -1803,13 +1783,28 @@ describe("LeadRepository.deleteByProfileUrl on D1", () => {
       ],
     });
 
-    await expect(leads().countByProfileUrl(ADA)).resolves.toBe(2);
-    await expect(leads().countByProfileUrl(ADA, ["linkedin:ada"])).resolves.toBe(3);
+    await expect(leads().listByProfileUrl(ADA)).resolves.toHaveLength(2);
+    await expect(leads().listByProfileUrl(ADA, ["linkedin:ada"])).resolves.toHaveLength(3);
     await expect(leads().deleteByProfileUrl(ADA, ["linkedin:ada"])).resolves.toBe(3);
 
     const left = await d1.client.lead.findMany({ select: { id: true }, orderBy: { id: "asc" } });
     expect(idsOf(left)).toEqual(["l_bo", "l_unknown"]);
     await expect(leads().deleteByProfileUrl(ADA)).resolves.toBe(0);
+  });
+
+  it("deletes only the given leads, and of those only the ones that still are the person's", async () => {
+    const ids = Array.from({ length: 120 }, (_, index) => `l_${String(index)}`);
+
+    for (const id of [...ids, "l_later", "l_changed"]) {
+      await seedOwnLead(id, { editedLinkedinUrl: ADA });
+    }
+
+    await d1.client.lead.update({ data: { editedLinkedinUrl: null }, where: { id: "l_changed" } });
+
+    await expect(leads().deleteByProfileUrl(ADA, [], [])).resolves.toBe(0);
+    await expect(leads().deleteByProfileUrl(ADA, [], [...ids, "l_changed"])).resolves.toBe(120);
+    const left = await d1.client.lead.findMany({ select: { id: true }, orderBy: { id: "asc" } });
+    expect(idsOf(left)).toEqual(["l_changed", "l_later"]);
   });
 
   it("counts and deletes the leads whose typed profile or found contact is that person", async () => {
@@ -1824,9 +1819,9 @@ describe("LeadRepository.deleteByProfileUrl on D1", () => {
     await seedOwnLead("l_typed_x", { editedXUrl: x });
     await seedOwnLead("l_bo", { contactPersonId: "bo", editedLinkedinUrl: `${linkedin}-2` });
 
-    await expect(leads().countByProfileUrl(linkedin)).resolves.toBe(3);
+    await expect(leads().listByProfileUrl(linkedin)).resolves.toHaveLength(3);
     await expect(leads().deleteByProfileUrl(linkedin)).resolves.toBe(3);
-    await expect(leads().countByProfileUrl(x)).resolves.toBe(1);
+    await expect(leads().listByProfileUrl(x)).resolves.toHaveLength(1);
     await expect(leads().deleteByProfileUrl(x)).resolves.toBe(1);
     await expect(d1.client.lead.findMany({ select: { id: true } })).resolves.toEqual([
       { id: "l_bo" },

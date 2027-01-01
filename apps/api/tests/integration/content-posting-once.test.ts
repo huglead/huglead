@@ -47,6 +47,7 @@ interface WorldAccount {
 
 interface World {
   accounts: Map<string, WorldAccount>;
+  byHand: Map<string, string>;
   done: EngineMessage[];
   edits: number;
   events: AdaptlyPostEvent[];
@@ -175,6 +176,18 @@ function sendAgain({ posts }: World, post: number, network: number): Promise<voi
   });
 }
 
+async function cleanUp({ byHand }: World): Promise<void> {
+  const discardedAt = { lt: new Date(Date.now() - time.ONE_DAY) };
+  const discarded = await prisma.contentPost.findMany({ where: { discardedAt } });
+  await deleteLeftoverDrafts();
+
+  for (const [id, text] of byHand) {
+    if (discarded.some((post) => text.startsWith(post.id)) && !adaptlyPost.posts.stored.has(id)) {
+      byHand.delete(id);
+    }
+  }
+}
+
 const STEPS = {
   press: async ({ posts }, post) => attemptTo(contentPostingService.publish(at(posts, post))),
   pressTwice: async ({ posts }, post) =>
@@ -232,7 +245,15 @@ const STEPS = {
   },
   letGo: async (world, index) => letGo(world, index),
   cron: async () => checkUnconfirmedPosts(),
-  cleanUp: async () => deleteLeftoverDrafts(),
+  cleanUp: async (world) => cleanUp(world),
+  writeByHand: async ({ byHand }, index) => {
+    const drafts = [...adaptlyPost.posts.stored.values()].filter(({ status }) =>
+      ["DRAFT", "FAILED"].includes(status),
+    );
+    const post = at(drafts.toReversed(), index);
+    Object.assign(post, { errorMessage: null, status: "DRAFT", text: `${post.text} by hand` });
+    byHand.set(post.id, post.text);
+  },
   networksTake: async ({ events }) => void events.push(...adaptlyPost.finishPosts()),
   networksRefuse: async ({ events }) =>
     void events.push(...adaptlyPost.finishPosts({ LINKEDIN: "No.", TWITTER: "No." })),
@@ -317,6 +338,7 @@ const stepName = fc.oneof(
       "signIn",
       "signOut",
       "tryAgainTwice",
+      "writeByHand",
     ),
     weight: 2,
   },
@@ -369,6 +391,10 @@ async function expectAtMostOnce(world: World): Promise<void> {
   }
 
   expectConnectedAccounts(world);
+
+  for (const [id, text] of world.byHand) {
+    expect(adaptlyPost.posts.stored.get(id)?.text).toBe(text);
+  }
 }
 
 async function expectEveryPressToEnd(world: World): Promise<void> {
@@ -401,6 +427,27 @@ async function expectEveryPressToEnd(world: World): Promise<void> {
   }
 }
 
+async function expectNoDraftForgotten(world: World): Promise<void> {
+  const { answeredPosts, posts } = adaptlyPost;
+  const left = () =>
+    [...posts.stored.values()].filter(
+      ({ id, status }) => answeredPosts.has(id) && (status === "DRAFT" || status === "FAILED"),
+    );
+  const old = await prisma.contentOldPost.findMany();
+  const held = await prisma.contentVersion.findMany({ where: { adaptlyPostId: { not: null } } });
+  const known = [...old.map(({ id }) => id), ...held.map(({ adaptlyPostId }) => adaptlyPostId)];
+  expect(known).toEqual(expect.arrayContaining(left().map(({ id }) => id)));
+
+  for (const index of world.posts.keys()) {
+    await attemptTo(discard(world, index));
+  }
+
+  await pass(time.ONE_DAY + 1);
+  await deleteLeftoverDrafts();
+  const discarded = await prisma.contentPost.findMany({ where: { discardedAt: { not: null } } });
+  expect(left().filter(({ text }) => discarded.some(({ id }) => text.startsWith(id)))).toEqual([]);
+}
+
 async function newWorld(): Promise<World> {
   await prisma.contentPost.deleteMany();
   await prisma.contentAccount.deleteMany();
@@ -408,6 +455,7 @@ async function newWorld(): Promise<World> {
   adaptlyPost = setUpAdaptlyPost();
   const world: World = {
     accounts: new Map(),
+    byHand: new Map(),
     done: [],
     edits: 0,
     events: [],
@@ -428,6 +476,12 @@ async function newWorld(): Promise<World> {
     for (const network of NETWORKS) {
       const text = tagOf(id, network);
       await contentPostService.saveText({ network, organizationId, postId: id, text });
+    }
+
+    for (const { id: accountId, platform } of adaptlyPost.accounts.values()) {
+      const text = `${platform} by hand`;
+      const { id: writtenId } = adaptlyPost.posts.store({ accountId, platform, text });
+      world.byHand.set(writtenId, text);
     }
   }
 
@@ -450,7 +504,7 @@ afterAll(async () => {
   await prisma.$disconnect();
 });
 
-it("publishes a version at most once, whatever gets lost, repeated, late or pressed again", async () => {
+it("publishes a version at most once and loses no words a person wrote, whatever gets lost, repeated, late or pressed again", async () => {
   await fc.assert(
     fc.asyncProperty(
       fc.array(fc.tuple(stepName, fc.nat(5), fc.nat(5)), { maxLength: 40, size: "max" }),
@@ -466,11 +520,44 @@ it("publishes a version at most once, whatever gets lost, repeated, late or pres
         }
 
         await expectEveryPressToEnd(world);
+        await expectNoDraftForgotten(world);
       },
     ),
     {
       numRuns: 60,
       examples: [
+        [
+          [
+            ["press", 0, 0],
+            ["refuseKey", 1, 0],
+            ["refuseKey", 1, 0],
+            ["runJobsAtOnce", 0, 0],
+            ["writeByHand", 0, 0],
+            ["cleanUp", 0, 0],
+            ["writeByHand", 1, 0],
+            ["tryAgain", 0, 0],
+            ["tryAgain", 0, 1],
+          ],
+        ],
+        [
+          [
+            ["press", 0, 0],
+            ["limitRate", 1, 0],
+            ["limitRate", 1, 0],
+            ["runJobsAtOnce", 0, 0],
+            ["writeByHand", 0, 0],
+            ["writeByHand", 1, 0],
+          ],
+        ],
+        [
+          [
+            ["press", 0, 0],
+            ["refuseKey", 1, 0],
+            ["refuseKey", 1, 0],
+            ["runJobTwice", 0, 0],
+            ["runJobTwice", 0, 0],
+          ],
+        ],
         [
           [
             ["press", 0, 0],
@@ -495,7 +582,7 @@ it("publishes a version at most once, whatever gets lost, repeated, late or pres
             ["hear", 0, 0],
             ["runJob", 0, 0],
             ["tryAgainTwice", 0, 0],
-            ["loseAnswer", 3, 0],
+            ["loseAnswer", 2, 0],
             ["runJob", 0, 0],
             ["repeatJob", 0, 1],
           ],

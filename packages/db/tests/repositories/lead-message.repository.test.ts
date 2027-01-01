@@ -753,6 +753,7 @@ describe("the messages an email may answer", () => {
 
     await expect(messages().listAnswerable(SEARCH)).resolves.toEqual([
       {
+        accountId: "a_1",
         accountName: null,
         accountUserId: null,
         id: "m_1",
@@ -760,6 +761,7 @@ describe("the messages an email may answer", () => {
         leadId: "l_1",
         messageId: IDS.messageId,
         occurredAt: NOW,
+        organizationId: PRESS.organizationId,
         sendTo: PRESS.sendTo,
         sentFrom: IDS.sentFrom,
         subject: PRESS.subject,

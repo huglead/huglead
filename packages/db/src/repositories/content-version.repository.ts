@@ -47,6 +47,7 @@ export interface ListUnconfirmedInput {
 export interface ListLeftoverInput {
   after: string;
   askedBefore: Date;
+  discardedBefore: Date;
   limit: number;
   organizationId?: string;
 }
@@ -284,7 +285,7 @@ export class ContentVersionRepository {
   }
 
   public async listLeftover(
-    { after, askedBefore, limit, organizationId }: ListLeftoverInput,
+    { after, askedBefore, discardedBefore, limit, organizationId }: ListLeftoverInput,
     tx: ContentVersionRepositoryParams = this.prisma,
   ): Promise<HeldContentVersion[]> {
     const versions = await tx.contentVersion.findMany({
@@ -293,11 +294,19 @@ export class ContentVersionRepository {
         id: { gt: after },
         post: { organizationId },
         OR: [
-          { state: { in: ["failed", "idle"] } },
           {
-            OR: [{ publishAskedAt: null }, { publishAskedAt: { lt: askedBefore } }],
+            post: { discardedAt: { lt: discardedBefore } },
+            state: { in: ["failed", "idle"] },
+          },
+          {
             post: { organization: { deletedAt: { not: null } } },
-            state: { in: ["sending", "unsure"] },
+            OR: [
+              { state: { in: ["failed", "idle"] } },
+              {
+                OR: [{ publishAskedAt: null }, { publishAskedAt: { lt: askedBefore } }],
+                state: { in: ["sending", "unsure"] },
+              },
+            ],
           },
         ],
       },

@@ -6,14 +6,24 @@ import {
   repositories,
 } from "@huglead/db";
 import { enqueueAll } from "../enqueue.js";
-import { companiesOf, employerOf, judgedFactsOf } from "../enrichment/company.js";
+import {
+  companiesOf,
+  employerOf,
+  judgedFactsOf,
+  withoutGuessedPerson,
+} from "../enrichment/company.js";
 import { isRuledOut, withLinkedInNames } from "./employer.js";
+import { isExcludedPerson } from "./exclusions.js";
 import { isFitting } from "./mismatch.js";
 import { candidatesOf, leadIn } from "./place-lead.js";
 import { findSettledProduct } from "./settle-targeting.js";
 
 const LEADS_PER_CHECK = 50;
 const NOT_CONTACTED: readonly LeadStatus[] = [LeadStatus.new, LeadStatus.ready];
+
+interface LateFacts {
+  isProfileRead: boolean;
+}
 
 async function fittingOf(
   leads: readonly LeadWithContext[],
@@ -120,14 +130,24 @@ export async function hideRuledOutLeads(ids: CampaignIds): Promise<void> {
   }
 }
 
-export async function hideIfRuledOut(leadId: string): Promise<void> {
+export async function hideIfRuledOut(leadId: string, { isProfileRead }: LateFacts): Promise<void> {
   const lead = await repositories.lead.findById(leadId);
 
   if (lead === null || !NOT_CONTACTED.includes(lead.status)) {
     return;
   }
 
-  for (const { product } of await candidatesOf(lead)) {
+  const { person } = withoutGuessedPerson(lead);
+
+  for (const { place, product } of await candidatesOf(lead)) {
     await hideRuledOut([lead], product, lead.status);
+
+    if (
+      isProfileRead &&
+      place.campaignId === lead.campaignId &&
+      isExcludedPerson(person, product.exclusions)
+    ) {
+      await repositories.lead.hideUnlessApproached([leadId], LeadStatus.ready);
+    }
   }
 }

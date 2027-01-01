@@ -10,6 +10,7 @@ import {
 import {
   connectAccount,
   type ConnectedAccounts,
+  lostThenMarkedSent,
   plainStep,
   providerArbitrary,
   type SendKind,
@@ -103,6 +104,22 @@ describe("the worlds this is tried in (integration)", () => {
 });
 
 describe("nobody gets the same message twice (integration)", () => {
+  it.each(["comment", "email", "message"] as const)(
+    "even after the member marked one unclear %s as sent",
+    async (kind) => {
+      const world = await SendWorld.open({ accounts, kind, organization, unipile });
+
+      for (const step of lostThenMarkedSent) {
+        await expect(world.take(step)).resolves.toEqual([]);
+      }
+
+      await expect(world.take(plainStep)).resolves.toEqual([]);
+      await expect(world.pressedRows()).resolves.toEqual([
+        expect.objectContaining({ state: "sent" }),
+      ]);
+    },
+  );
+
   it.each(sendKinds)(
     "whatever happens to one %s, unless the member was told and pressed again",
     async (kind) => {

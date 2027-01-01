@@ -18,35 +18,22 @@ import { safeSessionGetItem, safeSessionSetItem } from "../lib/storage";
 import { storageKeys } from "../lib/storage-keys";
 import { useUrlHash } from "./useUrlHash";
 
-const FIT = "--fit";
-
 type WebsiteProblem = "empty" | "invalid";
 
 interface WebsiteField {
   inputRef: RefObject<HTMLInputElement | null>;
   problem: WebsiteProblem | undefined;
   readTyped: () => void;
-  rulerRef: RefObject<HTMLSpanElement | null>;
-  slotRef: RefObject<HTMLSpanElement | null>;
   submit: (event: SubmitEvent<HTMLFormElement>) => void;
   typed: string;
 }
 
 export const WEBSITE_FIELD_ID = "website";
 
-function fitText(slot: HTMLElement, ruler: HTMLElement): void {
-  const room = slot.clientWidth;
-  const width = ruler.offsetWidth;
-
-  slot.style.setProperty(FIT, String(width > room ? room / width : 1));
-}
-
 export function useWebsiteField(): WebsiteField {
   const router = useRouter();
   const { hash } = useUrlHash();
   const inputRef = useRef<HTMLInputElement>(null);
-  const slotRef = useRef<HTMLSpanElement>(null);
-  const rulerRef = useRef<HTMLSpanElement>(null);
   const [typed, setTyped] = useState("");
   const [problem, setProblem] = useState<WebsiteProblem>();
   const [isLeaving, startLeaving] = useTransition();
@@ -73,27 +60,6 @@ export function useWebsiteField(): WebsiteField {
       inputRef.current?.select();
     }
   }, [hash]);
-
-  useLayoutEffect(() => {
-    if (typed !== "" && slotRef.current !== null && rulerRef.current !== null) {
-      fitText(slotRef.current, rulerRef.current);
-    }
-  }, [typed]);
-
-  useEffect(() => {
-    const slot = slotRef.current;
-    const ruler = rulerRef.current;
-
-    if (slot === null || ruler === null) {
-      return;
-    }
-
-    const observer = new ResizeObserver(() => fitText(slot, ruler));
-    observer.observe(slot);
-    observer.observe(ruler);
-
-    return () => observer.disconnect();
-  }, []);
 
   const readTyped = () => {
     setTyped(inputRef.current?.value ?? "");
@@ -124,5 +90,5 @@ export function useWebsiteField(): WebsiteField {
     );
   };
 
-  return { inputRef, problem, readTyped, rulerRef, slotRef, submit, typed };
+  return { inputRef, problem, readTyped, submit, typed };
 }

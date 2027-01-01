@@ -340,7 +340,12 @@ describe("SignalRepository on D1", () => {
   it("finds and deletes the authors under one profile, and those of a source without a link", async () => {
     const ada = "https://linkedin.com/in/ada";
     const linkedin = { source: "linkedin", authorName: "Ada Invented" } as const;
-    await seedSignal(d1.client, "profile", { ...linkedin, authorProfileUrl: ada });
+    const member = "https://linkedin.com/in/ACoAAExampleAda";
+    await seedSignal(d1.client, "profile", {
+      ...linkedin,
+      authorMemberUrl: member,
+      authorProfileUrl: ada,
+    });
     await seedSignal(d1.client, "handle", { ...linkedin, authorHandle: "@Ada" });
     await seedSignal(d1.client, "nameless", { source: "linkedin" });
     await seedSignal(d1.client, "other_source", { source: "x", authorHandle: "ada" });
@@ -350,9 +355,12 @@ describe("SignalRepository on D1", () => {
       authorProfileUrl: "https://linkedin.com/in/bo",
     });
 
-    await expect(signals().listAuthorsByProfileUrl(ada)).resolves.toEqual([
-      { ...linkedin, authorHandle: null, authorProfileUrl: ada },
-    ]);
+    for (const link of [ada, member]) {
+      await expect(signals().listAuthorsByProfileUrl(link)).resolves.toEqual([
+        { ...linkedin, id: "profile", authorHandle: null, authorProfileUrl: ada },
+      ]);
+    }
+
     await expect(signals().listAuthorsWithoutLink("linkedin")).resolves.toEqual([
       { ...linkedin, id: "handle", authorHandle: "@Ada", authorProfileUrl: null },
     ]);

@@ -67,6 +67,7 @@ export const engineConstants = {
       web: { maxCostMicros: 4_000, timeoutMs: time.THIRTY_SECONDS },
     },
   },
+  contentAccounts: { warnFrom: 15 },
   contentNews: {
     cost: { maxCostMicros: 4_000, monthlyMaxMicros: 1_500_000, operation: "content.news" },
     dailyPlaces: { count: 3, lifetimeMs: time.ONE_DAY },
@@ -87,7 +88,12 @@ export const engineConstants = {
     unsureAfterMs: time.ONE_DAY,
   },
   contentWriting: {
-    article: { maxLength: 12_000, readMs: 25 * time.ONE_SECOND, timeoutMs: time.THIRTY_SECONDS },
+    article: {
+      maxCostMicros: 8_000,
+      maxLength: 12_000,
+      readMs: 25 * time.ONE_SECOND,
+      timeoutMs: time.THIRTY_SECONDS,
+    },
     dailyPlaces: { count: limits.MAX_CONTENT_WRITINGS_PER_DAY, lifetimeMs: time.ONE_DAY },
     discardedForMs: time.ONE_DAY,
     leastTryMs: 20 * time.ONE_SECOND,
@@ -97,6 +103,7 @@ export const engineConstants = {
     model: "anthropic/claude-sonnet-5.6",
     monthlyMaxMicros: 10_000_000,
     operation: "content.write",
+    restorableForMs: 12 * time.ONE_HOUR,
     pauseMs: 3 * time.ONE_SECOND,
     savingMs: 2 * time.ONE_SECOND,
     stalledAfterMs: time.THREE_MINUTES,

@@ -5,6 +5,7 @@ import { CampaignRepository } from "./campaign.repository.js";
 import { CompanyRepository } from "./company.repository.js";
 import { CompetitorEmployeeRepository } from "./competitor-employee.repository.js";
 import { ContentAccountRepository } from "./content-account.repository.js";
+import { ContentOldPostRepository } from "./content-old-post.repository.js";
 import { ContentPostRepository } from "./content-post.repository.js";
 import { ContentSettingsRepository } from "./content-settings.repository.js";
 import { ContentVersionRepository } from "./content-version.repository.js";
@@ -23,6 +24,7 @@ import { OrganizationMemberRepository } from "./organization-member.repository.j
 import { OrganizationSubscriptionRepository } from "./organization-subscription.repository.js";
 import { OrganizationRepository } from "./organization.repository.js";
 import { PaddleAddressRepository } from "./paddle-address.repository.js";
+import { PersonRemovalRepository } from "./person-removal.repository.js";
 import { PersonRepository } from "./person.repository.js";
 import { ProductQueryRepository } from "./product-query.repository.js";
 import { ProductRepository } from "./product.repository.js";
@@ -44,6 +46,7 @@ export function createRepositories(client: Prisma.TransactionClient) {
     company: new CompanyRepository(client),
     competitorEmployee: new CompetitorEmployeeRepository(client),
     contentAccount: new ContentAccountRepository(client),
+    contentOldPost: new ContentOldPostRepository(client),
     contentPost: new ContentPostRepository(client),
     contentSettings: new ContentSettingsRepository(client),
     contentVersion: new ContentVersionRepository(client),
@@ -59,6 +62,7 @@ export function createRepositories(client: Prisma.TransactionClient) {
     oauthConsent: new OauthConsentRepository(client),
     paddleAddress: new PaddleAddressRepository(client),
     person: new PersonRepository(client),
+    personRemoval: new PersonRemovalRepository(client),
     product: new ProductRepository(client),
     productQuery: new ProductQueryRepository(client),
     providerHealth: new ProviderHealthRepository(client),
@@ -114,6 +118,10 @@ export {
   type HeldContentAccount,
   type ReturnedContentAccount,
 } from "./content-account.repository.js";
+export {
+  ContentOldPostRepository,
+  type ContentOldPostWithNetwork,
+} from "./content-old-post.repository.js";
 export {
   ContentPostRepository,
   type ContentOutlineInput,
@@ -227,6 +235,11 @@ export {
 } from "./organization.repository.js";
 export { PaddleAddressRepository, type PaddleAddress } from "./paddle-address.repository.js";
 export {
+  PersonRemovalRepository,
+  type PersonAddresses,
+  type PersonRow,
+} from "./person-removal.repository.js";
+export {
   PersonRepository,
   type ContactCheck,
   type PersonData,
@@ -287,6 +300,7 @@ export {
   type PeopleLimit,
   type SignalAuthor,
   type SignalCreate,
+  type StoredAuthor,
 } from "./signal.repository.js";
 export { SystemRepository } from "./system.repository.js";
 export { UserRepository } from "./user.repository.js";

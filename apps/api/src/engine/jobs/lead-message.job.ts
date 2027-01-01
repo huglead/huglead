@@ -13,7 +13,7 @@ import { reportFailure } from "../report-failure.js";
 import { momentAfter } from "../sending/conversation.js";
 import { accountOf, lookFor, settleByLooking } from "../sending/look-up.js";
 import { bareMessageId, isSameAddress } from "../sending/mail-identity.js";
-import { recordSent, settleSent, takeBackSent } from "../sending/settle-sent.js";
+import { recordSent, settleAnswered, takeBackSent } from "../sending/settle-sent.js";
 import { isFolderOfOwnMail } from "../vendors/unipile-email.js";
 
 type ReceivedJob = EngineMessageOf<"message.received">;
@@ -116,10 +116,21 @@ function sentBefore({
   return { channel, ...(kind === LeadMessageKind.first && { sentText: text }) };
 }
 
+async function answeredOf({ answered, leadMessageId }: ReceivedJob) {
+  const stored = await repositories.leadMessage.findById(leadMessageId);
+
+  if (stored !== null || answered === undefined) {
+    return stored && { ...stored, account: stored.sendingAccount, stored };
+  }
+
+  const account = await repositories.sendingAccount.findById(answered.accountId);
+  return { ...answered, account, channel: MessageChannel.email, stored };
+}
+
 export async function messageReceivedJob(job: ReceivedJob): Promise<void> {
   const { leadMessageId, message } = job;
-  const answered = await repositories.leadMessage.findById(leadMessageId);
-  const account = answered?.sendingAccount;
+  const answered = await answeredOf(job);
+  const account = answered?.account;
 
   if (!answered || !account?.unipileAccountId || account.removedAt !== null) {
     return;
@@ -135,28 +146,29 @@ export async function messageReceivedJob(job: ReceivedJob): Promise<void> {
     return;
   }
 
-  const isFromLead = isSameAddress(message.sentFrom, answered.sendTo);
+  const { channel, leadId, organizationId, sendTo, stored } = answered;
+  const isFromLead = isSameAddress(message.sentFrom, sendTo);
+  const isFromRemoved = stored === null && isFromLead;
 
-  if (await isOwnMail(account.unipileAccountId, job, isFromLead)) {
+  if (isFromRemoved || (await isOwnMail(account.unipileAccountId, job, isFromLead))) {
     return;
   }
 
-  const { channel, leadId, organizationId } = answered;
-
-  if (channel !== MessageChannel.direct) {
-    await settleSent(answered, answered);
+  if (stored !== null && channel !== MessageChannel.direct) {
+    await settleAnswered(stored);
   }
 
   if (!message.isAutomatic) {
+    const settled = await repositories.leadMessage.findById(leadMessageId);
     await recordOutcome(organizationId, {
-      ...sentBefore(answered),
+      ...(settled === null ? { isSentUnknown: true } : sentBefore(settled)),
       leadId,
       outcome: "replied",
     });
   }
 
   const { date, ...kept } = message;
-  const conversation = await repositories.leadMessage.listByLead(answered);
+  const conversation = await repositories.leadMessage.listByLead({ leadId, organizationId });
   await repositories.leadMessage.saveReceived({
     ...kept,
     channel,
