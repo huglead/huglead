@@ -780,6 +780,42 @@ describe("the messages an email may answer", () => {
     await expect(messages().listAnswerable(SEARCH)).resolves.toEqual([]);
   });
 
+  it("are also what its mailbox sent from an earlier account, for one account only", async () => {
+    const foundBy = async (id: string) => {
+      const found = await messages().listAnswerable({ ...SEARCH, unipileAccountId: `acc_${id}` });
+      return found.map(({ accountId, id: messageId }) => [accountId, messageId]);
+    };
+    await inState("sent", IDS);
+    await seedOrganization(d1.client, "o_2");
+
+    for (const id of ["u_2", "u_3"]) {
+      await seedUser(d1.client, id);
+    }
+
+    await seedAccount({ id: "a_2", providerUserId: "ada", userId: "u_2" });
+    await seedAccount({ id: "a_3", providerUserId: "ada", userId: "u_3" });
+    await seedAccount({ id: "a_4", organizationId: "o_2", providerUserId: "ada" });
+    await expect(foundBy("a_1")).resolves.toEqual([["a_1", "m_1"]]);
+    await expect(foundBy("a_2"), "its own account is connected").resolves.toEqual([]);
+
+    await d1.client.sendingAccount.update({
+      data: { connectedAt: null, removedAt: NOW, unipileAccountId: null },
+      where: { id: "a_1" },
+    });
+    await seedAccount({ id: "a_5", providerUserId: "grace" });
+
+    for (const isDeleted of [false, true]) {
+      if (isDeleted) {
+        await d1.client.sendingAccount.delete({ where: { id: "a_1" } });
+      }
+
+      await expect(foundBy("a_2")).resolves.toEqual([["a_2", "m_1"]]);
+      await expect(foundBy("a_3"), "another account comes first").resolves.toEqual([]);
+      await expect(foundBy("a_4"), "another organization").resolves.toEqual([]);
+      await expect(foundBy("a_5"), "another mailbox").resolves.toEqual([]);
+    }
+  });
+
   it("are all those to the leads that a full search would match, and no others", async () => {
     const LEADS = ["l_1", "l_2", "l_3"];
     const MESSAGE_IDS = ["<1@mail.example>", "2@mail.example", "<3@mail.example>"];
@@ -1097,16 +1133,21 @@ describe("the message someone on LinkedIn answers", () => {
 describe("the messages of an account that may bounce", () => {
   it("are found by their Message-ID, and the recent ones without any", async () => {
     await inState("sent", { messageId: IDS.messageId });
-    const find = async (messageId: string, unipileAccountId = "acc_a_1") =>
+    const find = async (messageId: string, { id = "a_1", organizationId = "o_1" } = {}) =>
       messages().listBounceable({
+        account: { id, providerUserId: id === "a_1" ? null : id },
         messageIds: [messageId],
-        unipileAccountId,
+        organizationId,
         withoutIdSince: minutesAfter(-1),
       });
 
     await expect(find("<1@mail.example>")).resolves.toMatchObject([{ leadId: "l_1" }]);
     await expect(find("<2@mail.example>")).resolves.toEqual([]);
-    await expect(find("<1@mail.example>", "acc_other")).resolves.toEqual([]);
+    await expect(find("<1@mail.example>", { id: "grace" })).resolves.toEqual([]);
+    await expect(find("<1@mail.example>", { id: "ada" })).resolves.toMatchObject([{ id: "m_1" }]);
+    await expect(find("<1@mail.example>", { id: "ada", organizationId: "o_2" })).resolves.toEqual(
+      [],
+    );
 
     await d1.client.leadMessage.updateMany({ data: { state: "bounced" } });
     await expect(find("<1@mail.example>")).resolves.toMatchObject([{ leadId: "l_1" }]);

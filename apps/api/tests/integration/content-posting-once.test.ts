@@ -30,7 +30,7 @@ const { adaptlyPostWebhookService, contentPostingService, contentPostService } =
   await import("../../src/services/index.js");
 const { consumeEngineBatch } = await import("../../src/engine/consumer.js");
 const { engineConstants } = await import("../../src/engine/constants.js");
-const { checkUnconfirmedPosts } =
+const { checkUnconfirmedPosts, checkUnsurePosts } =
   await import("../../src/engine/content-posts/unconfirmed-posts.js");
 const { deleteLeftoverDrafts } = await import("../../src/engine/content-posts/leftover-drafts.js");
 const { connectAtFake, seedPost, seedStory } = await import("../helpers/content-posts.js");
@@ -53,6 +53,7 @@ interface World {
   events: AdaptlyPostEvent[];
   held: Array<() => Promise<void>>;
   posts: Array<{ id: string; organizationId: string }>;
+  publishedByHand: Set<string>;
   queue: QueuedJob[];
 }
 
@@ -245,6 +246,7 @@ const STEPS = {
   },
   letGo: async (world, index) => letGo(world, index),
   cron: async () => checkUnconfirmedPosts(),
+  morning: async () => checkUnsurePosts(),
   cleanUp: async (world) => cleanUp(world),
   writeByHand: async ({ byHand }, index) => {
     const drafts = [...adaptlyPost.posts.stored.values()].filter(({ status }) =>
@@ -253,6 +255,28 @@ const STEPS = {
     const post = at(drafts.toReversed(), index);
     Object.assign(post, { errorMessage: null, status: "DRAFT", text: `${post.text} by hand` });
     byHand.set(post.id, post.text);
+  },
+  publishByHand: async ({ held, publishedByHand }, index) => {
+    const betweenTries = { publishAskedAt: null, state: "sending" } as const;
+    const unsent = await prisma.contentVersion.findMany({
+      where: { OR: [{ state: "failed" }, ...(held.length === 0 ? [betweenTries] : [])] },
+    });
+    const all = [...adaptlyPost.posts.stored.values()];
+    const drafts = unsent.flatMap(({ network, postId }) => {
+      const ofVersion = all.filter(({ text }) => text.startsWith(tagOf(postId, network)));
+      const isLeaving = ofVersion.some(({ status }) => status !== "DRAFT" && status !== "FAILED");
+      return isLeaving
+        ? []
+        : ofVersion.filter(
+            ({ accountId, status }) => status === "DRAFT" && adaptlyPost.accounts.has(accountId),
+          );
+    });
+
+    if (drafts.length > 0) {
+      const post = at(drafts, index);
+      post.status = "PENDING";
+      publishedByHand.add(post.id);
+    }
   },
   networksTake: async ({ events }) => void events.push(...adaptlyPost.finishPosts()),
   networksRefuse: async ({ events }) =>
@@ -281,6 +305,7 @@ const STEPS = {
     if (adaptlyAccountId !== null) {
       await prisma.contentAccount.deleteMany({ where: { adaptlyAccountId } });
       adaptlyPost.accounts.delete(adaptlyAccountId);
+      adaptlyPost.posts.forgottenAccounts.add(adaptlyAccountId);
     }
 
     await connect(world, index, network);
@@ -331,7 +356,9 @@ const stepName = fc.oneof(
       "edit",
       "hearTwice",
       "linkedinRefuses",
+      "morning",
       "pressTwice",
+      "publishByHand",
       "refuseKey",
       "refuseText",
       "restore",
@@ -399,6 +426,7 @@ async function expectAtMostOnce(world: World): Promise<void> {
 
 async function expectEveryPressToEnd(world: World): Promise<void> {
   adaptlyPost.recover();
+  adaptlyPost.posts.forgottenAccounts.clear();
   await STEPS.signIn();
 
   while (world.held.length > 0) {
@@ -417,11 +445,17 @@ async function expectEveryPressToEnd(world: World): Promise<void> {
 
   await expectAtMostOnce(world);
 
-  for (const { live, post, state } of await storedVersions(world)) {
+  const isByHand = ({ network, postId }: { network: ContentNetwork; postId: string }) =>
+    [...world.publishedByHand].some((id) =>
+      adaptlyPost.posts.stored.get(id)?.text.startsWith(tagOf(postId, network)),
+    );
+
+  for (const version of await storedVersions(world)) {
+    const { live, post, state } = version;
     expect(state).not.toBe("sending");
     expect(state === "idle" || post.status === "out").toBe(true);
 
-    if (state === "failed" || state === "idle") {
+    if ((state === "failed" || state === "idle") && !isByHand(version)) {
       expect(live).toBe(0);
     }
   }
@@ -461,6 +495,7 @@ async function newWorld(): Promise<World> {
     events: [],
     held: [],
     posts: [],
+    publishedByHand: new Set(),
     queue: [],
   };
 
@@ -526,6 +561,38 @@ it("publishes a version at most once and loses no words a person wrote, whatever
     {
       numRuns: 60,
       examples: [
+        [
+          [
+            ["press", 0, 0],
+            ["refuseKey", 1, 0],
+            ["refuseKey", 1, 0],
+            ["refuseKey", 1, 0],
+            ["runJobsAtOnce", 0, 0],
+            ["tryAgain", 0, 0],
+            ["runJob", 0, 0],
+            ["publishByHand", 0, 0],
+            ["networksTake", 0, 0],
+            ["replaceAccount", 0, 0],
+            ["tryAgain", 0, 0],
+            ["runJob", 0, 0],
+          ],
+        ],
+        [
+          [
+            ["press", 0, 0],
+            ["refuseKey", 1, 0],
+            ["refuseKey", 1, 0],
+            ["refuseKey", 1, 0],
+            ["runJobsAtOnce", 0, 0],
+            ["tryAgain", 0, 0],
+            ["runJob", 0, 0],
+            ["publishByHand", 1, 0],
+            ["networksTake", 0, 0],
+            ["replaceAccount", 0, 0],
+            ["tryAgain", 0, 0],
+            ["runJob", 0, 0],
+          ],
+        ],
         [
           [
             ["press", 0, 0],

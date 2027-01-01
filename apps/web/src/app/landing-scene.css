@@ -5,6 +5,7 @@
   --tallness: 1231.1;
   --left: calc(50vw - 709.5 * var(--s));
   --y: calc((var(--top) - 4.2) * var(--s) + var(--lowered));
+  --height: calc(var(--tallness) * var(--s));
 
   position: absolute;
   top: 0;
@@ -20,7 +21,7 @@
   left: var(--left);
   width: calc(1419 * var(--s));
   max-width: none;
-  height: calc(var(--tallness) * var(--s));
+  height: var(--height);
   object-fit: cover;
   object-position: bottom;
 }
@@ -39,6 +40,7 @@
   .landing-scene {
     --top: -1000;
     --tallness: 1891;
+    --scene-wash-held: max(0px, var(--y) + 0.1 * var(--height));
   }
 
   .landing-scene img {
@@ -63,11 +65,11 @@
     --z: calc(100vw / var(--v2));
     --left: calc((10.5 - var(--v0)) * var(--z));
     --y: calc((-1000 - var(--v1)) * var(--z));
+    --height: calc(1891 * var(--z));
   }
 
   .landing-scene img {
     width: calc(1419 * var(--z));
-    height: calc(1891 * var(--z));
   }
 }
 

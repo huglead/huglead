@@ -167,7 +167,7 @@ variable "unipile_webhook_secret" {
 
 variable "adaptlypost_api_key" {
   type        = string
-  description = "Optional AdaptlyPost API key with the Admin role, deployed as a Worker secret. Empty keeps Social posts from connecting accounts. It reaches every account in its workspace, so create it in one that holds only this installation's accounts and doesn't require approval of posts."
+  description = "Optional AdaptlyPost API key with the Admin role, deployed as a Worker secret. Empty keeps Social posts from connecting accounts. It reaches every account in its workspace, so create it in one that holds only this installation's accounts and doesn't require approval of posts. Drafts of earlier tries stay there until the post is discarded. One that a person publishes by hand before Huglead's post goes out counts as the post; a later one is a second post."
   sensitive   = true
   default     = ""
 }
