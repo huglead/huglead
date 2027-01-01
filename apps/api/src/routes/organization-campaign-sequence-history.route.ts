@@ -52,7 +52,8 @@ export const organizationCampaignSequenceUndoRoute = createRoute({
   responses: {
     [httpStatus.OK]: {
       content: { "application/json": { schema: ChangedSequenceResponseSchema } },
-      description: "The draft as it was before the last change, or unchanged when there was none",
+      description:
+        "The steps as they were before the last change, or unchanged when there was none",
     },
     ...refusals,
   },
@@ -79,7 +80,7 @@ export const organizationCampaignSequenceRedoRoute = createRoute({
     [httpStatus.OK]: {
       content: { "application/json": { schema: ChangedSequenceResponseSchema } },
       description:
-        "The draft with the change that was undone last, or unchanged when there is none",
+        "The steps with the change that was undone last, or unchanged when there is none",
     },
     ...refusals,
   },

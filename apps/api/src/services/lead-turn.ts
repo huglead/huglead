@@ -1,13 +1,16 @@
 import { type LeadStep, LeadStepState } from "@huglead/db";
 import type { LeadTurnDto } from "@huglead/shared/dtos";
 
-/** What a lead waits for on their step: for the step itself, or for an answer to it. */
-export function turnOf({ answer, answerBy, dueAt, state, type }: LeadStep): LeadTurnDto {
-  const askedUntil = state === LeadStepState.done && answer === null ? answerBy : null;
+/**
+ * What a lead waits for on their step: for the step itself, for an answer to it, or for nothing at
+ * all when it is over and only the sequence has to go on.
+ */
+export function turnOf({ answer, answerBy, dueAt, state, type }: LeadStep): LeadTurnDto | null {
+  if (state === LeadStepState.waiting || state === LeadStepState.doing) {
+    return { at: dueAt.toISOString(), isAsked: false, type };
+  }
 
-  return {
-    type,
-    isAsked: askedUntil !== null,
-    at: (askedUntil ?? dueAt).toISOString(),
-  };
+  return state === LeadStepState.done && answer === null && answerBy !== null
+    ? { at: answerBy.toISOString(), isAsked: true, type }
+    : null;
 }

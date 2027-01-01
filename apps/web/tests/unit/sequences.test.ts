@@ -15,6 +15,7 @@ import { NOBODY } from "../support/sequence-fixture";
 const SUMMARY: SequenceSummaryDto = {
   campaignId: "4d9f6a0e-7c1b-4b59-9a3f-2f6f0f1f7a11",
   channels: ["linkedin", "email"],
+  isEditing: false,
   numbers: { accepted: 50, contacted: 98, invited: 94, leads: 98, replied: 22 },
   signedOut: [],
   status: "running",
@@ -43,6 +44,7 @@ describe("sequenceSummaryOf", () => {
     expect(sequenceSummaryOf([SUMMARY], SUMMARY.campaignId)).toBe(SUMMARY);
     expect(sequenceSummaryOf([SUMMARY], "1d0b8a92-3c55-4b0e-8d53-6a3f2f4a7c01")).toEqual({
       channels: [],
+      isEditing: false,
       numbers: NOBODY,
       status: null,
       ...NOTHING_HELD,

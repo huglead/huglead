@@ -26,18 +26,42 @@ export const TEXT_TYPES: readonly SequenceStepType[] = [
 export interface RunningSteps {
   campaignId: string;
   changeId: string;
+  /** Whether it is the end of an edit that moves leads, which the sequence has to wait for. */
+  isEditing?: boolean;
 }
+
+/** The types of steps that each kind of account carries out. */
+export type TypesOfAccounts = Readonly<Record<SendingAccountKind, readonly SequenceStepType[]>>;
 
 export interface AccountOwner {
   kind: SendingAccountKind;
   owner: string;
 }
 
-export function runsWith({ campaignId, changeId }: RunningSteps): Prisma.Sql {
+export function runsWith({ campaignId, changeId, isEditing = false }: RunningSteps): Prisma.Sql {
+  const isTurn = isEditing
+    ? Prisma.sql`s."editingSince" IS NOT NULL`
+    : Prisma.sql`s."status" = 'running' AND s."editingSince" IS NULL`;
+
   return Prisma.sql`EXISTS (
     SELECT 1 FROM "campaign_sequence" s
-    WHERE s."campaignId" = ${campaignId} AND s."changeId" = ${changeId}
-      AND s."status" = 'running' AND s."editingSince" IS NULL
+    WHERE s."campaignId" = ${campaignId} AND s."changeId" = ${changeId} AND ${isTurn}
+  )`;
+}
+
+/**
+ * Whether a lead came to a step. A lead who just came in can be on one that they have no row for.
+ */
+export function isPassed(campaignId: string, stepId: Prisma.Sql): Prisma.Sql {
+  return Prisma.sql`(
+    EXISTS (
+      SELECT 1 FROM "lead_step" t
+      WHERE t."campaignId" = ${campaignId} AND t."stepId" = ${stepId}
+    )
+    OR EXISTS (
+      SELECT 1 FROM "sequence_lead" q
+      WHERE q."campaignId" = ${campaignId} AND q."stepId" = ${stepId}
+    )
   )`;
 }
 
@@ -50,13 +74,19 @@ export function hasOpenReply(lead: Prisma.Sql): Prisma.Sql {
   )`;
 }
 
-/** Whether a member has written to the lead since it came in. `lead` is a row of `sequence_lead`. */
+/**
+ * Whether a member has written to the lead or invited them since they came in. `lead` is a row of
+ * `sequence_lead`.
+ */
 export function isTakenOver(lead: Prisma.Sql): Prisma.Sql {
   return Prisma.sql`EXISTS (
     SELECT 1 FROM "lead_message" h
     WHERE h."leadId" = ${lead}."leadId" AND h."occurredAt" >= ${lead}."enteredAt"
       AND h."direction" = ${LeadMessageDirection.outgoing}
-      AND h."kind" IN (${LeadMessageKind.first}, ${LeadMessageKind.answer})
+      AND (
+        h."kind" IN (${LeadMessageKind.first}, ${LeadMessageKind.answer})
+        OR (h."kind" = ${LeadMessageKind.request} AND h."leadStepId" IS NULL)
+      )
       AND h."state" NOT IN (${Prisma.join(NEVER_SENT)})
   )`;
 }

@@ -24,6 +24,7 @@ type CampaignSummary = Omit<SequenceSummaryDto, "campaignId">;
 
 const NOT_PICKED: CampaignSummary = {
   channels: [],
+  isEditing: false,
   numbers: { accepted: 0, contacted: 0, invited: 0, leads: 0, replied: 0 },
   status: null,
   ...NOTHING_HELD,

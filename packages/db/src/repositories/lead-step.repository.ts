@@ -11,11 +11,11 @@ import {
   LeadStepState,
   LeadStepStateSchema,
   type MessageChannel,
-  type SendingAccountKind,
   SequenceOutcome,
   SequenceStepType,
   SequenceStepTypeSchema,
   type SequenceWait,
+  SequenceWaitSchema,
 } from "@huglead/storage-values";
 import { type LeadStep as LeadStepRow, Prisma } from "@prisma/client";
 import * as z from "zod";
@@ -34,6 +34,7 @@ import {
   sequencesOfAccountSql,
   TEXT_TYPES,
   TYPES_WITH_REPLY,
+  type TypesOfAccounts,
 } from "./running-sequence.js";
 
 const WITHOUT_WAIT = { wait: true } as const satisfies Prisma.LeadStepOmit;
@@ -118,19 +119,31 @@ interface CampaignPage {
   limit: number;
 }
 
-/** The types of steps that each kind of account carries out. */
-export type TypesOfAccounts = Readonly<Record<SendingAccountKind, readonly SequenceStepType[]>>;
-
 interface ReleasedSteps {
   now: Date;
   /** Until when whatever a lead wrote meanwhile may still arrive. */
   quietUntil: Date;
 }
 
+/** How many days each step waits for an answer. */
+type AnswerDays = Readonly<Record<string, number>>;
+
 interface StuckSteps {
-  answerDays: Readonly<Record<string, number>>;
+  answerDays: AnswerDays;
   campaignId: string;
   claimedUntil: Date;
+}
+
+const PlannedWaitRowSchema = z.object({ stepId: z.string(), stored: z.string() });
+
+/** A wait that somebody on a step was planned with, also as it is stored. */
+export type PlannedWait = z.infer<typeof PlannedWaitRowSchema> & { wait: SequenceWait };
+
+export interface ChangedWait extends PlannedWait {
+  longestMs: number;
+  /** The longest that the wait could be which is stored. */
+  longestStoredMs: number;
+  shortestMs: number;
 }
 
 /** What a text was written for, which must still be so when it goes out. */
@@ -228,11 +241,20 @@ function toColumns({ words, ...changes }: LeadStepChanges) {
 }
 
 /** The time for an answer ends as many days after the claim as the step says. */
-function answerBySql(answerDays: StuckSteps["answerDays"]): Prisma.Sql {
+function answerBySql(answerDays: AnswerDays): Prisma.Sql {
   return Prisma.sql`strftime(
-    '%Y-%m-%dT%H:%M:%f+00:00',
-    "lead_step"."claimedAt",
-    '+' || (${JSON.stringify(answerDays)} ->> "lead_step"."stepId") || ' days'
+    '%Y-%m-%dT%H:%M:%f+00:00', "lead_step"."claimedAt", '+' || ${answerDaysSql(answerDays)} || ' days'
+  )`;
+}
+
+function answerDaysSql(answerDays: AnswerDays): Prisma.Sql {
+  return Prisma.sql`(${JSON.stringify(answerDays)} ->> "lead_step"."stepId")`;
+}
+
+/** So many milliseconds after a lead arrived at the step `t`. */
+function afterArrivalSql(ms: Prisma.Sql): Prisma.Sql {
+  return Prisma.sql`strftime(
+    '%Y-%m-%dT%H:%M:%f+00:00', t."arrivedAt", printf('+%.3f seconds', (${ms}) / 1000.0)
   )`;
 }
 
@@ -421,6 +443,7 @@ export class LeadStepRepository {
         "state" = ${done},
         "doneAt" = "claimedAt",
         "answerBy" = ${answerBySql(answerDays)},
+        "answerDays" = ${answerDaysSql(answerDays)},
         "tries" = 0
       WHERE "campaignId" = ${campaignId} AND "state" = ${doing}
         AND "type" NOT IN (${Prisma.join(TEXT_TYPES)}) AND "claimedAt" <= ${claimedUntil}
@@ -448,6 +471,7 @@ export class LeadStepRepository {
         "claimedAt" = iif(${isUnsent}, NULL, "lead_step"."claimedAt"),
         "doneAt" = iif(${isUnsent}, NULL, "lead_step"."claimedAt"),
         "answerBy" = iif(${isUnsent} OR ${isMissing}, NULL, ${answerBySql(answerDays)}),
+        "answerDays" = iif(${isUnsent} OR ${isMissing}, NULL, ${answerDaysSql(answerDays)}),
         "answer" = iif(${isBounced}, ${LeadStepAnswer.bounced}, NULL),
         "answeredAt" = iif(${isBounced}, ${now}, NULL)
       FROM "lead_step" t LEFT JOIN "lead_message" m ON m."leadStepId" = t."id"
@@ -455,6 +479,77 @@ export class LeadStepRepository {
         AND "lead_step"."state" = ${doing}
         AND "lead_step"."type" IN (${Prisma.join(TEXT_TYPES)})
         AND "lead_step"."claimedAt" <= ${claimedUntil}
+    `);
+  }
+
+  /** The different waits that the steps were planned with which haven't gone out yet. */
+  public async listWaits(
+    campaignId: string,
+    tx: LeadStepRepositoryParams = this.prisma,
+  ): Promise<PlannedWait[]> {
+    const rows = await tx.$queryRaw(Prisma.sql`
+      SELECT DISTINCT "stepId", "wait" AS "stored" FROM "lead_step"
+      WHERE "campaignId" = ${campaignId} AND "state" = ${waiting} AND "wait" IS NOT NULL
+    `);
+
+    return parseRawRows("listWaits", PlannedWaitRowSchema, rows).map((row) => ({
+      ...row,
+      wait: decodeJsonColumn("lead_step.wait", SequenceWaitSchema, JSON.parse(row.stored)),
+    }));
+  }
+
+  /**
+   * Plans the steps anew whose wait changed, counted from when the lead arrived. Whoever was put
+   * off for longer than they had to wait, as after a refusal, stays put off.
+   */
+  public async changeWaits(
+    sequence: RunningSteps,
+    changes: readonly ChangedWait[],
+    now: Date,
+    tx: LeadStepRepositoryParams = this.prisma,
+  ): Promise<void> {
+    const rows = changes.map(({ wait, ...change }) => ({ ...change, wait: JSON.stringify(wait) }));
+    const drawnMs = Prisma.sql`
+      r."value"->>'shortestMs' + (random() & 4294967295) / 4294967295.0
+        * (r."value"->>'longestMs' - r."value"->>'shortestMs')
+    `;
+    const putOffAfterMs = Prisma.sql`r."value"->>'longestStoredMs' + 1000`;
+
+    await tx.$executeRaw(Prisma.sql`
+      WITH "drawn" AS MATERIALIZED (
+        SELECT t."id", r."value"->>'wait' AS "wait", ${afterArrivalSql(drawnMs)} AS "until",
+          iif(t."waitsUntil" > ${afterArrivalSql(putOffAfterMs)}, t."waitsUntil", '') AS "putOffTo"
+        FROM "lead_step" t
+        JOIN json_each(${JSON.stringify(rows)}) r
+          ON r."value"->>'stepId' = t."stepId" AND r."value"->>'stored' = t."wait"
+        WHERE t."campaignId" = ${sequence.campaignId} AND t."state" = ${waiting}
+      )
+      UPDATE "lead_step" SET
+        "wait" = d."wait",
+        "waitsUntil" = max(d."until", d."putOffTo"),
+        "dueAt" = max(d."until", d."putOffTo", ${toD1Date(now)}),
+        "handedOutAt" = NULL
+      FROM "drawn" d
+      WHERE "lead_step"."id" = d."id" AND ${runsWith(sequence)}
+    `);
+  }
+
+  /** Gives whoever is asked as many days to answer as their step says by now. */
+  public async changeAnswerDays(
+    sequence: RunningSteps,
+    answerDays: AnswerDays,
+    tx: LeadStepRepositoryParams = this.prisma,
+  ): Promise<void> {
+    const days = answerDaysSql(answerDays);
+
+    await tx.$executeRaw(Prisma.sql`
+      UPDATE "lead_step" SET
+        "answerBy" = strftime(
+          '%Y-%m-%dT%H:%M:%f+00:00', "answerBy", printf('%+d days', ${days} - "answerDays")
+        ),
+        "answerDays" = ${days}
+      WHERE "campaignId" = ${sequence.campaignId} AND "state" = ${done} AND "answer" IS NULL
+        AND "answerDays" <> ${days} AND ${runsWith(sequence)}
     `);
   }
 
@@ -595,8 +690,9 @@ export class LeadStepRepository {
     tx: LeadStepRepositoryParams = this.prisma,
   ): Promise<TakenPlace[]> {
     const rows = await tx.$queryRaw(Prisma.sql`
-      SELECT t."type", t."claimedAt" AS "at" FROM "sending_account" a ${sequencesOfAccountSql}
-      JOIN "lead_step" t ON t."campaignId" = s."campaignId"
+      SELECT t."type", t."claimedAt" AS "at" FROM "sending_account" a
+      JOIN "campaign" c ON c."organizationId" = a."organizationId"
+      JOIN "lead_step" t ON t."campaignId" = c."id" AND t."senderId" = a."userId"
       WHERE ${accountsOf(account)} AND t."claimedAt" > ${since}
       UNION ALL
       SELECT
@@ -926,8 +1022,7 @@ export class LeadStepRepository {
         "answeredAt" = c."acceptedAt",
         "state" = ${done},
         "doneAt" = coalesce("lead_step"."doneAt", "lead_step"."claimedAt")
-      FROM "campaign_sequence" s
-      JOIN "sending_account" a ON a."userId" = s."senderId"
+      FROM "sending_account" a
       JOIN "lead_message" m
         ON m."sendingAccountId" = a."id" AND m."kind" = ${LeadMessageKind.request}
         AND m."state" NOT IN (${Prisma.join(NEVER_SENT)})
@@ -938,7 +1033,7 @@ export class LeadStepRepository {
         AND "lead_step"."type" = 'connect'
         AND "lead_step"."state" IN (${doing}, ${done})
         AND "lead_step"."answer" IS NULL
-        AND s."campaignId" = "lead_step"."campaignId"
+        AND a."userId" = "lead_step"."senderId"
         AND m."leadId" = "lead_step"."leadId"
       RETURNING "lead_step"."campaignId" AS "id"
     `);

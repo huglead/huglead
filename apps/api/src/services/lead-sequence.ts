@@ -22,14 +22,14 @@ async function heldTurnOf(
     repositories.sendingAccount.listConnected({ organizationId }),
   ]);
   const step = steps.find((one) => one.stepId === stepId);
+  const turn = step === undefined ? null : turnOf(step);
 
-  if (step === undefined || sequence === null) {
+  if (turn === null || sequence === null) {
     return null;
   }
 
   const { isEditing, sender, status } = sequence;
   const held = heldChannelsOf(channelsOf(sequence.steps), sender?.id ?? null, accounts);
-  const turn = turnOf(step);
 
   return { ...turn, heldBy: holdOf(turn, { ...held, isEditing, status }, Date.now()) };
 }

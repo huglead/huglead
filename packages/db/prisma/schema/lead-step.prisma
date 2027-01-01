@@ -24,6 +24,7 @@ model LeadStep {
   claimedAt     DateTime?
   doneAt        DateTime?
   answerBy      DateTime?
+  answerDays    Int?
   answer        LeadStepAnswer?
   answeredAt    DateTime?
   leftAt        DateTime?

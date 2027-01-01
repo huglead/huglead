@@ -36,6 +36,7 @@ import {
   ofCampaign,
 } from "./of-campaign.js";
 import { IdRowSchema, parseRawRows } from "./row-page.js";
+import { hasOpenReply } from "./running-sequence.js";
 
 interface DecodedColumns {
   campaignId: string;
@@ -403,11 +404,16 @@ const shownKindSql = Prisma.sql`coalesce(
   (SELECT s."kind" FROM "signal" s WHERE s."id" = l."topSignalId")
 )`;
 
-/** A lead on a step of a sequence, unless a paused one still has somebody who was decided on. */
+/**
+ * A lead on a step of a sequence, unless a paused one still has somebody who was decided on or who
+ * replied.
+ */
 const isInSequenceSql = Prisma.sql`(
   l."status" IN ('ready', 'contacted', 'replied', 'meeting')
   AND EXISTS (
-    SELECT 1 FROM "sequence_lead" q WHERE q."leadId" = l."id" AND q."stepId" IS NOT NULL
+    SELECT 1 FROM "sequence_lead" q
+    WHERE q."leadId" = l."id" AND q."stepId" IS NOT NULL
+      AND NOT ${hasOpenReply(Prisma.sql`q`)}
   )
 )`;
 

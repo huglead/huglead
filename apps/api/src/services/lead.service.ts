@@ -373,16 +373,15 @@ export class LeadService {
     const { leadId, organizationId } = viewer;
     const lead = await this.find(viewer);
 
-    if (lead.status !== leadStatuses.ready) {
-      return lead;
+    if (lead.status === leadStatuses.ready) {
+      await recordOutcome(organizationId, {
+        channel,
+        leadId,
+        outcome: "contacted",
+        sentText: text,
+      });
     }
 
-    await recordOutcome(organizationId, {
-      channel,
-      leadId,
-      outcome: "contacted",
-      sentText: text,
-    });
     await takeOver(viewer);
     return this.find(viewer);
   }

@@ -192,6 +192,7 @@ export {
 export {
   LeadStepRepository,
   type AcceptedInvitations,
+  type ChangedWait,
   type ClaimedText,
   type LeadArrival,
   type LeadStep,
@@ -201,8 +202,8 @@ export {
   type PlacesToPlan,
   type PlannableStep,
   type PlannedStep,
+  type PlannedWait,
   type TakenPlace,
-  type TypesOfAccounts,
   type UnmetLead,
 } from "./lead-step.repository.js";
 export {
@@ -294,7 +295,7 @@ export {
   type UnpaidRunKind,
 } from "./provider-usage.repository.js";
 export { RemovedPersonRepository } from "./removed-person.repository.js";
-export type { AccountOwner, RunningSteps } from "./running-sequence.js";
+export type { AccountOwner, RunningSteps, TypesOfAccounts } from "./running-sequence.js";
 export {
   SendingAccountRepository,
   type AccountAtUnipile,

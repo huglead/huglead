@@ -13,6 +13,10 @@ export interface SequenceChangeDelegate {
     select: { id: true };
   }): Promise<Pick<SequenceChangeRow, "id">>;
   deleteMany(args: { where: Prisma.SequenceChangeWhereInput }): Promise<{ count: number }>;
+  findUnique(args: {
+    where: Prisma.SequenceChangeWhereUniqueInput;
+    select: { steps: true };
+  }): Promise<Pick<SequenceChangeRow, "steps"> | null>;
 }
 
 export interface SequenceChangeRepositoryParams {
@@ -38,6 +42,14 @@ export class SequenceChangeRepository {
   ): Promise<string> {
     const { id } = await tx.sequenceChange.create({ data: change, select: { id: true } });
     return id;
+  }
+
+  public async findSteps(
+    id: string,
+    tx: SequenceChangeRepositoryParams = this.prisma,
+  ): Promise<SequenceStep[] | null> {
+    const change = await tx.sequenceChange.findUnique({ where: { id }, select: { steps: true } });
+    return change === null ? null : decodeSteps(change.steps);
   }
 
   public async deleteUnused(

@@ -13,7 +13,7 @@ export { emailHtmlOf, fillHtml, htmlOfText } from "./email-html.js";
 export { firstStop, isBehindReply, openInvitationOf, stopBehind } from "./following.js";
 export type { SequenceStop } from "./following.js";
 export { holdOf } from "./holds.js";
-export { isLocked, isShut } from "./locks.js";
+export { NOTHING_LOCKED, PASSED, displacedSteps, isLocked, isShut } from "./locks.js";
 export type { LockedSteps } from "./locks.js";
 export { liftStep, placeStep, placesOf } from "./moving.js";
 export type { LiftedStep, SequenceDrop } from "./moving.js";

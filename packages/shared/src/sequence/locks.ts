@@ -1,5 +1,5 @@
 import type { SequenceStep } from "@huglead/storage-values";
-import { type SequencePlace, stepsOfLine } from "./reading.js";
+import { entryOf, type SequencePlace, stepsOfLine, walkSequence } from "./reading.js";
 
 export type LockedSteps = ReadonlySet<string>;
 
@@ -18,4 +18,17 @@ export function isShut(
 ): boolean {
   const below = stepsOfLine(steps, line)?.slice(index);
   return below?.some(({ id }) => isLocked(locked, id)) ?? false;
+}
+
+/** The steps that stand somewhere else after a change, or nowhere any more. */
+export function displacedSteps(
+  before: readonly SequenceStep[],
+  after: readonly SequenceStep[],
+): string[] {
+  return walkSequence(before).flatMap(({ index, line, step: { id, type } }) => {
+    const now = entryOf(after, id);
+    const isInPlace = now?.index === index && now.line === line && now.step.type === type;
+
+    return isInPlace ? [] : [id];
+  });
 }

@@ -4,8 +4,14 @@ import {
   SequenceChangeRepository,
   type SequenceChangeCreate,
 } from "../../src/repositories/sequence-change.repository.js";
-import { seedOrganization, seedProduct, seedUser } from "../helpers/d1-fixtures.js";
-import { NOW, seedRunning } from "../helpers/running-sequence.js";
+import { seedMember, seedOrganization, seedProduct, seedUser } from "../helpers/d1-fixtures.js";
+import {
+  minutesFromNow,
+  NOW,
+  seedAccount,
+  seedAtStep,
+  seedRunning,
+} from "../helpers/running-sequence.js";
 import { useScratchPrisma } from "../helpers/scratch-d1.js";
 import { EMAIL_WITH_MESSAGE, VISIT } from "../helpers/sequence-fixtures.js";
 
@@ -26,13 +32,13 @@ async function writeChange(change: Partial<SequenceChangeCreate> = {}): Promise<
   });
 }
 
-beforeEach(async () => {
-  await seedUser(d1.client, "u_1", { name: "Mara" });
-  await seedOrganization(d1.client, "t_1");
-  await seedProduct(d1.client, "p_1", "t_1", { status: "ready" });
-});
-
 describe("CampaignSequenceRepository on D1", () => {
+  beforeEach(async () => {
+    await seedUser(d1.client, "u_1", { name: "Mara" });
+    await seedOrganization(d1.client, "t_1");
+    await seedProduct(d1.client, "p_1", "t_1", { status: "ready" });
+  });
+
   it("creates one draft for a campaign, whoever comes first", async () => {
     const changeId = await writeChange({ steps: [EMAIL_WITH_MESSAGE, VISIT] });
     const second = await writeChange();
@@ -60,10 +66,10 @@ describe("CampaignSequenceRepository on D1", () => {
     const next = await writeChange({ previousId: first, steps: [], template: "blank" });
     await expect(sequences().findByCampaignId("p_1")).resolves.toMatchObject({ nextId: next });
 
-    const move = { campaignId: "p_1", changeId: next, version: 1 };
-    await expect(sequences().moveDraft({ ...move, version: 2 })).resolves.toBe(false);
-    await expect(sequences().moveDraft(move)).resolves.toBe(true);
-    await expect(sequences().moveDraft(move)).resolves.toBe(false);
+    const move = { campaignId: "p_1", changeId: next, displaced: [VISIT.id], version: 1 };
+    await expect(sequences().moveTo({ ...move, version: 2 })).resolves.toBe(false);
+    await expect(sequences().moveTo(move)).resolves.toBe(true);
+    await expect(sequences().moveTo(move)).resolves.toBe(false);
 
     await expect(sequences().findByCampaignId("p_1")).resolves.toMatchObject({
       changeId: next,
@@ -75,20 +81,43 @@ describe("CampaignSequenceRepository on D1", () => {
     });
   });
 
-  it("leaves a started sequence where it is, and names who sends", async () => {
+  it("leaves a started sequence where it is until somebody edits it, and names who sends", async () => {
     const changeId = await writeChange();
     await sequences().create({ campaignId: "p_1", changeId });
     await d1.client.campaignSequence.updateMany({ data: { senderId: "u_1", status: "running" } });
     const next = await writeChange({ previousId: changeId });
+    const move = { campaignId: "p_1", changeId: next, displaced: [], version: 1 };
 
-    await expect(
-      sequences().moveDraft({ campaignId: "p_1", changeId: next, version: 1 }),
-    ).resolves.toBe(false);
+    await expect(sequences().moveTo(move)).resolves.toBe(false);
     await expect(sequences().findByCampaignId("p_1")).resolves.toMatchObject({
       changeId,
       sender: { id: "u_1", name: "Mara" },
       status: "running",
     });
+
+    await sequences().startEditing("p_1", NOW);
+    await expect(sequences().moveTo(move)).resolves.toBe(true);
+  });
+
+  it("holds an edit from the first press until it is done with the steps that were seen", async () => {
+    const changeId = await writeChange();
+    await sequences().create({ campaignId: "p_1", changeId });
+    const editingSince = async () =>
+      (await d1.client.campaignSequence.findFirstOrThrow()).editingSince;
+    const seen = { campaignId: "p_1", changeId, version: 1 };
+    await sequences().startEditing("p_1", NOW);
+    await expect(editingSince()).resolves.toBeNull();
+
+    await d1.client.campaignSequence.updateMany({ data: { status: "paused" } });
+    await sequences().startEditing("p_1", NOW);
+    await sequences().startEditing("p_1", minutesFromNow(5));
+    await expect(editingSince()).resolves.toEqual(NOW);
+    await expect(sequences().finishEditing({ ...seen, version: 2 })).resolves.toBe(false);
+    await expect(sequences().finishEditing({ ...seen, changeId: "other" })).resolves.toBe(false);
+    await expect(editingSince()).resolves.toEqual(NOW);
+
+    await expect(sequences().finishEditing(seen)).resolves.toBe(true);
+    await expect(editingSince()).resolves.toBeNull();
   });
 
   it("lists which steps each campaign of the organization has", async () => {
@@ -113,6 +142,10 @@ describe("CampaignSequenceRepository on D1", () => {
       await sequences().create({ campaignId, changeId });
     }
 
+    await d1.client.campaignSequence.update({
+      where: { campaignId: "p_3" },
+      data: { editingSince: NOW, status: "paused" },
+    });
     const outlines = await sequences().listOutlinesOfOrganization("t_1");
 
     expect(
@@ -122,12 +155,13 @@ describe("CampaignSequenceRepository on D1", () => {
     ).toEqual([
       {
         campaignId: "p_1",
+        isEditing: false,
         senderId: null,
         status: "draft",
         stepTypes: ["email", "message", "visit"],
       },
-      { campaignId: "p_3", senderId: null, status: "draft", stepTypes: [] },
-      { campaignId: "p_4", senderId: null, status: null, stepTypes: [] },
+      { campaignId: "p_3", isEditing: true, senderId: null, status: "paused", stepTypes: [] },
+      { campaignId: "p_4", isEditing: false, senderId: null, status: null, stepTypes: [] },
     ]);
   });
 
@@ -138,7 +172,10 @@ describe("CampaignSequenceRepository on D1", () => {
     const start = async (version: number) =>
       sequences().start({ ...started, campaignId: "p_1", version });
 
-    await expect(sequences().setStatus("p_1", "running")).resolves.toBe(false);
+    await expect(sequences().pause("p_1")).resolves.toBe(false);
+    await expect(
+      sequences().resume({ campaignId: "p_1", senderId: started.senderId }),
+    ).resolves.toBe(false);
     await expect(start(2)).resolves.toBe(false);
     const starts = await Promise.all([start(1), start(1)]);
     expect(starts.toSorted()).toEqual([false, true]);
@@ -148,7 +185,7 @@ describe("CampaignSequenceRepository on D1", () => {
       version: 1,
     });
 
-    await expect(sequences().setStatus("p_1", "paused")).resolves.toBe(true);
+    await expect(sequences().pause("p_1")).resolves.toBe(true);
     await expect(sequences().findRunning("p_1")).resolves.toBeNull();
   });
 
@@ -180,11 +217,137 @@ describe("CampaignSequenceRepository on D1", () => {
     const first = await writeChange();
     await sequences().create({ campaignId: "p_1", changeId: first });
     const next = await writeChange({ previousId: first });
-    await sequences().moveDraft({ campaignId: "p_1", changeId: next, version: 1 });
+    await sequences().moveTo({ campaignId: "p_1", changeId: next, displaced: [], version: 1 });
 
     await d1.client.campaign.deleteMany({ where: { id: "p_1" } });
 
     await expect(sequences().findByCampaignId("p_1")).resolves.toBeNull();
     await expect(d1.client.sequenceChange.count()).resolves.toBe(0);
+  });
+});
+
+describe("a started sequence on D1", () => {
+  it("never moves a step that a lead came to, not even one who has no row for it yet", async () => {
+    const { changeId } = await seedRunning(d1.client, "1", { editingSince: NOW });
+    const ids = [VISIT.id, EMAIL_WITH_MESSAGE.id, "nobody"];
+    const move = { campaignId: "p_1", changeId, version: 1 };
+    const moveOut = async (id: string) => sequences().moveTo({ ...move, displaced: [id] });
+    await expect(sequences().listPassed("p_1", ids)).resolves.toEqual([]);
+
+    await seedAtStep(d1.client, "l_1");
+    await expect(moveOut(VISIT.id)).resolves.toBe(false);
+    await d1.client.sequenceLead.update({
+      where: { leadId: "l_1" },
+      data: { stepId: EMAIL_WITH_MESSAGE.id },
+    });
+    await expect(moveOut(EMAIL_WITH_MESSAGE.id)).resolves.toBe(false);
+    await expect(moveOut(VISIT.id)).resolves.toBe(false);
+
+    await expect(sequences().listPassed("p_1", ids)).resolves.toEqual(ids.slice(0, 2));
+    await expect(sequences().listPassed("p_2", ids)).resolves.toEqual([]);
+    await expect(moveOut("nobody")).resolves.toBe(true);
+  });
+
+  it("goes on for its own sender, and from the accounts of whoever starts it again", async () => {
+    await seedRunning(d1.client, "1", { status: "paused" });
+    await seedUser(d1.client, "u_2");
+    const started = { senderId: "u_2", startedAt: NOW, timeZone: "Asia/Tokyo" };
+    const start = async () => sequences().start({ ...started, campaignId: "p_1", version: 1 });
+    const resume = async (senderId: string) => sequences().resume({ campaignId: "p_1", senderId });
+
+    await expect(resume("u_2")).resolves.toBe(false);
+    await expect(resume("u_1")).resolves.toBe(true);
+    await expect(start()).resolves.toBe(false);
+
+    await sequences().pause("p_1");
+    await sequences().startEditing("p_1", NOW);
+    await expect(start()).resolves.toBe(false);
+    await d1.client.campaignSequence.updateMany({ data: { editingSince: null } });
+    await expect(start()).resolves.toBe(true);
+    await expect(d1.client.campaignSequence.findFirst()).resolves.toMatchObject({
+      senderId: "u_2",
+      status: "running",
+      timeZone: "Asia/Tokyo",
+    });
+  });
+
+  describe("whose sender is gone", () => {
+    const TYPES = { email: ["email"], linkedin: ["visit", "message"] } as const;
+    const EMAIL = { kind: "email" } as const;
+
+    async function statusNow(): Promise<string> {
+      await sequences().pauseAbandoned(TYPES);
+      const where = { campaignId: "p_1" };
+      return (await d1.client.campaignSequence.findUniqueOrThrow({ where })).status;
+    }
+
+    beforeEach(async () => {
+      await seedRunning(d1.client, "1");
+      await seedUser(d1.client, "u_ben");
+      await seedMember(d1.client, "o_1", "u_ben");
+      await seedAccount(d1.client, "a_mail", { organizationId: "o_1", userId: "u_1" }, EMAIL);
+    });
+
+    it("runs on while the sender has each account, also one that is signed out", async () => {
+      await d1.client.sendingAccount.updateMany({ data: { status: "disconnected" } });
+      await expect(statusNow()).resolves.toBe("running");
+    });
+
+    it("needs no account that none of its steps uses", async () => {
+      await d1.client.sequenceChange.updateMany({ data: { steps: [VISIT] } });
+      await d1.client.sendingAccount.deleteMany({ where: { kind: "email" } });
+      await expect(statusNow()).resolves.toBe("running");
+    });
+
+    it.each<[string, () => Promise<unknown>]>([
+      [
+        "disconnected an account",
+        async () =>
+          d1.client.sendingAccount.update({ where: { id: "a_mail" }, data: { connectedAt: null } }),
+      ],
+      [
+        "left the organization",
+        async () => d1.client.organizationMember.deleteMany({ where: { userId: "u_1" } }),
+      ],
+      ["was deleted", async () => d1.client.user.delete({ where: { id: "u_1" } })],
+      [
+        "lost the organization",
+        async () =>
+          d1.client.organization.update({ where: { id: "o_1" }, data: { deletedAt: NOW } }),
+      ],
+    ])("is paused once they %s, unless somebody edits it", async (_what, leave) => {
+      await sequences().startEditing("p_1", NOW);
+      await leave();
+      await expect(statusNow()).resolves.toBe("running");
+
+      await d1.client.campaignSequence.updateMany({ data: { editingSince: null } });
+      await expect(statusNow()).resolves.toBe("paused");
+    });
+
+    it("isn't helped by the account of a colleague, or by one in another organization", async () => {
+      await seedRunning(d1.client, "2");
+      await seedAccount(d1.client, "b_mail", { organizationId: "o_2", userId: "u_2" }, EMAIL);
+      await seedMember(d1.client, "o_1", "u_2");
+      await seedAccount(d1.client, "a_ben", { organizationId: "o_1", userId: "u_2" }, EMAIL);
+      await seedAccount(d1.client, "a_other", { organizationId: "o_2", userId: "u_1" }, EMAIL);
+      await expect(statusNow()).resolves.toBe("running");
+
+      await d1.client.sendingAccount.delete({ where: { id: "a_mail" } });
+      await expect(statusNow()).resolves.toBe("paused");
+      await expect(
+        d1.client.campaignSequence.findUnique({ where: { campaignId: "p_2" } }),
+      ).resolves.toMatchObject({ status: "running" });
+    });
+
+    it("needs the account of a step on a side path, too", async () => {
+      await d1.client.sequenceChange.updateMany({ data: { steps: [EMAIL_WITH_MESSAGE] } });
+      await d1.client.sendingAccount.delete({ where: { id: "a_1" } });
+      await expect(statusNow()).resolves.toBe("paused");
+    });
+
+    it("stays a draft when it is one", async () => {
+      await d1.client.campaignSequence.updateMany({ data: { senderId: null, status: "draft" } });
+      await expect(statusNow()).resolves.toBe("draft");
+    });
   });
 });

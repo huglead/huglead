@@ -186,8 +186,15 @@ async function failSending({ postId }: TargetIds): Promise<void> {
   });
 }
 
-async function startSequenceOf({ campaignId }: TargetIds): Promise<void> {
-  await prisma.campaignSequence.update({ where: { campaignId }, data: { status: "running" } });
+/** Only its own sender may resume a sequence. */
+async function startSequenceOf(
+  { campaignId }: TargetIds,
+  { id: senderId }: SessionTestUser,
+): Promise<void> {
+  await prisma.campaignSequence.update({
+    where: { campaignId },
+    data: { senderId, status: "paused" },
+  });
 }
 
 async function enterSequence({ campaignId, leadId }: TargetIds): Promise<void> {
@@ -264,7 +271,7 @@ describe("who may call the routes of an organization (integration)", () => {
       if (route.path.endsWith("/send")) {
         await failSending(ids);
       } else if (route.path === `${SEQUENCE_PATH}/status`) {
-        await startSequenceOf(ids);
+        await startSequenceOf(ids, owner);
       } else if ([LEAD_SEQUENCE_PATH, `${SEQUENCE_PATH}/leads/{leadId}`].includes(route.path)) {
         await enterSequence(ids);
       }

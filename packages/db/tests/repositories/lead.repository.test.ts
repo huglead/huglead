@@ -1642,6 +1642,28 @@ describe("LeadRepository.listPage on D1", () => {
     ).resolves.toEqual(["l_on"]);
   });
 
+  it("names a lead who replied only once they have moved on to the next step", async () => {
+    await seedOwnLead("l_1", { status: "replied" });
+    const own = { campaignId: "p_1", leadId: "l_1" };
+    await d1.client.sequenceLead.create({ data: { ...own, enteredAt: LONG_AGO, stepId: "step" } });
+    const { id } = await d1.client.leadStep.create({
+      data: {
+        ...own,
+        answer: "replied",
+        arrivedAt: LONG_AGO,
+        dueAt: LONG_AGO,
+        state: "done",
+        stepId: "step",
+        type: "email",
+        waitsUntil: LONG_AGO,
+      },
+    });
+    await expect(leads().listInSequence(["l_1"])).resolves.toEqual([]);
+
+    await d1.client.leadStep.update({ where: { id }, data: { leftAt: LONG_AGO } });
+    await expect(leads().listInSequence(["l_1"])).resolves.toEqual(["l_1"]);
+  });
+
   it("leaves out a lead that is deleted while a page is read", async () => {
     await seedOwnLead("l_gone", { status: "ready" });
     await seedOwnLead("l_kept", { status: "ready" });

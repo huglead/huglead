@@ -32,7 +32,8 @@ export const organizationCampaignSequenceStatusRoute = createRoute({
   responses: {
     [httpStatus.OK]: {
       content: { "application/json": { schema: ChangedSequenceResponseSchema } },
-      description: "The started sequence, paused or running again",
+      description:
+        "The started sequence, paused or running again from the accounts of its own sender",
     },
     [httpStatus.BAD_REQUEST]: invalidRequestResponse,
     [httpStatus.PAYMENT_REQUIRED]: organizationUnpaidResponse,
@@ -47,9 +48,10 @@ export const organizationCampaignSequenceStatusHandler: RouteHandler<
   AppEnv
 > = async (c) => {
   const { campaignId, organizationId } = c.req.valid("param");
-  await requireSequenceOf("changeSequence", organizationId, requireUser(c).id);
+  const { id: userId } = requireUser(c);
+  await requireSequenceOf("changeSequence", organizationId, userId);
   const data = await keepAlive(
-    sequenceService.switchTo({ ...c.req.valid("json"), campaignId, organizationId }),
+    sequenceService.switchTo({ ...c.req.valid("json"), campaignId, organizationId, userId }),
   );
 
   return c.json({ success: true, data }, httpStatus.OK);

@@ -32,6 +32,15 @@ export interface SequenceMove extends SequencePosition {
 
 const LeadWithoutStepSchema = z.object({ leadId: z.string(), stepId: z.string() });
 
+type LeadWithoutStep = z.infer<typeof LeadWithoutStepSchema>;
+
+interface NewSteps {
+  campaignId: string;
+  limit: number;
+  /** Where the steps are on which nobody who finished has to have been. */
+  places: ReadonlyArray<{ index: number; line: string; stepId: string }>;
+}
+
 const CountRowSchema = z.object({ count: z.number() });
 
 const PlaceRowSchema = z.object({
@@ -99,6 +108,14 @@ export interface SequenceLeadRepositoryParams {
 const movedLead = Prisma.sql`"sequence_lead"`;
 
 const reachingStep = Prisma.sql`t`;
+
+/** Whether a lead came to the end of a path, where new steps may follow. */
+function hasFinished(lead: Prisma.Sql): Prisma.Sql {
+  const { replied, stopped } = SequenceOutcome;
+  return Prisma.sql`(
+    ${lead}."stepId" IS NULL AND ${lead}."outcome" NOT IN (${replied}, ${stopped})
+  )`;
+}
 
 function hasReached(from: LeadIdentity): Prisma.Sql {
   if ("personId" in from) {
@@ -264,7 +281,10 @@ export class SequenceLeadRepository {
     `);
   }
 
-  /** Brings a lead back to the step where the press stopped them. Its times were left as they are. */
+  /**
+   * Brings a lead back to the step where the press stopped them, unless it was taken out of the
+   * sequence since. Its times were left as they are.
+   */
   public async undoPress(
     leadId: string,
     now: Date,
@@ -279,6 +299,13 @@ export class SequenceLeadRepository {
         "canUndoUntil" = NULL
       WHERE "leadId" = ${leadId} AND "stepId" IS NULL AND "canUndoUntil" > ${now}
         AND NOT ${isTakenOver(movedLead)}
+        AND EXISTS (
+          SELECT 1 FROM "campaign_sequence" s
+          JOIN "sequence_change" h ON h."id" = s."changeId"
+          JOIN json_tree(h."steps") n ON n."key" = 'id'
+          WHERE s."campaignId" = "sequence_lead"."campaignId"
+            AND n."atom" = "sequence_lead"."stoppedStepId"
+        )
     `);
 
     return undone > 0;
@@ -315,7 +342,7 @@ export class SequenceLeadRepository {
   public async listWithoutStep(
     { campaignId, limit }: { campaignId: string; limit: number },
     tx: SequenceLeadRepositoryParams = this.prisma,
-  ): Promise<z.infer<typeof LeadWithoutStepSchema>[]> {
+  ): Promise<LeadWithoutStep[]> {
     const rows = await tx.$queryRaw(Prisma.sql`
       SELECT q."leadId", q."stepId" FROM "sequence_lead" q
       JOIN "lead" l ON l."id" = q."leadId"
@@ -355,8 +382,51 @@ export class SequenceLeadRepository {
   }
 
   /**
+   * The leads who had finished a path that goes on by now, each with the first step there that they
+   * haven't been through. Nobody who replied, was stopped, or was decided on by hand since.
+   */
+  public async listBeforeNewSteps(
+    { campaignId, limit, places }: NewSteps,
+    tx: SequenceLeadRepositoryParams = this.prisma,
+  ): Promise<LeadWithoutStep[]> {
+    const rows = await tx.$queryRaw(Prisma.sql`
+      SELECT q."leadId", p."value"->>'stepId' AS "stepId", min(p."value"->>'index') AS "index"
+      FROM "sequence_lead" q
+      JOIN "lead" l ON l."id" = q."leadId"
+        AND l."status" IN (${LeadStatus.ready}, ${LeadStatus.contacted})
+      JOIN json_each(${JSON.stringify(places)}) p ON p."value"->>'line' = q."endLine"
+      WHERE q."campaignId" = ${campaignId} AND ${hasFinished(Prisma.sql`q`)}
+        AND NOT EXISTS (
+          SELECT 1 FROM "lead_step" t
+          WHERE t."leadId" = q."leadId" AND t."stepId" = p."value"->>'stepId'
+            AND t."leftAt" IS NOT NULL
+        )
+        AND NOT ${hasOpenReply(Prisma.sql`q`)} AND NOT ${isTakenOver(Prisma.sql`q`)}
+      GROUP BY q."leadId"
+      LIMIT ${limit}
+    `);
+
+    return parseRawRows("listBeforeNewSteps", LeadWithoutStepSchema, rows);
+  }
+
+  /** Lets leads who had finished go on with a step. */
+  public async goOn(
+    sequence: RunningSteps,
+    leads: readonly LeadWithoutStep[],
+    tx: SequenceLeadRepositoryParams = this.prisma,
+  ): Promise<void> {
+    await tx.$executeRaw(Prisma.sql`
+      UPDATE "sequence_lead" SET
+        "stepId" = r."value"->>'stepId', "endLine" = NULL, "outcome" = NULL, "endedAt" = NULL
+      FROM json_each(${JSON.stringify(leads)}) r
+      WHERE "sequence_lead"."leadId" = r."value"->>'leadId' AND ${hasFinished(movedLead)}
+        AND ${runsWith(sequence)}
+    `);
+  }
+
+  /**
    * The leads whom a sequence of the member behind an account reached before and still goes on for,
-   * whoever was reached last first.
+   * whoever was reached last first. Once somebody else sends for it, what comes in here is private.
    */
   public async listReached(
     from: LeadIdentity,

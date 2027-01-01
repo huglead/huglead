@@ -8,6 +8,7 @@ import { describe, expect, it } from "vitest";
 import {
   choicesAt,
   deleteCost,
+  displacedSteps,
   duplicateReason,
   duplicateStep,
   entryOf,
@@ -176,7 +177,12 @@ describe("any row of edits", () => {
           const start = templateSteps(template);
           const passed = start.slice(0, passedCount).map(({ id }) => id);
           const locked = new Set(passed);
-          const last = edits.reduce<Steps>((steps, edit) => edited(steps, edit, locked), start);
+          const last = edits.reduce<Steps>((steps, edit) => {
+            const next = edited(steps, edit, locked);
+            expect(displacedSteps(steps, next).filter((id) => locked.has(id))).toEqual([]);
+
+            return next;
+          }, start);
 
           expect(last.slice(0, passed.length).map(({ id }) => id)).toEqual(passed);
         },
@@ -409,6 +415,30 @@ describe("a step that leads came to", () => {
 
     expect(reasons(1)).toEqual([PASSED, null, PASSED, PASSED]);
     expect(reasons(3)).toEqual([PASSED, PASSED, null, null]);
+  });
+});
+
+describe("the steps that a change puts somewhere else", () => {
+  const withdraw = newPlainStep("withdraw", now);
+  const [visit, like] = [newPlainStep("visit", now), newPlainStep("like", now)];
+  const connect = newConnect(now, { side: [withdraw] });
+  const steps = [visit, connect, like];
+
+  it("are those below it, those on another path and those that are gone", () => {
+    expect(displacedSteps(steps, [visit, connect, newEmail(now), like])).toEqual([like.id]);
+    expect(displacedSteps(steps, [connect, like])).toEqual([visit.id, connect.id, like.id]);
+    expect(displacedSteps(steps, [visit, { ...connect, side: [] }, like, { ...withdraw }])).toEqual(
+      [withdraw.id],
+    );
+    expect(displacedSteps(steps, [visit, connect, { ...newEmail(now), id: like.id }])).toEqual([
+      like.id,
+    ]);
+  });
+
+  it("are none when only settings changed, or something came behind the last one", () => {
+    const settings = { ...connect, within: 3 };
+    expect(displacedSteps(steps, [visit, settings, like, newEmail(now)])).toEqual([]);
+    expect(displacedSteps([], steps)).toEqual([]);
   });
 });
 

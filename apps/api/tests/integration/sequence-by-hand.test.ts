@@ -9,7 +9,7 @@ import { claimPlaces } from "../../src/lib/claim-places.js";
 import { readClaim } from "../../src/lib/claims.js";
 import { leadMessageService, leadService } from "../../src/services/index.js";
 import { answerSeen, SUBJECT, TEXT } from "../helpers/lead-email.js";
-import { seenMessage, seenProfile } from "../helpers/lead-linkedin.js";
+import { seenMessage, seenProfile, type LinkedinLead } from "../helpers/lead-linkedin.js";
 import { addStep, stepsRightAway, waitOf } from "../helpers/sequence-steps.js";
 import {
   bringTextLead,
@@ -283,6 +283,44 @@ describe("whoever writes to a lead or decides on them by hand (integration)", ()
 
     await expect(placeOf(to)).resolves.toMatchObject({ outcome: "stopped" });
     expect(actsOn(world, to.person)).toEqual(["connect"]);
+  });
+
+  it("has them after the message that the sequence sent before is marked as sent", async () => {
+    const to = await bringDraftedLead();
+    const { steps } = addStep(stepsOf.email, "visit", { wait: waitOf(1) });
+    await runSteps(world, steps);
+    await expect(placeOf(to)).resolves.toMatchObject({ outcome: null });
+    await leadService.markSent(viewerOf(to), { channel: "direct", text: "Hi" });
+
+    await expect(placeOf(to)).resolves.toMatchObject({ outcome: "stopped", stepId: null });
+  });
+
+  it.each<[string, () => Promise<LinkedinLead>]>([
+    [
+      "an invitation",
+      async () => {
+        const to = await bringLead(world);
+        await startSequence(world, LATER);
+        await leadMessageService.requestConnection(viewerOf(to), seenProfile(to));
+        return to;
+      },
+    ],
+    [
+      "a message",
+      async () => {
+        const to = await waitingLead();
+        await byHand.message(to);
+        return to;
+      },
+    ],
+  ])("has them after %s, even when ending the sequence failed at first", async (_, write) => {
+    const { sequenceLead } = repositories;
+    vi.spyOn(sequenceLead, "takeOver").mockRejectedValueOnce(new Error("D1 is busy"));
+    const to = await write();
+    await expect(placeOf(to)).resolves.toMatchObject({ outcome: null });
+    await world.clock.runCron();
+
+    await expect(placeOf(to)).resolves.toMatchObject({ outcome: "stopped", stepId: null });
   });
 
   it("answers them, and has them from then on", async () => {

@@ -1,6 +1,7 @@
 import type { Prisma } from "@prisma/client";
 import { beforeEach, describe, expect, it } from "vitest";
 import {
+  type ChangedWait,
   type LeadArrival,
   type LeadStep,
   LeadStepRepository,
@@ -82,6 +83,7 @@ async function seedInvitation(
   const leadStepId = await seedAtStep(d1.client, leadId, {
     claimedAt: NOW,
     doneAt: minutesFromNow(1),
+    senderId: "u_1",
     state: "done",
     type: "connect",
     ...step,
@@ -149,6 +151,25 @@ describe("arriving at a step", () => {
 
     await steps().leave(sequence, [{ answer: null, id }], NOW);
     await expect(read()).resolves.toMatchObject({ leftAt: NOW });
+  });
+
+  it("lets a lead who had finished arrive at the end of an edit, and not before or after", async () => {
+    await seedAtStep(d1.client, "l_1");
+    await d1.client.sequenceLead.updateMany({
+      data: { endLine: "root", outcome: "done", stepId: null },
+    });
+    const arrive = async () =>
+      steps().create({ ...sequence, isEditing: true }, [arrival({ from: null })]);
+    await arrive();
+    await expect(d1.client.leadStep.count()).resolves.toBe(1);
+
+    await changeSequence({ editingSince: NOW, status: "paused" });
+    await steps().create(sequence, [arrival({ from: null })]);
+    await expect(d1.client.leadStep.count()).resolves.toBe(1);
+
+    await arrive();
+    await arrive();
+    await expect(d1.client.leadStep.count({ where: { type: "email" } })).resolves.toBe(1);
   });
 
   it("doesn't leave a step that was answered since it was looked at", async () => {
@@ -384,11 +405,13 @@ describe("steps that nobody finishes", () => {
 
     await expect(read("s_visits")).resolves.toMatchObject({
       answerBy: null,
+      answerDays: null,
       doneAt: NOW,
       state: "done",
     });
     await expect(read("s_asks")).resolves.toMatchObject({
       answerBy: minutesFromNow(10_080),
+      answerDays: 7,
       doneAt: NOW,
       state: "done",
       tries: 0,
@@ -407,6 +430,230 @@ describe("steps that nobody finishes", () => {
       state: "skipped",
     });
     await expect(read("s_l_2")).resolves.toMatchObject({ skippedFor: null, state: "doing" });
+  });
+});
+
+describe("the end of an edit", () => {
+  const ONE_DAY = 1440;
+  const DAY = { kind: "fixed", max: 3, min: 2, n: 1, unit: "days" } as const;
+  const TWO_DAYS = { ...DAY, n: 2 } as const;
+  const edited = (): RunningSteps => ({ ...sequence, isEditing: true });
+
+  function changed(
+    { from, to }: { from: number; to: readonly [number, number] },
+    wait: Partial<ChangedWait> = {},
+  ): ChangedWait {
+    return {
+      longestMs: to[1] * 60_000,
+      longestStoredMs: from * 60_000,
+      shortestMs: to[0] * 60_000,
+      stepId: VISIT.id,
+      stored: JSON.stringify(DAY),
+      wait: TWO_DAYS,
+      ...wait,
+    };
+  }
+
+  async function rows(): Promise<unknown[]> {
+    return d1.client.leadStep.findMany({ orderBy: { id: "asc" } });
+  }
+
+  async function waitOf(id: string) {
+    return d1.client.leadStep.findUnique({
+      where: { id },
+      select: { dueAt: true, handedOutAt: true, wait: true, waitsUntil: true },
+    });
+  }
+
+  beforeEach(async () => {
+    await changeSequence({ editingSince: NOW });
+  });
+
+  it("finds each wait that somebody still waits for, once", async () => {
+    const email = { stepId: EMAIL_WITH_MESSAGE.id, type: "email" } as const;
+    await expect(steps().listWaits("p_1")).resolves.toEqual([]);
+    await seedAtStep(d1.client, "l_1", { wait: DAY });
+    await seedAtStep(d1.client, "l_2", { wait: DAY });
+    await seedAtStep(d1.client, "l_3", { wait: TWO_DAYS });
+    await seedAtStep(d1.client, "l_4", { ...email, wait: DAY });
+    await seedAtStep(d1.client, "without");
+    await seedAtStep(d1.client, "works", { state: "doing", wait: WAIT });
+    await seedAtStep(d1.client, "visited", { state: "done", wait: WAIT });
+
+    const waits = await steps().listWaits("p_1");
+    const found = waits.map(({ stepId, stored, wait }) => [stepId, wait.n, JSON.parse(stored)]);
+    expect(found).toHaveLength(3);
+    expect(found).toEqual(
+      expect.arrayContaining([
+        [VISIT.id, 1, DAY],
+        [VISIT.id, 2, TWO_DAYS],
+        [email.stepId, 1, DAY],
+      ]),
+    );
+    await expect(steps().listWaits("p_2")).resolves.toEqual([]);
+  });
+
+  it("counts a changed wait from the arrival, never into the past, and only once", async () => {
+    await seedAtStep(d1.client, "fresh", {
+      dueAt: minutesFromNow(1500),
+      wait: DAY,
+      waitsUntil: minutesFromNow(ONE_DAY),
+    });
+    await seedAtStep(d1.client, "late", {
+      arrivedAt: minutesFromNow(-3000),
+      dueAt: minutesFromNow(700),
+      wait: DAY,
+      waitsUntil: minutesFromNow(-3000 + ONE_DAY),
+    });
+    const change = changed({ from: ONE_DAY, to: [2 * ONE_DAY, 2 * ONE_DAY] });
+
+    await steps().changeWaits(edited(), [change], NOW);
+
+    const waitsUntil = minutesFromNow(2 * ONE_DAY);
+    await expect(waitOf("s_fresh")).resolves.toEqual({
+      dueAt: waitsUntil,
+      handedOutAt: null,
+      wait: TWO_DAYS,
+      waitsUntil,
+    });
+    await expect(waitOf("s_late")).resolves.toEqual({
+      dueAt: NOW,
+      handedOutAt: null,
+      wait: TWO_DAYS,
+      waitsUntil: minutesFromNow(-3000 + 2 * ONE_DAY),
+    });
+
+    const before = await rows();
+    await steps().changeWaits(edited(), [change], minutesFromNow(60));
+    await expect(rows()).resolves.toEqual(before);
+  });
+
+  it("leaves every other wait and every step that isn't waiting as it was", async () => {
+    await seedAtStep(d1.client, "same", { wait: TWO_DAYS });
+    await seedAtStep(d1.client, "elsewhere", { stepId: EMAIL_WITH_MESSAGE.id, wait: DAY });
+    await seedAtStep(d1.client, "without");
+    await seedAtStep(d1.client, "works", { state: "doing", wait: DAY });
+    await seedAtStep(d1.client, "visited", { state: "done", wait: DAY });
+    const before = await rows();
+    const change = changed({ from: ONE_DAY, to: [0, 0] });
+
+    await steps().changeWaits(edited(), [change], minutesFromNow(5));
+    await steps().changeWaits(edited(), [], minutesFromNow(5));
+    await expect(rows()).resolves.toEqual(before);
+  });
+
+  it("changes no time with other steps, or when nobody edits them", async () => {
+    await seedAtStep(d1.client, "waits", { wait: DAY });
+    await seedAtStep(d1.client, "asked", { answerBy: NOW, answerDays: 1, state: "done" });
+    const before = await rows();
+    const change = changed({ from: ONE_DAY, to: [0, 0] });
+
+    for (const other of [sequence, { ...edited(), changeId: "older" }]) {
+      await steps().changeWaits(other, [change], minutesFromNow(5));
+      await steps().changeAnswerDays(other, { [VISIT.id]: 5 });
+    }
+
+    await changeSequence({ editingSince: null });
+    await steps().changeWaits(edited(), [change], minutesFromNow(5));
+    await steps().changeAnswerDays(edited(), { [VISIT.id]: 5 });
+    await expect(rows()).resolves.toEqual(before);
+  });
+
+  it("keeps whoever was put off for longer than they had to wait", async () => {
+    const putOffTo = minutesFromNow(ONE_DAY + 120);
+    await seedAtStep(d1.client, "put_off", { wait: DAY, waitsUntil: putOffTo });
+    await seedAtStep(d1.client, "waits", { wait: DAY, waitsUntil: minutesFromNow(ONE_DAY) });
+    const sooner = { ...DAY, kind: "now" } as const;
+    await steps().changeWaits(
+      edited(),
+      [changed({ from: ONE_DAY, to: [0, 0] }, { wait: sooner })],
+      minutesFromNow(5),
+    );
+
+    await expect(waitOf("s_put_off")).resolves.toMatchObject({
+      dueAt: putOffTo,
+      waitsUntil: putOffTo,
+    });
+    await expect(waitOf("s_waits")).resolves.toMatchObject({
+      dueAt: minutesFromNow(5),
+      waitsUntil: NOW,
+    });
+
+    const later = { stored: JSON.stringify(sooner), wait: TWO_DAYS };
+    await steps().changeWaits(
+      edited(),
+      [changed({ from: 0, to: [2 * ONE_DAY, 2 * ONE_DAY] }, later)],
+      minutesFromNow(5),
+    );
+    await expect(waitOf("s_put_off")).resolves.toMatchObject({
+      waitsUntil: minutesFromNow(2 * ONE_DAY),
+    });
+  });
+
+  it("draws a time of their own for everybody, from the shortest wait to the longest", async () => {
+    const ids = Array.from({ length: 20 }, (_, index) => `l_${String(index)}`);
+
+    for (const id of ids) {
+      await seedAtStep(d1.client, id, { wait: DAY });
+    }
+
+    await steps().changeWaits(
+      edited(),
+      [changed({ from: ONE_DAY, to: [2 * ONE_DAY, 3 * ONE_DAY] }, { wait: WAIT })],
+      NOW,
+    );
+
+    const drawn = await d1.client.leadStep.findMany();
+    const times = drawn.map(({ waitsUntil }) => waitsUntil.getTime());
+    expect(Math.min(...times)).toBeGreaterThanOrEqual(minutesFromNow(2 * ONE_DAY).getTime());
+    expect(Math.max(...times)).toBeLessThanOrEqual(minutesFromNow(3 * ONE_DAY).getTime());
+    expect(new Set(times).size).toBeGreaterThan(ids.length / 2);
+    expect(drawn.every(({ dueAt, waitsUntil }) => dueAt.getTime() === waitsUntil.getTime())).toBe(
+      true,
+    );
+  });
+
+  it.each([
+    ["more", 5],
+    ["fewer", 1],
+  ])("gives whoever is asked %s days to answer, once", async (_what, days) => {
+    const asked = { answerDays: 3, claimedAt: NOW, state: "done" } as const;
+    await seedAtStep(d1.client, "asked", { ...asked, answerBy: minutesFromNow(3 * ONE_DAY) });
+    await seedAtStep(d1.client, "held", { ...asked, answerBy: minutesFromNow(3 * ONE_DAY + 90) });
+
+    await steps().changeAnswerDays(edited(), { [VISIT.id]: days });
+    await steps().changeAnswerDays(edited(), { [VISIT.id]: days });
+
+    await expect(read("s_asked")).resolves.toMatchObject({
+      answerBy: minutesFromNow(days * ONE_DAY),
+      answerDays: days,
+    });
+    await expect(read("s_held")).resolves.toMatchObject({
+      answerBy: minutesFromNow(days * ONE_DAY + 90),
+      answerDays: days,
+    });
+  });
+
+  it("gives days to nobody else, and to nobody who was asked before they were written down", async () => {
+    const asked = { answerBy: minutesFromNow(3 * ONE_DAY), answerDays: 3, state: "done" } as const;
+    await seedAtStep(d1.client, "answered", { ...asked, answer: "accepted" });
+    await seedAtStep(d1.client, "same", { ...asked, stepId: EMAIL_WITH_MESSAGE.id, type: "email" });
+    await seedAtStep(d1.client, "gone", { ...asked, stepId: "gone" });
+    await seedAtStep(d1.client, "before", { ...asked, answerDays: null });
+    await seedAtStep(d1.client, "waits");
+    const before = await rows();
+
+    await steps().changeAnswerDays(edited(), { [EMAIL_WITH_MESSAGE.id]: 3, [VISIT.id]: 5 });
+    await expect(rows()).resolves.toEqual(before);
+  });
+
+  it("gives the new days to a step that a job finished with the old ones after the edit", async () => {
+    const answerBy = minutesFromNow(3 * ONE_DAY);
+    await seedAtStep(d1.client, "l_1", { answerBy, answerDays: 3, state: "done" });
+    await changeSequence({ editingSince: null });
+    await steps().changeAnswerDays(sequence, { [VISIT.id]: 5 });
+
+    await expect(read()).resolves.toMatchObject({ answerBy: minutesFromNow(5 * ONE_DAY) });
   });
 });
 
@@ -535,8 +782,9 @@ describe("planning for one account at the provider", () => {
   });
 
   it("counts what the account did in a sequence and by hand", async () => {
-    await seedAtStep(d1.client, "l_1", { claimedAt: NOW, state: "done" });
-    await seedAtStep(d1.client, "l_2", { claimedAt: minutesFromNow(-60), state: "done" });
+    const own = { senderId: "u_1", state: "done" } as const;
+    await seedAtStep(d1.client, "l_1", { ...own, claimedAt: NOW });
+    await seedAtStep(d1.client, "l_2", { ...own, claimedAt: minutesFromNow(-60) });
     const hand: [string, Partial<Prisma.LeadMessageUncheckedCreateInput>][] = [
       ["h_1", { kind: "request" }],
       ["h_2", {}],
@@ -565,6 +813,29 @@ describe("planning for one account at the provider", () => {
       "visit",
     ]);
     expect(taken[0]?.at).toEqual(NOW);
+  });
+
+  it("counts what was done for whoever did it, also once somebody else sends", async () => {
+    const since = minutesFromNow(-30);
+    const ben = { ...OWNER, owner: "me_ben" };
+    await seedUser(d1.client, "u_ben");
+    await seedAccount(
+      d1.client,
+      "a_ben",
+      { organizationId: "o_1", userId: "u_ben" },
+      { providerUserId: ben.owner },
+    );
+    await seedAtStep(d1.client, "l_1", { claimedAt: NOW, senderId: "u_1", state: "done" });
+    await changeSequence({ senderId: "u_ben" });
+    await seedAtStep(d1.client, "l_2", {
+      claimedAt: NOW,
+      senderId: "u_ben",
+      state: "doing",
+      type: "follow",
+    });
+
+    await expect(steps().listTaken(OWNER, since)).resolves.toEqual([{ at: NOW, type: "visit" }]);
+    await expect(steps().listTaken(ben, since)).resolves.toEqual([{ at: NOW, type: "follow" }]);
   });
 
   it("hands a step out once, and plans it anew only when nobody took it in time", async () => {
@@ -987,6 +1258,23 @@ describe("accepted invitations", () => {
     await expect(steps().saveAccepted({ campaignId: "p_1" })).resolves.toEqual([]);
   });
 
+  it("comes from the account that invited them, whoever sends by now", async () => {
+    await seedUser(d1.client, "u_ben");
+    await seedAccount(d1.client, "a_ben", { organizationId: "o_1", userId: "u_ben" });
+    await seedInvitation("l_1");
+    await seedInvitation("l_2", { sendingAccountId: "a_ben" });
+    await seedMessageTo(d1.client, "l_2", {
+      kind: "request",
+      pressId: "press_of_ben",
+      sendingAccountId: "a_ben",
+    });
+    await changeSequence({ senderId: "u_ben" });
+
+    await expect(steps().saveAccepted({ campaignId: "p_1" })).resolves.toEqual(["p_1"]);
+    await expect(read()).resolves.toMatchObject({ answer: "accepted" });
+    await expect(read("s_l_2")).resolves.toMatchObject({ answer: null });
+  });
+
   it("takes an acceptance that only showed when the invitation was to be withdrawn", async () => {
     await seedInvitation("l_1", { acceptedAt: null }, { answer: "expired" });
     await steps().acceptInvitation({ leadId: "l_1", stepId: VISIT.id }, NOW);
@@ -1079,12 +1367,18 @@ describe("texts of a sequence", () => {
     const answerBy = minutesFromNow(10_080);
     await expect(read("s_uncalled")).resolves.toMatchObject({
       answerBy: null,
+      answerDays: null,
       claimedAt: null,
       doneAt: null,
       handedOutAt: null,
       state: "waiting",
     });
-    await expect(read("s_sent")).resolves.toMatchObject({ answerBy, doneAt: NOW, state: "done" });
+    await expect(read("s_sent")).resolves.toMatchObject({
+      answerBy,
+      answerDays: 7,
+      doneAt: NOW,
+      state: "done",
+    });
     await expect(read("s_unsure")).resolves.toMatchObject({
       answerBy,
       answer: null,
@@ -1092,6 +1386,7 @@ describe("texts of a sequence", () => {
     });
     await expect(read("s_missing")).resolves.toMatchObject({
       answerBy: null,
+      answerDays: null,
       skippedFor: "not_sent",
       state: "skipped",
     });

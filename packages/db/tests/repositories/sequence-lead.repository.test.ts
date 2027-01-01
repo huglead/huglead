@@ -276,6 +276,28 @@ describe("moving on", () => {
     ).resolves.toMatchObject({ outcome: "stopped" });
   });
 
+  it("stops who a member invited by hand, but not for an invitation of the sequence", async () => {
+    await seedAtStep(d1.client, "by_hand");
+    await seedMessageTo(d1.client, "by_hand", { kind: "request" });
+    const leadStepId = await seedAtStep(d1.client, "invited");
+    await seedMessageTo(d1.client, "invited", { kind: "request", leadStepId });
+    await seedAtStep(d1.client, "earlier");
+    await seedMessageTo(d1.client, "earlier", {
+      kind: "request",
+      occurredAt: minutesFromNow(-1),
+    });
+    await seedAtStep(d1.client, "failed");
+    await seedMessageTo(d1.client, "failed", { kind: "request", state: "failed" });
+    await leads().stop({ behindReply: [], campaignId: "p_1", ...LAST });
+
+    await expect(places()).resolves.toEqual({
+      by_hand: null,
+      earlier: VISIT.id,
+      failed: VISIT.id,
+      invited: VISIT.id,
+    });
+  });
+
   it("ends for who replied to something else, once and not while it is edited", async () => {
     await seedAtStep(d1.client, "l_1");
     await seedAtStep(d1.client, "taken");
@@ -300,6 +322,129 @@ describe("moving on", () => {
 
     await expect(d1.client.sequenceLead.count()).resolves.toBe(0);
     await expect(d1.client.leadStep.count()).resolves.toBe(0);
+  });
+});
+
+describe("going on behind the last step", () => {
+  const NEXT = "0b0ad7ff-3c0f-4b7a-9f0e-0a4a3a3f1c11";
+  const AFTER = "0b0ad7ff-3c0f-4b7a-9f0e-0a4a3a3f1c12";
+  const SIDE = "0b0ad7ff-3c0f-4b7a-9f0e-0a4a3a3f1c13";
+  const PLACES = [
+    { index: 2, line: "root", stepId: AFTER },
+    { index: 1, line: "root", stepId: NEXT },
+    { index: 0, line: "root", stepId: VISIT.id },
+    { index: 0, line: "side", stepId: SIDE },
+  ];
+  const PAGE = { campaignId: "p_1", limit: 10, places: PLACES };
+  const edited = (): RunningSteps => ({ ...sequence, isEditing: true });
+
+  /** Somebody who came to the end of a path behind the visit. */
+  async function seedFinished(
+    leadId: string,
+    end: Prisma.SequenceLeadUncheckedUpdateInput = {},
+  ): Promise<void> {
+    await seedAtStep(d1.client, leadId, { leftAt: NOW, state: "done" });
+    await d1.client.sequenceLead.update({
+      where: { leadId },
+      data: { ...END, endedAt: NOW, ...end },
+    });
+  }
+
+  async function before(page: Partial<typeof PAGE> = {}): Promise<Record<string, string>> {
+    const found = await leads().listBeforeNewSteps({ ...PAGE, ...page });
+    return Object.fromEntries(found.map(({ leadId, stepId }) => [leadId, stepId]));
+  }
+
+  it("is for whoever finished a path, with the first step there that is new to them", async () => {
+    await seedFinished("done");
+    await seedFinished("quiet", { outcome: "quiet" });
+    await seedFinished("skipped", { outcome: "skipped" });
+    await seedFinished("declined", { endLine: "side", outcome: "declined" });
+    await seedFinished("elsewhere", { endLine: "other" });
+
+    await expect(before()).resolves.toEqual({
+      declined: SIDE,
+      done: NEXT,
+      quiet: NEXT,
+      skipped: NEXT,
+    });
+    await expect(before({ places: PLACES.slice(2, 3) })).resolves.toEqual({});
+    await expect(before({ places: [] })).resolves.toEqual({});
+    await expect(before({ campaignId: "p_2" })).resolves.toEqual({});
+    await expect(leads().listBeforeNewSteps({ ...PAGE, limit: 3 })).resolves.toHaveLength(3);
+  });
+
+  it.each<[string, () => Promise<unknown>]>([
+    ["replied", async () => d1.client.sequenceLead.updateMany({ data: { outcome: "replied" } })],
+    [
+      "were stopped",
+      async () => d1.client.sequenceLead.updateMany({ data: { outcome: "stopped" } }),
+    ],
+    [
+      "are on a step",
+      async () =>
+        d1.client.sequenceLead.updateMany({
+          data: { endLine: null, outcome: null, stepId: VISIT.id },
+        }),
+    ],
+    [
+      "wait to be moved for a reply",
+      async () => d1.client.leadStep.updateMany({ data: { answer: "replied", leftAt: null } }),
+    ],
+    ["got a message by hand", async () => seedMessageTo(d1.client, "l_1")],
+    ...(["hidden", "meeting", "rejected", "replied", "won"] as const).map(
+      (status): [string, () => Promise<unknown>] => [
+        `are ${status}`,
+        async () => d1.client.lead.updateMany({ data: { status } }),
+      ],
+    ),
+  ])("is for nobody who %s", async (_what, happen) => {
+    await seedFinished("l_1");
+    await expect(before()).resolves.toEqual({ l_1: NEXT });
+    await happen();
+    await expect(before()).resolves.toEqual({});
+  });
+
+  it("takes them there once, also after it broke off halfway", async () => {
+    await seedFinished("l_1");
+    await seedFinished("l_2");
+    const arrival = { arrivedAt: NOW, campaignId: "p_1", dueAt: NOW, waitsUntil: NOW };
+    await d1.client.leadStep.create({
+      data: { ...arrival, leadId: "l_1", stepId: NEXT, type: "visit" },
+    });
+    await changeSequence({ editingSince: NOW });
+    const found = await leads().listBeforeNewSteps(PAGE);
+    expect(found).toHaveLength(2);
+
+    await leads().goOn(edited(), found);
+    await leads().goOn(edited(), [{ leadId: "l_1", stepId: AFTER }]);
+
+    await expect(places()).resolves.toEqual({ l_1: NEXT, l_2: NEXT });
+    await expect(before()).resolves.toEqual({});
+    await expect(
+      d1.client.sequenceLead.findMany({ select: { endedAt: true, endLine: true, outcome: true } }),
+    ).resolves.toEqual([
+      { endedAt: null, endLine: null, outcome: null },
+      { endedAt: null, endLine: null, outcome: null },
+    ]);
+  });
+
+  it("takes nobody there who replied or was stopped since, and nobody without the edit", async () => {
+    await seedFinished("finished");
+    await seedFinished("replied", { outcome: "replied" });
+    await seedFinished("stopped", { endLine: null, outcome: "stopped" });
+    const all = ["finished", "replied", "stopped"].map((leadId) => ({ leadId, stepId: NEXT }));
+    const nobody = { finished: null, replied: null, stopped: null };
+
+    await leads().goOn(edited(), all);
+    await expect(places()).resolves.toEqual(nobody);
+    await changeSequence({ editingSince: NOW });
+    await leads().goOn(sequence, all);
+    await leads().goOn({ ...edited(), changeId: "older" }, all);
+    await expect(places()).resolves.toEqual(nobody);
+
+    await leads().goOn(edited(), all);
+    await expect(places()).resolves.toEqual({ ...nobody, finished: NEXT });
   });
 });
 
@@ -337,6 +482,23 @@ describe("ending it for one lead", () => {
       stoppedStepId: null,
     });
     await expect(d1.client.leadStep.findFirst()).resolves.toEqual(before);
+  });
+
+  it("comes back to a step before anybody planned it, but never to one that was taken out", async () => {
+    await d1.client.leadStep.deleteMany();
+    await leads().stopByPress("l_1", PRESS);
+    await changeSequence({ editingSince: NOW });
+    const steps = [EMAIL_WITH_MESSAGE];
+    const { id: changeId } = await d1.client.sequenceChange.create({
+      data: { campaignId: "p_1", previousId: sequence.changeId, steps, template: "warm" },
+    });
+    await changeSequence({ changeId });
+    await expect(leads().undoPress("l_1", SOON)).resolves.toBe(false);
+    await expect(read()).resolves.toMatchObject(STOPPED);
+
+    await changeSequence({ changeId: sequence.changeId });
+    await expect(leads().undoPress("l_1", SOON)).resolves.toBe(true);
+    await expect(read()).resolves.toMatchObject({ outcome: null, stepId: VISIT.id });
   });
 
   it("stays over once a member took over, whatever was pressed before", async () => {
@@ -510,6 +672,20 @@ describe("whose message may be from a lead", () => {
     await seedReached("l_1");
     await happen();
     await expect(reachedIds()).resolves.toEqual(["l_1"]);
+  });
+
+  it("is nobody any more once somebody else sends, so that what the lead writes stays private", async () => {
+    await seedReached("l_1");
+    await seedUser(d1.client, "u_ben");
+    await seedAccount(d1.client, "a_ben", { organizationId: "o_1", userId: "u_ben" });
+    const identities = [TOBIN, { emailAddress: "tobin@example.com" }, { leadId: "l_1" }];
+    const reachedAt = async (unipileAccountId: string) =>
+      Promise.all(identities.map(async (from) => reachedIds(from, { unipileAccountId })));
+    await expect(reachedAt("acc_a_1")).resolves.toEqual([["l_1"], ["l_1"], ["l_1"]]);
+
+    await changeSequence({ senderId: "u_ben" });
+    await expect(reachedAt("acc_a_1")).resolves.toEqual([[], [], []]);
+    await expect(reachedAt("acc_a_ben")).resolves.toEqual([[], [], []]);
   });
 
   it("is nobody for a colleague, another organization or an account that is gone", async () => {

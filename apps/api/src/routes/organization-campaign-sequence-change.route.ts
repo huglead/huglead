@@ -37,7 +37,7 @@ export const organizationCampaignSequenceChangeRoute = createRoute({
   responses: {
     [httpStatus.OK]: {
       content: { "application/json": { schema: ChangedSequenceResponseSchema } },
-      description: "The draft with these steps",
+      description: "The sequence with these steps, a draft or one that is being edited",
     },
     [httpStatus.BAD_REQUEST]: invalidRequestResponse,
     [httpStatus.PAYMENT_REQUIRED]: organizationUnpaidResponse,

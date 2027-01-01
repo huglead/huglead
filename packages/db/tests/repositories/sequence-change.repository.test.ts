@@ -49,7 +49,7 @@ describe("SequenceChangeRepository on D1", () => {
     const undone = await write(second);
     const undoneBefore = await write(undone);
     const third = await write(second);
-    await sequences.moveDraft({ campaignId: "p_1", changeId: third, version: 1 });
+    await sequences.moveTo({ campaignId: "p_1", changeId: third, displaced: [], version: 1 });
     const kept = async () =>
       (await d1.client.sequenceChange.findMany({ select: { id: true } })).map(({ id }) => id);
 
@@ -60,7 +60,7 @@ describe("SequenceChangeRepository on D1", () => {
 
     await changes.deleteUnreachable({ campaignId: "p_1", undoLimit: 1 });
     expect((await kept()).toSorted()).toEqual([second, third, fourth].toSorted());
-    await sequences.moveDraft({ campaignId: "p_1", changeId: second, version: 2 });
+    await sequences.moveTo({ campaignId: "p_1", changeId: second, displaced: [], version: 2 });
     await expect(sequences.findByCampaignId("p_1")).resolves.toMatchObject({
       nextId: third,
       previousId: null,
@@ -78,6 +78,15 @@ describe("SequenceChangeRepository on D1", () => {
     await changes.deleteUnreachable({ campaignId: "p_1", undoLimit: 0 });
 
     await expect(d1.client.sequenceChange.count({ where: { id: other } })).resolves.toBe(1);
+  });
+
+  it("reads the steps of a change, and none of one that is gone", async () => {
+    const changes = new SequenceChangeRepository(d1.client);
+    const id = await changes.create({ ...CHANGE, steps: [VISIT] });
+
+    await expect(changes.findSteps(id)).resolves.toEqual([VISIT]);
+    await changes.deleteUnused(id);
+    await expect(changes.findSteps(id)).resolves.toBeNull();
   });
 
   it("refuses to read steps that are none", () => {

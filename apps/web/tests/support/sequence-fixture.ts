@@ -39,6 +39,7 @@ export function sequenceFixture(sequence: Partial<SequenceDto> = {}): SequenceDt
     isEditing: false,
     leads: NO_LEADS,
     newLeads: 0,
+    passed: [],
     people: NOWHERE,
     sender: null,
     signedOut: [],

@@ -276,6 +276,7 @@ describe("with a sequence for each campaign", () => {
     {
       campaignId: FIRST.id,
       channels: ["linkedin", "email"],
+      isEditing: false,
       numbers: { accepted: 50, contacted: 98, invited: 94, leads: 1200, replied: 22 },
       signedOut: [],
       status: "running",
@@ -284,6 +285,7 @@ describe("with a sequence for each campaign", () => {
     {
       campaignId: SECOND.id,
       channels: ["email"],
+      isEditing: false,
       numbers: NOBODY,
       signedOut: [],
       status: "draft",

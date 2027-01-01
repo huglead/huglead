@@ -107,6 +107,13 @@ export const organizationLeadConversationNotFoundResponse = {
     "which isn't on for every user",
 } as const;
 
+export const organizationLeadSendConflictResponse = {
+  content: { "application/json": { schema: ErrorResponseSchema } },
+  description:
+    "Nothing was sent: the message or the address isn't the one the caller saw " +
+    "(`MESSAGE_CHANGED`), or a sequence sends to the lead right now (`SEQUENCE_SENDING`)",
+} as const;
+
 export const organizationSendingNotFoundResponse = {
   content: { "application/json": { schema: ErrorResponseSchema } },
   description:
@@ -182,9 +189,10 @@ export const organizationSequenceLeadNotFoundResponse = {
 export const organizationSequenceConflictResponse = {
   content: { "application/json": { schema: ErrorResponseSchema } },
   description:
-    "Somebody else changed the sequence since that version (`SEQUENCE_CHANGED`) or started it " +
-    "(`SEQUENCE_STARTED`), or it can't start: a step has problems (`SEQUENCE_HAS_PROBLEMS`), or " +
-    "an account isn't signed in (`SEQUENCE_ACCOUNTS_NEEDED`)",
+    "Somebody else changed the sequence since that version, leads came to a step that would move, " +
+    "or the caller isn't the sender who can resume it (`SEQUENCE_CHANGED`); it is started and " +
+    "nobody edits it (`SEQUENCE_STARTED`); or it can't start: a step has problems " +
+    "(`SEQUENCE_HAS_PROBLEMS`), or an account isn't signed in (`SEQUENCE_ACCOUNTS_NEEDED`)",
 } as const;
 
 export const organizationUnpaidResponse = {

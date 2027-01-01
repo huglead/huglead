@@ -26,7 +26,7 @@ import {
   removeSeededOrganizations,
   seedPaidOrganization,
 } from "../helpers/organization-roster.js";
-import { idAt, stepsRightAway } from "../helpers/sequence-steps.js";
+import { idAt, stepsRightAway, waitOf } from "../helpers/sequence-steps.js";
 import { sessionClient, type SessionTestUser } from "../helpers/session-client.js";
 
 const { mockGetSession } = vi.hoisted(() => ({
@@ -274,6 +274,7 @@ describe("who has sequences (integration)", () => {
         [organization.campaignId, organization.otherCampaignId].map((campaignId) => ({
           campaignId,
           channels: [],
+          isEditing: false,
           numbers: NOTHING,
           signedOut: [],
           status: null,
@@ -318,6 +319,8 @@ describe("picking a sequence (integration)", () => {
     expect(draft).toMatchObject({
       canRedo: false,
       canUndo: false,
+      isEditing: false,
+      passed: [],
       sender: null,
       status: "draft",
       version: 1,
@@ -335,6 +338,7 @@ describe("picking a sequence (integration)", () => {
     expect(answer.status === "on" ? answer.campaigns : []).toContainEqual({
       campaignId: organization.campaignId,
       channels: ["linkedin", "email"],
+      isEditing: false,
       numbers: NOTHING,
       signedOut: [],
       status: "draft",
@@ -518,9 +522,9 @@ describe("changing the steps (integration)", () => {
   it("finds nothing once the campaign is deleted during a save", async () => {
     const { campaignSequence } = repositories;
     const { steps } = await picked({ template: "emails", version: 0 });
-    const moveDraft = campaignSequence.moveDraft.bind(campaignSequence);
-    vi.spyOn(campaignSequence, "moveDraft").mockImplementationOnce(async (move) => {
-      const isMoved = await moveDraft(move);
+    const moveTo = campaignSequence.moveTo.bind(campaignSequence);
+    vi.spyOn(campaignSequence, "moveTo").mockImplementationOnce(async (move) => {
+      const isMoved = await moveTo(move);
       await prisma.campaign.delete({ where: { id: move.campaignId } });
 
       return isMoved;
@@ -689,6 +693,110 @@ describe("starting a sequence (integration)", () => {
   });
 });
 
+describe("changing a started sequence (integration)", () => {
+  async function edit(editingSince: Date | null = new Date()): Promise<void> {
+    const { campaignId } = organization;
+    await prisma.campaignSequence.update({ where: { campaignId }, data: { editingSince } });
+  }
+
+  /** Somebody stands on the first of two steps, whose sequence had no steps before. */
+  async function startedWithLead(): Promise<SequenceDto> {
+    await connect(organization.admin);
+    await seedLinkedinLeads(1);
+    const { version } = await draftOf(stepsRightAway("visit", "follow"));
+
+    return saved(start(version));
+  }
+
+  it("needs somebody to edit it, and then everybody sees that", async () => {
+    const running = await startedWithLead();
+    const { steps, version } = running;
+    const longer = withVisit(steps);
+    expect(running).toMatchObject({ canUndo: true, isEditing: false, passed: [] });
+    await expect(refusalOf(change({ steps: longer, version }))).resolves.toEqual(STARTED);
+
+    await edit();
+    const changed = await saved(change({ steps: longer, version }, organization.owner));
+    expect(changed).toMatchObject({
+      isEditing: true,
+      passed: [idAt(steps, 0)],
+      status: "running",
+      steps: longer,
+      version: version + 1,
+    });
+    await expect(read()).resolves.toEqual(changed);
+    const answer = await list();
+    expect(answer.status === "on" ? answer.campaigns : []).toContainEqual(
+      expect.objectContaining({ campaignId: organization.campaignId, isEditing: true }),
+    );
+    await expect(refusalOf(pick({ template: "warm", version: version + 1 }))).resolves.toEqual(
+      STARTED,
+    );
+
+    await edit(null);
+    await expect(refusalOf(travel("undo", version + 1))).resolves.toEqual(STARTED);
+  });
+
+  it("keeps the steps that leads came to in their place, and changes what they say", async () => {
+    const { steps, version } = await startedWithLead();
+    const [visit, follow] = [idAt(steps, 0), idAt(steps, 1)];
+    await edit();
+    const stored = await storedChanges();
+    const inFront = insertStep(steps, { index: 0, line: ROOT_LINE }, "like").steps;
+
+    for (const moved of [inFront, steps.toReversed(), steps.slice(1), []]) {
+      await expect(refusalOf(change({ steps: moved, version }))).resolves.toEqual(CHANGED);
+    }
+
+    await expect(read()).resolves.toMatchObject({ passed: [visit], steps, version });
+    await expect(storedChanges()).resolves.toBe(stored);
+
+    const next = updateStep(steps, visit, { wait: waitOf(4) }).filter(({ id }) => id !== follow);
+    await expect(saved(change({ steps: next, version }))).resolves.toMatchObject({
+      passed: [visit],
+      steps: next,
+    });
+  });
+
+  it("goes back and forth only as far as no step moves that leads came to", async () => {
+    const { steps, version } = await startedWithLead();
+    await edit();
+    await expect(read()).resolves.toMatchObject({ canRedo: false, canUndo: false });
+    await expect(refusalOf(travel("undo", version))).resolves.toEqual(CHANGED);
+
+    const longer = withVisit(steps);
+    await expect(saved(change({ steps: longer, version }))).resolves.toMatchObject({
+      canRedo: false,
+      canUndo: true,
+    });
+    const undone = await saved(travel("undo", version + 1));
+    expect(undone).toMatchObject({ canRedo: true, canUndo: false, steps });
+    await expect(saved(travel("redo", version + 2))).resolves.toMatchObject({ steps: longer });
+  });
+
+  it("doesn't go to a change that somebody else dropped meanwhile", async () => {
+    const { sequenceChange } = repositories;
+    const { steps, version } = await startedWithLead();
+    await edit();
+    await saved(change({ steps: withVisit(steps), version }));
+    const findSteps = sequenceChange.findSteps.bind(sequenceChange);
+    const dropFirst = () =>
+      vi.spyOn(sequenceChange, "findSteps").mockImplementationOnce(async (id) => {
+        await prisma.sequenceChange.delete({ where: { id } });
+        return findSteps(id);
+      });
+    await expect(read()).resolves.toMatchObject({ canUndo: true });
+
+    dropFirst();
+    await expect(refusalOf(travel("undo", version + 1))).resolves.toEqual(CHANGED);
+    await expect(read()).resolves.toMatchObject({ canUndo: false, version: version + 1 });
+
+    await saved(change({ steps: withVisit(withVisit(steps)), version: version + 1 }));
+    dropFirst();
+    await expect(read()).resolves.toMatchObject({ canUndo: false });
+  });
+});
+
 describe("pausing a sequence (integration)", () => {
   async function started(): Promise<SequenceDto> {
     await connect(organization.admin);
@@ -707,6 +815,47 @@ describe("pausing a sequence (integration)", () => {
     await expect(read()).resolves.toEqual(paused);
 
     await expect(saved(switchTo("running"))).resolves.toEqual(running);
+  });
+
+  it("goes on for its own sender once their accounts work", async () => {
+    await started();
+    await saved(switchTo("paused"));
+    const ofAdmin = { userId: organization.admin.id };
+    await prisma.sendingAccount.updateMany({ where: ofAdmin, data: { status: "disconnected" } });
+    await expect(refusalOf(switchTo("running"))).resolves.toEqual(NEEDS_ACCOUNTS);
+    await expect(read()).resolves.toMatchObject({ status: "paused" });
+
+    await prisma.sendingAccount.updateMany({ where: ofAdmin, data: { status: "running" } });
+    await expect(saved(switchTo("running"))).resolves.toMatchObject({ status: "running" });
+  });
+
+  it("goes on for anybody else from their own accounts alone", async () => {
+    const { owner } = organization;
+    const { sender, version } = await started();
+    await saved(switchTo("paused"));
+    await expect(refusalOf(switchTo("running", owner))).resolves.toEqual(CHANGED);
+    await expect(refusalOf(start(version, owner))).resolves.toEqual(NEEDS_ACCOUNTS);
+    await connect(owner);
+    await expect(refusalOf(start(version - 1, owner))).resolves.toEqual(CHANGED);
+    await expect(read()).resolves.toMatchObject({ sender, status: "paused" });
+
+    await expect(saved(start(version, owner))).resolves.toMatchObject({
+      sender: { id: owner.id },
+      status: "running",
+    });
+    await expect(refusalOf(start(version, owner))).resolves.toEqual(STARTED);
+  });
+
+  it("starts for nobody while somebody edits it", async () => {
+    const { version } = await started();
+    await saved(switchTo("paused"));
+    await prisma.campaignSequence.update({
+      where: { campaignId: organization.campaignId },
+      data: { editingSince: new Date() },
+    });
+
+    await expect(refusalOf(start(version))).resolves.toEqual(CHANGED);
+    await expect(read()).resolves.toMatchObject({ isEditing: true, status: "paused" });
   });
 
   it("is nothing for a sequence that wasn't started or picked", async () => {

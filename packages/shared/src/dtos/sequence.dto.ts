@@ -36,6 +36,12 @@ const UnavailableSchema = z
   .array(SendingAccountKindSchema)
   .describe("Channels of the steps that don't work right now, though the sender is signed in");
 
+const IsEditingSchema = z
+  .boolean()
+  .describe(
+    "Whether somebody changes the steps of a started sequence, and nobody goes on meanwhile",
+  );
+
 const SequenceNumbersSchema = z.object({
   leads: PeopleCountSchema.describe("Everybody who came into the sequence"),
   contacted: PeopleCountSchema,
@@ -49,6 +55,7 @@ export type SequenceNumbersDto = z.infer<typeof SequenceNumbersSchema>;
 const SequenceSummarySchema = z.object({
   campaignId: z.uuid(),
   status: SequenceStatusSchema.nullable().describe("`null` before a sequence was picked"),
+  isEditing: IsEditingSchema,
   channels: z.array(SendingAccountKindSchema).describe("What the steps go out on"),
   signedOut: SignedOutSchema,
   unavailable: UnavailableSchema,
@@ -104,7 +111,10 @@ const SequenceSchema = z.object({
   steps: SequenceStepShapesSchema,
   canUndo: z.boolean(),
   canRedo: z.boolean(),
-  isEditing: z.boolean().describe("Whether somebody changes it, and nobody goes on until then"),
+  isEditing: IsEditingSchema,
+  passed: z
+    .array(z.uuid())
+    .describe("Steps that leads came to, which keep their place while somebody changes the others"),
   sender: z
     .object({ id: z.string(), name: z.string() })
     .nullable()

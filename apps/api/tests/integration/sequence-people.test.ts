@@ -275,6 +275,25 @@ describe("the history of a lead (integration)", () => {
     );
   });
 
+  it.each([
+    ["accepted", async (to: LinkedinLead) => acceptInvitation(world, to)],
+    ["replied", async (to: LinkedinLead) => replyInChat(world, to)],
+  ] as const)("has nothing to wait for once they %s while it is paused", async (kind, answer) => {
+    const steps = stepsRightAway("connect", "message");
+    const distance = kind === "accepted" ? "SECOND_DEGREE" : "FIRST_DEGREE";
+    const to = await bringTextLead(world, { distance });
+    await runSteps(world, steps);
+    await expect(viewer.lead(to)).resolves.toMatchObject({ turn: { isAsked: true } });
+    await switchSequence(world, "paused");
+    await answer(to);
+
+    const lead = await viewer.lead(to);
+    expect(eventsIn(lead).at(-1)).toBe(kind);
+    expect(lead.turn).toBeNull();
+    const response = await viewer.request(`/leads/${to.lead.id}`);
+    await expect(response.json()).resolves.toMatchObject({ data: { sequence: { turn: null } } });
+  });
+
   it("tells who was connected before, what was skipped and that it is over", async () => {
     const steps = stepsRightAway("connect", "email");
     const to = await bringLead(world, { distance: "FIRST_DEGREE" });
