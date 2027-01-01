@@ -19,7 +19,7 @@ variable "cloudflare_zone_id" {
 }
 
 variable "cloudflare_api_token" {
-  description = "Cloudflare API token used by the Cloudflare provider. It has to manage everything in this environment, other API tokens included. Create it under My Profile > API Tokens: Cloudflare's docs say that Turnstile doesn't support account API tokens. Set in terraform.tfvars (or via TF_VAR_cloudflare_api_token)."
+  description = "Cloudflare API token used by the Cloudflare provider. It has to manage everything in this environment, other API tokens included. Create it as a user token, under User settings > API credentials: Cloudflare's docs say that Turnstile doesn't support account API tokens. Set in terraform.tfvars (or via TF_VAR_cloudflare_api_token)."
   type        = string
   sensitive   = true
 }
