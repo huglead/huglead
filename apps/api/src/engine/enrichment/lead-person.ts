@@ -9,7 +9,7 @@ import {
 import { time } from "@huglead/shared/constants";
 import { claimOnce, releaseClaim } from "../../lib/claims.js";
 import { engineConstants } from "../constants.js";
-import { ownPosts } from "../grading/copied-posts.js";
+import { ownSignals } from "../grading/copied-posts.js";
 import {
   isCompanyKey,
   isReadableLinkedIn,
@@ -293,11 +293,8 @@ async function mustBeReadAgain(lead: LeadWithContext, person: Person): Promise<b
     return false;
   }
 
-  const { id, topSignal } = lead;
-  const linked = ownPosts(lead, await repositories.signalGrade.listByLeadIds([id]));
-  const shown = topSignal === null ? [] : [topSignal];
-
-  return isReadTooEarly(person, [...shown, ...linked.map(({ signal }) => signal)]);
+  const linked = await repositories.signalGrade.listByLeadIds([lead.id]);
+  return isReadTooEarly(person, ownSignals(lead, linked));
 }
 
 async function linkIfFresh(

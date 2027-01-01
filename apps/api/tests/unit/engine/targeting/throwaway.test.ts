@@ -4,6 +4,7 @@ import {
   isReadTooEarly,
   isThrowaway,
   type PostAuthor,
+  withProvenKarma,
 } from "../../../../src/engine/targeting/throwaway.js";
 
 type Account = NonNullable<PostAuthor["person"]>;
@@ -100,6 +101,32 @@ describe("isThrowaway", () => {
 
     expect(isThrowaway({ person: null, topSignal: { postedAt: POSTED_AT } })).toBe(false);
     expect(isThrowaway({ person, topSignal: null })).toBe(false);
+  });
+});
+
+describe("withProvenKarma", () => {
+  const account = {
+    ...NOTHING_KNOWN,
+    redditJoinedAt: THIRTY_DAYS_BEFORE,
+    redditKarma: 1,
+    redditKarmaReadAt: DAY_BEFORE,
+  };
+  const proven = { postedAt: DAY_BEFORE };
+  const unproven = { postedAt: POSTED_AT };
+
+  it("counts the karma for a later post only when an earlier one proves it", () => {
+    const answers = [[unproven], [unproven, proven]].map((posts) =>
+      isThrowaway({ person: withProvenKarma(account, posts), topSignal: unproven }),
+    );
+
+    expect(answers).toEqual([false, true]);
+  });
+
+  it("still keeps a post from when the account was older", () => {
+    const older = { postedAt: DAY_AFTER };
+    const person = withProvenKarma(account, [proven, older]);
+
+    expect(isThrowaway({ person, topSignal: older })).toBe(false);
   });
 });
 

@@ -669,17 +669,31 @@ describe("hiding a throwaway or suspended Reddit account on D1 (integration)", (
     );
   }
 
+  function answerEmployerSearch(): Request[] {
+    const searches: Request[] = [];
+    routeAddress(COMPANY_SEARCH_URL, async (request) => {
+      searches.push(request);
+      return Response.json({ elements: [] });
+    });
+
+    return searches;
+  }
+
   async function readAgain(leadId: string): Promise<void> {
     await expect(deliver({ type: "lead.enrich", leadId, factsOnly: true })).resolves.toBe(
       "acknowledged",
     );
   }
 
-  async function postAgain(postedAt: Date, score: number): Promise<string> {
-    const { campaignId, id: productId, organizationId } = product;
+  async function postAgain(
+    postedAt: Date,
+    score: number,
+    { campaign = product, companyName }: { campaign?: Subscriber; companyName?: string } = {},
+  ): Promise<string> {
+    const { campaignId, id: productId, organizationId } = campaign;
     const { id: signalId } = await prisma.signal.create({
       data: {
-        ...newSignal(randomUUID(), { authorProfileUrl: REDDIT_URL, postedAt }),
+        ...newSignal(randomUUID(), { authorProfileUrl: REDDIT_URL, companyName, postedAt }),
         source: "reddit",
       },
     });
@@ -739,11 +753,7 @@ describe("hiding a throwaway or suspended Reddit account on D1 (integration)", (
     "makes a lead $expected whose account had $what at the post, with $lookups paid lookups of its employer",
     async ({ account, expected, lookups }) => {
       const profiles = answerAccount(account);
-      const searches: Request[] = [];
-      routeAddress(COMPANY_SEARCH_URL, async (request) => {
-        searches.push(request);
-        return Response.json({ elements: [] });
-      });
+      const searches = answerEmployerSearch();
       const { id } = await seedLead(product, {
         ...onReddit,
         signal: { ...onReddit.signal, companyName: "Orbit" },
@@ -1199,15 +1209,87 @@ describe("hiding a throwaway or suspended Reddit account on D1 (integration)", (
       });
 
       it.each([72, 95])(
-        "stays hidden when the account cannot be read again, for a post with score %i",
+        "stays hidden, and pays for no employer, when the account cannot be read again, for a post with score %i",
         async (score) => {
           await spendReadBudget();
+          const searches = answerEmployerSearch();
           const id = await seedHiddenBefore();
 
-          await postAgain(POSTED_AT, score);
+          await postAgain(POSTED_AT, score, { companyName: "Orbit" });
           await deliverJobs(sentJobs.splice(0));
 
           await expect(statusOf(id)).resolves.toBe("hidden");
+          expect(searches).toEqual([]);
+        },
+      );
+
+      it.each<{ again: () => void | Promise<void>; what: string }>([
+        { again: spendReadBudget, what: "cannot be read again" },
+        {
+          again: () => {
+            answerFetch(SCRAPE_URL, () =>
+              Response.json({ parsed: { success: false, error_code: "NOT_FOUND" } }),
+            );
+          },
+          what: "is not found any more",
+        },
+      ])(
+        "stays hidden, and pays for no employer, when another campaign finds the new post and the account $what",
+        async ({ again }) => {
+          await again();
+          const searches = answerEmployerSearch();
+          const id = await seedHiddenBefore();
+          const campaign = await addCampaign(product);
+
+          await postAgain(POSTED_AT, 95, { campaign, companyName: "Orbit" });
+          expect(lookedUpAgain()).toEqual([id]);
+          await deliverJobs(sentJobs.splice(0));
+          await expect(statusOf(id)).resolves.toBe("hidden");
+          const { campaignId, id: productId } = campaign;
+          await deliver({ ...NOTHING_CHANGED, campaignId, productId });
+
+          await expect(statusOf(id)).resolves.toBe("hidden");
+          expect(lookedUpAgain()).toEqual([]);
+          expect(searches).toEqual([]);
+        },
+      );
+
+      it("is hidden when it was ready and the earlier post is found late", async () => {
+        await spendReadBudget();
+        const { id } = await seedLead(product, { ...readyOnReddit, person: OUTDATED });
+        await postAgain(READ_BEFORE, 72);
+
+        await readAgain(id);
+
+        await expect(statusOf(id)).resolves.toBe("hidden");
+      });
+
+      it.each<{ account: object; postedAt: Date; what: string }>([
+        {
+          account: { ...THROWAWAY, total_karma: 800 },
+          postedAt: POSTED_AT,
+          what: "it has enough karma by now",
+        },
+        {
+          account: THROWAWAY,
+          postedAt: new Date(POSTED_AT.getTime() + time.ONE_DAY),
+          what: "the account was older at the new post",
+        },
+      ])(
+        "is ready in another campaign that finds the new post when $what",
+        async ({ account, postedAt }) => {
+          answerAccount(account);
+          const id = await seedHiddenBefore();
+          const campaign = await addCampaign(product);
+
+          const topSignalId = await postAgain(postedAt, 95, { campaign });
+          await deliverJobs(sentJobs.splice(0));
+
+          await expect(storedLead(id)).resolves.toMatchObject({
+            campaignId: campaign.campaignId,
+            status: "ready",
+            topSignalId,
+          });
         },
       );
     });

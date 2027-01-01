@@ -51,6 +51,7 @@ async function readProfile(profileUrl: string, recordUsage: RecordUsage): Promis
       url: profileUrl,
       formats: { parse: true },
       parseParams: { type: "prebuilt", parser: "reddit-user", limit: 1 },
+      maxAgeMs: 0,
     },
     schema: UserAnswerSchema,
   });

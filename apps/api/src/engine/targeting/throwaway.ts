@@ -15,7 +15,6 @@ export interface PostAuthor {
 }
 
 const { karmaBelow, maxAgeAtPostMs } = engineConstants.throwawayAccounts;
-const verdictRanks: Record<Verdict, number> = { kept: 0, throwaway: 1, outdated: 2 };
 
 export function accountAfterRead(
   found: RedditAccount,
@@ -62,8 +61,9 @@ export function isThrowaway(author: PostAuthor): boolean {
   return verdictOn(author) === "throwaway";
 }
 
-export function throwawayRank(author: PostAuthor): number {
-  return verdictRanks[verdictOn(author)];
+export function withProvenKarma<T extends RedditAccount>(person: T, posts: readonly Post[]): T {
+  const isProven = posts.some((topSignal) => isThrowaway({ person, topSignal }));
+  return isProven ? { ...person, redditKarmaReadAt: new Date() } : person;
 }
 
 export function isReadTooEarly(

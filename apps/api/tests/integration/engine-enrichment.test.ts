@@ -286,6 +286,7 @@ describe("looking up the person behind a lead of a paying organization on D1 (in
       url: REDDIT_URL,
       formats: { parse: true },
       parseParams: { type: "prebuilt", parser: "reddit-user", limit: 1 },
+      maxAgeMs: 0,
     });
     const { person } = await stored(lead);
     expect(person).toMatchObject({

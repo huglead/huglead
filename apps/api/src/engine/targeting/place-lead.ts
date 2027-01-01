@@ -8,7 +8,7 @@ import {
   repositories,
 } from "@huglead/db";
 import { companiesOf, judgedFactsOf } from "../enrichment/company.js";
-import { isCopiedPost } from "../grading/copied-posts.js";
+import { isCopiedPost, ownSignals } from "../grading/copied-posts.js";
 import { countLead } from "../grading/count-lead.js";
 import { decidedLeadsOf, learnFrom } from "../grading/rejection-lessons.js";
 import { weighGrades } from "../grading/weigh-grades.js";
@@ -16,7 +16,7 @@ import { isRuledOut, withLinkedInNames } from "./employer.js";
 import { isFitting } from "./mismatch.js";
 import { findNewEmployer, findWorthLookingUp } from "./new-employer.js";
 import { findSettledProduct } from "./settle-targeting.js";
-import { throwawayRank } from "./throwaway.js";
+import { hasLittleKarma, isThrowaway, withProvenKarma } from "./throwaway.js";
 
 const PLACE_TRIES = 3;
 const NO_DRAFT = {
@@ -40,13 +40,23 @@ interface Ranking {
 
 export type Placement = LeadWithContext | "fitting" | "hidden" | null;
 
-function rankOf({ person }: LeadWithContext, { signal }: LeadGrade): number {
-  return throwawayRank({ person, topSignal: signal });
+export function provenLead(lead: LeadWithContext, linked: readonly LeadGrade[]): LeadWithContext {
+  const { person } = lead;
+  return person === null
+    ? lead
+    : { ...lead, person: withProvenKarma(person, ownSignals(lead, linked)) };
 }
 
-function leastThrowaway(lead: LeadWithContext, grades: readonly LeadGrade[]): LeadGrade[] {
-  const lowest = Math.min(...grades.map((grade) => rankOf(lead, grade)));
-  return grades.filter((grade) => rankOf(lead, grade) === lowest);
+export async function findProvenLead(leadId: string): Promise<LeadWithContext | null> {
+  const lead = await repositories.lead.findById(leadId);
+
+  return lead === null || lead.person === null || !hasLittleKarma(lead.person)
+    ? lead
+    : provenLead(lead, await repositories.signalGrade.listByLeadIds([leadId]));
+}
+
+function isThrowawayPost({ person }: LeadWithContext, { signal }: LeadGrade): boolean {
+  return isThrowaway({ person, topSignal: signal });
 }
 
 function placeIn(
@@ -59,7 +69,7 @@ function placeIn(
       ? null
       : { campaignId, topScore: best.score, topSignalId: best.signalId };
   const isCurrent = campaignId === lead.campaignId;
-  const isBetter = best !== undefined && rankOf(lead, best) < throwawayRank(lead);
+  const isBetter = best !== undefined && isThrowaway(lead) && !isThrowawayPost(lead, best);
 
   return isCurrent && (place === null || !isBetter)
     ? { campaignId, topScore: lead.topScore, topSignalId: lead.topSignalId }
@@ -78,7 +88,8 @@ function gradesIn(
       (grade.signalId === shownId || !isCopiedPost(grade, lead, linked)),
   );
 
-  return leastThrowaway(lead, own);
+  const kept = own.filter((grade) => !isThrowawayPost(lead, grade));
+  return kept.length === 0 ? own : kept;
 }
 
 function placedIn(
@@ -186,7 +197,7 @@ export async function placeLead(
   let seen: LeadWithContext | null = null;
 
   for (let attempt = 0; attempt < PLACE_TRIES; attempt += 1) {
-    const lead: LeadWithContext | null = await repositories.lead.findById(leadId);
+    const lead: LeadWithContext | null = await findProvenLead(leadId);
     const { hidden, new: waiting } = LeadStatus;
 
     if (lead?.status !== waiting || (seen !== null && seen.campaignId !== lead.campaignId)) {
