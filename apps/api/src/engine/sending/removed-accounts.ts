@@ -1,6 +1,7 @@
 import { type RemovedAccountFilter, repositories, type SendingAccount } from "@huglead/db";
 import { runInBackground } from "../../lib/background.js";
 import { reportFailure } from "../report-failure.js";
+import { pauseAbandoned } from "../sequences/pause-abandoned.js";
 import { deleteAccount } from "../vendors/unipile.js";
 
 const DELETIONS_AT_ONCE = 10;
@@ -43,5 +44,6 @@ export function deleteRemovedInBackground(filter: RemovedAccountFilter): void {
 
 export async function finishRemovedAccounts(now: Date = new Date()): Promise<void> {
   await repositories.sendingAccount.releaseWithoutMember(now);
+  await pauseAbandoned();
   await deleteRemovedAccounts();
 }

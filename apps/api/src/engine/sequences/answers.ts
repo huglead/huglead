@@ -2,6 +2,8 @@ import {
   LeadRelation,
   LeadStepAnswer,
   repositories,
+  SendingAccountKind,
+  SendingAccountStatus,
   type AcceptedInvitations,
   type AccountAtUnipile,
   type LeadMessage,
@@ -69,15 +71,25 @@ export async function takeAcceptance(invitations: AcceptedInvitations): Promise<
   }
 }
 
-/** Resolves to `null` when nobody may read a profile any more today. */
+/**
+ * Asks the account that invited the lead, whoever sends by now. Resolves to `null` when that can't
+ * say it today: LinkedIn signed it out, or it may not read a profile any more.
+ */
 async function answerAtLast(
-  account: AccountAtUnipile,
+  account: AccountAtUnipile | undefined,
   { leadId }: LeadStep,
 ): Promise<LeadStepAnswer | null> {
-  const known = await repositories.leadConnection.find({ leadId, sendingAccountId: account.id });
+  const known =
+    account === undefined
+      ? null
+      : await repositories.leadConnection.find({ leadId, sendingAccountId: account.id });
 
-  if (known === null) {
+  if (account === undefined || known === null) {
     return LeadStepAnswer.expired;
+  }
+
+  if (account.status !== SendingAccountStatus.running) {
+    return null;
   }
 
   if ((await claimPlaces([profileLimitOf(account)], { id: known.id })) === null) {
@@ -89,7 +101,10 @@ async function answerAtLast(
   return relation === LeadRelation.connected ? LeadStepAnswer.accepted : LeadStepAnswer.expired;
 }
 
-async function closeUnanswered(account: AccountAtUnipile, step: LeadStep): Promise<void> {
+async function closeUnanswered(
+  account: AccountAtUnipile | undefined,
+  step: LeadStep,
+): Promise<void> {
   const now = new Date();
   let answer: LeadStepAnswer | null = null;
 
@@ -107,17 +122,27 @@ async function closeUnanswered(account: AccountAtUnipile, step: LeadStep): Promi
   );
 }
 
-export async function checkUnanswered(
-  sequence: RunningSequence,
-  account: AccountAtUnipile,
-): Promise<void> {
+export async function checkUnanswered({
+  campaignId,
+  organizationId,
+}: RunningSequence): Promise<void> {
   const unanswered = await repositories.leadStep.listUnansweredInvitations({
     before: new Date(),
-    campaignId: sequence.campaignId,
+    campaignId,
     limit: sequenceConstants.answersReadPerRun,
   });
 
+  if (unanswered.length === 0) {
+    return;
+  }
+
+  const accounts = await repositories.sendingAccount.listConnected({ organizationId });
+  const ofLinkedin = accounts.filter(({ kind }) => kind === SendingAccountKind.linkedin);
+
   for (const step of unanswered) {
-    await closeUnanswered(account, step);
+    await closeUnanswered(
+      ofLinkedin.find(({ userId }) => userId === step.senderId),
+      step,
+    );
   }
 }

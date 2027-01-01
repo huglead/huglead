@@ -53,6 +53,7 @@ export interface SlugAvailability {
 export interface OrganizationServiceDeps {
   deleteSendingAccounts: (removed: SendingAccountScope) => void;
   finishDeletion: (organizationId: string) => Promise<void>;
+  pauseAbandonedSequences: () => Promise<void>;
 }
 
 export interface StartOrganization {
@@ -337,6 +338,7 @@ export class OrganizationService {
       }
     });
 
+    await this.deps.pauseAbandonedSequences();
     this.deps.deleteSendingAccounts({ organizationId });
     await this.deps.finishDeletion(organizationId);
   }

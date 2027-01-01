@@ -5,6 +5,7 @@ import { bouncedMessageOf } from "../engine/sending/bounced.js";
 import { NewEmailPayloadSchema, receivedEmailJobOf } from "../engine/sending/new-email.js";
 import { NewMessagePayloadSchema, receivedMessageJobOf } from "../engine/sending/new-message.js";
 import { takeAcceptance } from "../engine/sequences/answers.js";
+import { pauseAbandoned } from "../engine/sequences/pause-abandoned.js";
 import { reportMessage } from "../lib/error-reporting.js";
 import { JsonTextSchema } from "../lib/json-text.js";
 
@@ -162,6 +163,7 @@ export class UnipileWebhookService {
       }
 
       await repositories.sendingAccount.forgetAccount(removed.data.payload.account.id, new Date());
+      await pauseAbandoned();
     } else if (ACCOUNT_CHANGED.test(type)) {
       const changed = AccountChangedSchema.safeParse(event.data);
 

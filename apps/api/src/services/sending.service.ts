@@ -9,6 +9,7 @@ import { connectIfProven, openAttemptsSince } from "../engine/sending/attempts.j
 import { profileAddressOf } from "../engine/sending/connections.js";
 import { lookAtAccount } from "../engine/sending/look-at-account.js";
 import { deleteRemovedInBackground } from "../engine/sending/removed-accounts.js";
+import { pauseAbandoned } from "../engine/sequences/pause-abandoned.js";
 import { createAuthLink, isAccountGone } from "../engine/vendors/unipile.js";
 import { env } from "../env.js";
 import { isFeatureOn } from "../lib/feature-flags.js";
@@ -115,6 +116,7 @@ export class SendingService {
     } catch (err) {
       if (accountId !== undefined && isAccountGone(err)) {
         await repositories.sendingAccount.forgetAccount(accountId, new Date());
+        await pauseAbandoned();
         throw conflict();
       }
 
@@ -183,6 +185,7 @@ export class SendingService {
 
     const login = { kind: account.kind, organizationId, userId };
     await repositories.sendingAccount.release(login, new Date());
+    await pauseAbandoned();
     deleteRemovedInBackground(login);
   }
 

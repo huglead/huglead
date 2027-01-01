@@ -5,7 +5,6 @@ import {
   type RunningSequence,
   SendingAccountKind,
   SendingAccountStatus,
-  type TypesOfAccounts,
 } from "@huglead/db";
 import {
   channelsOf,
@@ -24,6 +23,7 @@ import { letIn } from "./enter.js";
 import { handOutDue } from "./hand-out.js";
 import { meetLater } from "./meet-lead.js";
 import { moveReplied } from "./move-replied.js";
+import { pauseAbandoned, TYPES_OF_ACCOUNTS } from "./pause-abandoned.js";
 import { settleStuck } from "./settle.js";
 import { addressOf, NOT_REACHED } from "./step-task.js";
 
@@ -85,11 +85,6 @@ async function skipUnreachableOn(
   return hasSkipped;
 }
 
-const TYPES_OF_ACCOUNTS: TypesOfAccounts = {
-  email: typesOnChannel(SendingAccountKind.email),
-  linkedin: typesOnChannel(SendingAccountKind.linkedin),
-};
-
 /** Without its account nobody hears of a reply, so nobody's time runs out meanwhile. */
 async function holdSignedOut(): Promise<void> {
   const { leadStep } = repositories;
@@ -109,7 +104,7 @@ async function closeExpired(
 
   if (linkedin !== undefined) {
     await meetLater(sequence, linkedin);
-    await checkUnanswered(sequence, linkedin);
+    await checkUnanswered(sequence);
   }
 
   await repositories.leadStep.expireTexts(
@@ -171,6 +166,7 @@ async function handOutFor(accounts: readonly AccountOwner[]): Promise<void> {
 }
 
 export async function runSequences(): Promise<void> {
+  await pauseAbandoned();
   await holdSignedOut();
   const accounts: AccountOwner[] = [];
   let after = "";
@@ -190,6 +186,7 @@ export async function runSequences(): Promise<void> {
 }
 
 export async function runSequenceNow(campaignId: string): Promise<void> {
+  await pauseAbandoned();
   await holdSignedOut();
   const sequence = await repositories.campaignSequence.findRunning(campaignId);
   await handOutFor(await run(sequence === null ? [] : [sequence]));

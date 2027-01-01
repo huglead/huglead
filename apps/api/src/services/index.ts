@@ -1,5 +1,6 @@
 import { deleteContentOf } from "../engine/news/cleanup.js";
 import { deleteRemovedInBackground } from "../engine/sending/removed-accounts.js";
+import { pauseAbandoned } from "../engine/sequences/pause-abandoned.js";
 import { paddleProvider } from "../lib/payments/paddle-provider.js";
 import { AdaptlyPostWebhookService } from "./adaptlypost-webhook.service.js";
 import { CampaignService } from "./campaign.service.js";
@@ -82,6 +83,7 @@ export const deletedOrganizationService = new DeletedOrganizationService({
 export const organizationService = new OrganizationService({
   deleteSendingAccounts: deleteRemovedInBackground,
   finishDeletion: (organizationId) => deletedOrganizationService.finish(organizationId),
+  pauseAbandonedSequences: pauseAbandoned,
 });
 export const productService = new ProductService({
   nameOrganizationAfter: (organizationId, companyName) =>
@@ -115,6 +117,7 @@ export const paddleWebhookService = new PaddleWebhookService({
 
 export const organizationRosterService = new OrganizationRosterService({
   deleteSendingAccounts: deleteRemovedInBackground,
+  pauseAbandonedSequences: pauseAbandoned,
   sendInviteEmail: (params) => emailService.sendOrganizationInvite(params),
 });
 
