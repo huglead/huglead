@@ -926,7 +926,6 @@ export class SendWorld {
     }
   }
 
-  // Huglead looks for a bounced email only among the messages of the connection that reports it.
   private async noteBounce(event: UnipileEvent): Promise<void> {
     const bounce = this.bounces.get(event);
 
@@ -1348,8 +1347,6 @@ export class SendWorld {
     text: string,
   ): boolean {
     const copies = earlier.filter((copy) => copy.text === text);
-    // Copies of the same words look alike. A press that took the copy of a missing one before it
-    // left its own in exchange, so the member knows of one that is sent and one that is missing.
     const askedAbout = ({ pressId }: Copy): string => {
       const taken = rows.find((row) => row.pressId === pressId)?.unipileMessageId;
       return copies.find(({ item }) => item.id === taken)?.pressId ?? pressId;
