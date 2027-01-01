@@ -1,7 +1,7 @@
 import { type KeyObject, sign } from "node:crypto";
 import * as z from "zod";
 import { LICENSE_PUBLIC_KEY } from "../src/constants/license.constant.js";
-import { type License, openLicenseKey } from "../src/lib/license-key.js";
+import { openLicenseKey } from "../src/lib/license-key.js";
 import { ask } from "./ask.js";
 import { PUBLIC_KEY_FILE, publicHalfOf, readPrivateKey } from "./license-pair.js";
 
@@ -22,7 +22,7 @@ function oneYearAfter(day: string): string {
   return utcDay(date);
 }
 
-function signingKey(): KeyObject {
+export function signingKey(): KeyObject {
   if (process.argv.length > 2) {
     throw new Error(
       `Don't pass anything on the command line: arguments stay in your shell history. ${HOW_TO_PASS_THE_KEY}\n` +
@@ -59,7 +59,7 @@ async function askLicensee(): Promise<string> {
   }
 }
 
-async function askLastDay(today: string): Promise<string> {
+export async function askLastDay(today: string): Promise<string> {
   const inOneYear = oneYearAfter(today);
 
   while (true) {
@@ -73,7 +73,7 @@ async function askLastDay(today: string): Promise<string> {
   }
 }
 
-function signLicense(license: License, privateKey: KeyObject): string {
+export function signLicense(license: object, privateKey: KeyObject): string {
   const payload = Buffer.from(JSON.stringify(license)).toString("base64url");
   return `${payload}.${sign(null, Buffer.from(payload), privateKey).toString("base64url")}`;
 }
@@ -93,7 +93,9 @@ async function run(): Promise<void> {
 }
 
 try {
-  await run();
+  if (import.meta.main) {
+    await run();
+  }
 } catch (err) {
   console.error(err instanceof Error ? err.message : err);
   process.exitCode = 1;

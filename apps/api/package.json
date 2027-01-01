@@ -61,6 +61,7 @@
     "draft:samples": "tsx --env-file=.env --import ./scripts/stub-cloudflare-workers.ts scripts/draft-samples.ts",
     "grade:compare": "tsx --env-file=.env --import ./scripts/stub-cloudflare-workers.ts scripts/compare-graders.ts",
     "license:issue": "tsx scripts/issue-license.ts",
+    "license:issue-account": "tsx scripts/issue-account-license.ts",
     "license:keys": "tsx scripts/make-license-keys.ts",
     "lint": "bun lint --no-script",
     "person:remove": "tsx --env-file=.env scripts/remove-person.ts",
