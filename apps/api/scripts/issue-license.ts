@@ -92,7 +92,8 @@ async function run(): Promise<void> {
 
   console.log(`\nLicense key for ${licensee}, for LICENSE_KEY on their api:\n\n  ${licenseKey}\n`);
   console.log(
-    `It lifts the lead limit through ${expiresOn} (UTC). After that day the limit is back.`,
+    `It lifts the lead limit through ${expiresOn} (UTC). After that day the limit is back.\n` +
+      "It isn't stored anywhere, so note who you give it to.",
   );
 }
 

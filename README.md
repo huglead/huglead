@@ -1,10 +1,10 @@
 # Huglead
 
-**Find people asking for what you sell.** Huglead reads social media and the news to find them, then drafts a message for you to send.
+**Huglead finds people asking for what you sell, and drafts a message to each one.**
 
 [![Huglead turns a website address into a list of people asking for that product, then shows one person's post and a drafted message to copy and send.](.github/assets/demo.gif)](https://huglead.com)
 
-Give it your website. Huglead works out who buys from you, then looks through Reddit, X, LinkedIn and the news for people who need something like it now. Each lead comes with the reason to write now, a score and a drafted message. Huglead never writes to a lead on its own: you decide what goes out.
+Give it your website. It works out who buys from you, then looks through Reddit, X, LinkedIn and the news for people who need something like it now. For each one you see what they wrote, why now is a good time to write, and a score. Huglead never writes to a lead on its own: you decide what goes out.
 
 It is for founders and teams who would rather write to people with a real need than work through a list of names. Use it on the website, or from Claude, ChatGPT, Gemini and other AI assistants.
 
@@ -43,11 +43,11 @@ Huglead runs on your own Cloudflare account, under your own domain and with your
 2. Replace huglead.com with your domain in the [production Terraform](packages/iac/environments/prod) and the [shared constants](packages/shared/src/constants), and remove the DNS records for docs.huglead.com. Keep the license address, which is where you ask for a key. Use your own name, logo and [legal pages](apps/web/src/content/legal). Some tests name the old values, and they run before every deploy.
 3. Create an R2 bucket for the Terraform state and enter it, with your account ID, in `backend.hcl`. Save its S3 keys as the default profile in `~/.aws/credentials`.
 4. Copy `terraform.tfvars.example` to `terraform.tfvars` and fill it in. The descriptions in `variables.tf` say where each value comes from and which ones are optional. Leave the Paddle values as they are.
-5. Run `./dx.sh bun run --cwd packages/iac apply:prod`, then push to `main` to deploy. The first time, do both twice: your domain can only be attached to an app that is already deployed, so the first round ends with errors.
+5. Run `./dx.sh bun run --cwd packages/iac apply:prod`, then push to `main` to deploy. The first time, do both twice: your domain can only be attached to an app that is already deployed, so the first round ends with errors. The second time there is nothing to push, so run the **Deploy** workflow by hand on the fork's Actions page.
 
 Without a license key, Huglead stops at 500 people checked for each account and 2 active campaigns for each organization. To lift the limits, email hello@huglead.com with the name of your company.
 
-When someone asks you to delete what Huglead stored about them, run `./dx.sh bun run --cwd apps/api person:remove`. It explains each step.
+When someone asks you to delete what Huglead stored about them, run `./dx.sh bun run --cwd apps/api person:remove`. It explains each step, but it needs the setup under [Development](#development) and current builds: run `./dx.sh bun run turbo run build --filter='@huglead/api^...'` before the first time and after every pull.
 
 ## Getting help
 

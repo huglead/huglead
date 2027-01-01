@@ -20,6 +20,14 @@ const HOW_TO_USE_PRODUCTION =
   "Type the token and the two keys with `read -rs`, so they stay out of your shell history.\n";
 const COMPARE_THE_BUCKET =
   "Compare the bucket and the account with production's: with a wrong one, the picture stays public.\n";
+const LEFT_BEHIND = [
+  "what other people's posts, notes and messages say about them",
+  "the text of a message to them that was sent outside Huglead, on somebody else's lead",
+  "leads from other websites that have none of these links",
+];
+const NEW_EMAILS =
+  "\nThe removed list holds links, not email addresses. So a new email from them in a conversation\n" +
+  "with somebody else is stored again, until the next run.";
 const ADDRESS_OR_LINK = /\S@\S|:\/\/|\w\.\w+\//;
 const EmailSchema = z.email();
 
@@ -246,6 +254,8 @@ async function run(): Promise<void> {
     ...person.addresses.links,
     ...person.linkedProfiles,
   ]);
+  printList("Left behind, because it is not searched for:", LEFT_BEHIND);
+  console.log(NEW_EMAILS);
   console.log(
     "\nRun it once more tomorrow, for messages that were on their way during this run.\n" +
       linesToPaste(),
