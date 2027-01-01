@@ -1,31 +1,59 @@
-import { type Person, repositories, type SignalAuthor } from "@huglead/db";
+import {
+  type Lead,
+  type Person,
+  type PersonAddresses,
+  type PersonRow,
+  repositories,
+  type StoredAuthor,
+  type StoredEmployee,
+} from "@huglead/db";
 import {
   authorProfileUrlOf,
   canonicalProfileUrl,
   connectedProfilesOf,
   decodedUrl,
+  isCompanyKey,
   isLinkedInPerson,
+  linkedInMemberIdOf,
+  linkedInMemberUrl,
   type PersonRecords,
   removedProfilesOf,
   storedByHandle,
 } from "./person.js";
+import { addressKey } from "./sending/mail-identity.js";
 
 export type ConfirmProfileUrl = (profileUrl: string) => Promise<boolean>;
 
+export type GivenAddresses = Pick<PersonAddresses, "emails" | "links">;
+
+export interface StoredRecords extends PersonRecords {
+  connections: number;
+  mentions: number;
+  messages: number;
+  texts: number;
+  typedEmails: number;
+}
+
 export interface StoredPerson {
-  addedProfiles: string[];
+  addresses: PersonAddresses;
+  beside: string[];
   isRemoved: boolean;
   linkedProfiles: string[];
   names: string[];
-  records: PersonRecords;
+  records: StoredRecords;
+  rows: PersonRow[];
   sameNameProfiles: string[];
+  stored: StoredUnderLink[];
+  typedBeside: string[];
 }
 
-interface StoredUnderLink {
-  added: string[];
-  authors: SignalAuthor[];
-  leads: number;
+export interface StoredUnderLink {
+  authors: StoredAuthor[];
+  employees: StoredEmployee[];
+  leadKeys: string[];
+  leads: Array<Pick<Lead, "id">>;
   person: Person | null;
+  profileUrl: string;
 }
 
 const LINKEDIN_PROFILE =
@@ -60,57 +88,123 @@ async function profilesNamed(name: string): Promise<string[]> {
 
 async function storedUnder(profileUrl: string): Promise<StoredUnderLink> {
   const { authors: handleAuthors, leadKeys } = await storedByHandle(profileUrl);
-  const [added, linkedAuthors, leads, person] = await Promise.all([
-    repositories.lead.listAddedProfileUrls(profileUrl, leadKeys),
+  const [employees, leads, linkedAuthors, person] = await Promise.all([
+    repositories.competitorEmployee.listByAddresses([profileUrl]),
+    repositories.lead.listByProfileUrl(profileUrl, leadKeys),
     repositories.signal.listAuthorsByProfileUrl(profileUrl),
-    repositories.lead.countByProfileUrl(profileUrl, leadKeys),
     repositories.person.findByProfileUrl(profileUrl),
   ]);
 
-  return { added, authors: [...linkedAuthors, ...handleAuthors], leads, person };
+  return {
+    authors: [...linkedAuthors, ...handleAuthors],
+    employees,
+    leadKeys,
+    leads,
+    person,
+    profileUrl,
+  };
+}
+
+async function storedUnderEach(profileUrls: readonly string[]): Promise<StoredUnderLink[]> {
+  const stored = await Promise.all(profileUrls.map(storedUnder));
+  const seen = new Set<string>();
+
+  function takeNew<T extends { id: string }>(rows: readonly T[]): T[] {
+    return rows.filter(({ id }) => {
+      const isNew = !seen.has(id);
+      seen.add(id);
+      return isNew;
+    });
+  }
+
+  return stored.map((link) => ({
+    ...link,
+    authors: takeNew(link.authors),
+    employees: takeNew(link.employees),
+    leads: takeNew(link.leads),
+  }));
+}
+
+function shownAddress(address: string): string {
+  return linkedInMemberUrl(address) ?? canonicalProfileUrl(address) ?? addressKey(address);
+}
+
+export function idsOf(rows: readonly PersonRow[], kind: PersonRow["kind"]): string[] {
+  return [...new Set(rows.filter((row) => row.kind === kind).map(({ id }) => id))];
 }
 
 export async function findStoredPerson(
-  profileUrl: string,
+  { emails, links }: GivenAddresses,
   typedName: string,
 ): Promise<StoredPerson> {
-  const [links, removed] = await Promise.all([
-    connectedProfilesOf(profileUrl),
-    removedProfilesOf([profileUrl]),
+  const memberIds = links.map(linkedInMemberIdOf).filter((id) => id !== null);
+  const addresses = { emails, links, memberIds };
+  const [connected, removed] = await Promise.all([
+    Promise.all(links.map(connectedProfilesOf)),
+    removedProfilesOf(links),
   ]);
-  const [stored, employees] = await Promise.all([
-    Promise.all(links.map(storedUnder)),
-    repositories.competitorEmployee.listByAddresses(links),
-  ]);
-  const authors = stored.flatMap((link) => link.authors);
+  const profiles = [...new Set(connected.flat())];
+  const stored = await storedUnderEach(profiles);
+  const [authors, employees, leads] = [
+    stored.flatMap((link) => link.authors),
+    stored.flatMap((link) => link.employees),
+    stored.flatMap((link) => link.leads),
+  ];
   const people = stored.map(({ person }) => person).filter((person) => person !== null);
+  const ownLeads = leads.map(({ id }) => id);
+  const found = await repositories.personRemoval.list(addresses, ownLeads);
+  const rows = found.filter(({ leadId }) => leadId === null || !ownLeads.includes(leadId));
   const storedNames = [
     ...[...people, ...employees].map(({ name }) => name),
     ...authors.map(({ authorName }) => authorName),
   ].filter((name) => name !== null);
   const names = [...new Set(storedNames)];
-  const added = new Set(stored.flatMap((link) => link.added).filter((url) => !links.includes(url)));
+  const known = [...emails, ...profiles, ...stored.flatMap(({ leadKeys }) => leadKeys)];
+  const besideThem = [
+    ...people.map(({ email }) => email),
+    ...employees.flatMap(({ memberUrl, profileUrl, searchUrl }) => [
+      memberUrl,
+      profileUrl,
+      searchUrl,
+    ]),
+    ...found.flatMap((row) => row.addresses),
+  ]
+    .filter((address) => address !== null)
+    .filter((address) => !isCompanyKey(address) && !address.startsWith("signal:"))
+    .map(shownAddress);
+  const beside = new Set(besideThem.filter((address) => !known.includes(address)));
   const sameName = await Promise.all((typedName ? [typedName] : names).map(profilesNamed));
 
   return {
-    addedProfiles: [...added].toSorted(),
-    isRemoved: removed.size > 0,
-    linkedProfiles: links.filter((url) => url !== profileUrl).toSorted(),
+    addresses,
+    beside: [...beside].toSorted(),
+    isRemoved: removed.size === links.length,
+    linkedProfiles: profiles.filter((url) => !links.includes(url)).toSorted(),
     names,
     records: {
-      leads: stored.reduce((total, { leads }) => total + leads, 0),
+      connections: idsOf(rows, "connection").length,
+      leads: leads.length,
+      mentions: idsOf(rows, "mention").length,
+      messages: idsOf(rows, "message").length,
       people: people.length + employees.length,
       signals: authors.length,
+      texts: idsOf(rows, "text").length,
+      typedEmails: idsOf(rows, "typed_email").length,
     },
+    rows,
     sameNameProfiles: [...new Set(sameName.flat())]
-      .filter((url) => !links.includes(url) && !added.has(url))
+      .filter((url) => !profiles.includes(url) && !beside.has(url))
       .toSorted(),
+    stored,
+    typedBeside: rows
+      .filter(({ kind, typed }) => kind === "typed_email" && typed.length > 0)
+      .map(({ typed }) => typed.join(", ")),
   };
 }
 
 async function isKnown(profileUrl: string): Promise<boolean> {
-  const { isRemoved, records } = await findStoredPerson(profileUrl, "");
-  return isRemoved || records.leads + records.people + records.signals > 0;
+  const { isRemoved, records } = await findStoredPerson({ emails: [], links: [profileUrl] }, "");
+  return isRemoved || Object.values(records).some((count) => count > 0);
 }
 
 export async function removableProfileUrl(

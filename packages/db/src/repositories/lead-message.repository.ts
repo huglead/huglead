@@ -112,6 +112,7 @@ export type ReceivedMessage = ProviderIds &
   > & { sendingAccountId: string; sentFrom: string };
 
 const AnswerableRowSchema = z.object({
+  accountId: z.string(),
   accountName: z.string().nullable(),
   accountUserId: z.string().nullable(),
   id: z.string(),
@@ -119,6 +120,7 @@ const AnswerableRowSchema = z.object({
   leadId: z.string(),
   messageId: z.string().nullable(),
   occurredAt: D1DateSchema,
+  organizationId: z.string(),
   sendTo: z.string(),
   sentFrom: z.string().nullable(),
   subject: z.string().nullable(),
@@ -674,9 +676,9 @@ export class LeadMessageRepository {
   ): Promise<AnswerableMessage[]> {
     const rows = await tx.$queryRaw(Prisma.sql`
       WITH "ours" AS NOT MATERIALIZED (
-        SELECT m."id", m."kind", m."leadId", m."messageId", m."occurredAt", m."sendTo",
-          m."sentFrom", m."subject", m."threadId", a."name" AS "accountName",
-          a."providerUserId" AS "accountUserId"
+        SELECT m."id", m."kind", m."leadId", m."messageId", m."occurredAt", m."organizationId",
+          m."sendTo", m."sentFrom", m."subject", m."threadId", a."id" AS "accountId",
+          a."name" AS "accountName", a."providerUserId" AS "accountUserId"
         FROM "sending_account" a
         JOIN "lead_message" m ON m."sendingAccountId" = a."id"
         WHERE a."unipileAccountId" = ${unipileAccountId}

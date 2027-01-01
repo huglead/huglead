@@ -218,8 +218,11 @@ export function receivedJobOf(
     return null;
   }
 
+  const { accountId, leadId, organizationId, sendTo } = answered;
+
   return {
     type: "message.received",
+    answered: { accountId, leadId, organizationId, sendTo },
     folderIds: [...new Set([folderId ?? [], email.folders].flat())].slice(0, MAX_FOLDERS),
     leadMessageId: answered.id,
     message: {
