@@ -25,7 +25,6 @@ const RUN_ERRORS: ReadonlyMap<string, string> = new Map([
   [errors.SEQUENCE_ACCOUNTS_NEEDED, "Sign in to your accounts first."],
   [errors.SEQUENCE_CHANGED, OUTDATED_TEXT],
   [errors.SEQUENCE_HAS_PROBLEMS, "There's something to fix first."],
-  [errors.SEQUENCE_NOT_READY, "Steps with a text can't be sent yet."],
   [errors.SEQUENCE_STARTED, "Somebody else started it already."],
 ]);
 

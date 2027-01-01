@@ -6,7 +6,10 @@ import type { FakeAccount, FakePartOptions, UnipileFailure } from "./fake-unipil
 
 const ProfileQuerySchema = z.strictObject({ variant: z.literal("linkedin_classic") });
 
-const RequestBodySchema = z.strictObject({ user_id: z.string().min(1) });
+const RequestBodySchema = z.strictObject({
+  message: z.string().min(1).max(300).optional(),
+  user_id: z.string().min(1),
+});
 
 const RequestsQuerySchema = z.strictObject({
   limit: z.coerce.number().int().min(1).default(20),
@@ -64,6 +67,10 @@ export interface FakeAct {
   personId: string;
 }
 
+interface FakeRequest extends FakeAct {
+  note: string | null;
+}
+
 const VISIT_TOKEN = "visit-token of ";
 
 type LostAnswer = () => Promise<Response>;
@@ -75,7 +82,7 @@ export class FakeLinkedin {
 
   public readonly follows: FakeAct[] = [];
 
-  public readonly requests: FakeAct[] = [];
+  public readonly requests: FakeRequest[] = [];
 
   public readonly visits: FakeAct[] = [];
 
@@ -200,21 +207,27 @@ export class FakeLinkedin {
     return person;
   }
 
-  public accountsThatKnow({ id }: FakePerson): string[] {
-    const asking = this.requests.filter(({ personId }) => personId === id);
-    const writing = this.chats.filter(({ personIds }) => personIds.includes(id));
+  public accountsThatKnow(person: FakePerson): string[] {
+    const asking = this.requests.filter(({ personId }) => personId === person.id);
+    const writing = this.chatsWith(person);
 
     return [...new Set([...asking, ...writing].map(({ accountId }) => accountId))];
   }
 
-  public textsTo(person: FakePerson): string[] {
-    const chatIds = this.chats
-      .filter(({ personIds }) => personIds.includes(person.id))
-      .map(({ id }) => id);
+  public chatsWith(person: FakePerson): FakeChat[] {
+    return this.chats.filter(({ personIds }) => personIds.includes(person.id));
+  }
 
-    return this.messages
-      .filter(({ chatId, senderId }) => chatIds.includes(chatId) && senderId !== person.id)
-      .map(({ text }) => text);
+  public messagesTo(person: FakePerson): FakeLinkedinMessage[] {
+    const chatIds = this.chatsWith(person).map(({ id }) => id);
+
+    return this.messages.filter(
+      ({ chatId, senderId }) => chatIds.includes(chatId) && senderId !== person.id,
+    );
+  }
+
+  public textsTo(person: FakePerson): string[] {
+    return this.messagesTo(person).map(({ text }) => text);
   }
 
   public loseNextAnswer(answer: LostAnswer): void {
@@ -429,7 +442,12 @@ export class FakeLinkedin {
       });
     }
 
-    this.requests.push({ accountId: account.id, at: Date.now(), personId: person.id });
+    this.requests.push({
+      accountId: account.id,
+      at: Date.now(),
+      note: body.data?.message ?? null,
+      personId: person.id,
+    });
     relation.request = relation.distance === "FIRST_DEGREE" ? null : "sent";
 
     return (

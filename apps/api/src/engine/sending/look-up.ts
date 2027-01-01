@@ -8,13 +8,15 @@ import {
   type OutgoingMessage,
   type PressedMessage,
   repositories,
+  type SentFacts,
 } from "@huglead/db";
 import { time } from "@huglead/shared/constants";
 import { reportError } from "../../lib/error-reporting.js";
 import { enqueueTogether } from "../enqueue.js";
+import { UnipileError } from "../vendors/unipile.js";
 import { asUnsure, isToSamePlace, pressesToFind } from "./lost-presses.js";
 import { messageIdForms } from "./mail-identity.js";
-import { otherAnswersWithoutCopy, searchFor } from "./message-search.js";
+import { othersWithoutCopy, searchFor } from "./message-search.js";
 import type { LostMessage, SendingFrom } from "./message-sender.js";
 import { senderOf } from "./senders.js";
 import { recordNewlySent } from "./settle-sent.js";
@@ -175,11 +177,42 @@ export async function lookFor(message: LeadMessage, account: SendingFrom | null)
   return false;
 }
 
+/** Looks once for the copy of a sent message that the provider never named, and keeps its ids. */
+export async function findCopyOf(
+  message: LeadMessage,
+  account: SendingFrom,
+): Promise<SentFacts | null> {
+  const { id, occurredAt } = message;
+  const search = await searchFor(message, account, { since: occurredAt, until: occurredAt });
+  let facts: SentFacts | null;
+
+  try {
+    facts = await senderOf(message).find(account, message, search);
+  } catch (err) {
+    if (err instanceof UnipileError) {
+      throw err;
+    }
+
+    reportFailedLook(err, message);
+    return null;
+  }
+
+  if (facts?.unipileMessageId != null) {
+    await repositories.leadMessage.saveFacts(message, facts);
+    await repositories.leadMessage.saveMovedId(id, facts.unipileMessageId);
+  }
+
+  return facts;
+}
+
 async function lookForThoseBefore(message: LeadMessage, account: SendingFrom): Promise<void> {
-  const others = await otherAnswersWithoutCopy(message);
+  const others = await othersWithoutCopy(message);
   const before = others.filter(
     (other) =>
-      other.state === notFound && other.occurredAt < message.occurredAt && isFrom(other, account),
+      other.kind === message.kind &&
+      other.state === notFound &&
+      other.occurredAt < message.occurredAt &&
+      isFrom(other, account),
   );
 
   for (const other of before.toReversed()) {

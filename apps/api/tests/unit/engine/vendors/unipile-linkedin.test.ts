@@ -66,8 +66,10 @@ describe("readPost", () => {
       id: "post/1",
       isLiked: false,
       isRepost: false,
+      shareUrl: "",
       takesComments: true,
       takesReactions: false,
+      text: "",
     });
     expect(requests[0]?.url).toBe("https://api.unipile.com/v2/acc_1/posts/activity%3A73");
   });
@@ -85,13 +87,15 @@ describe("readPost", () => {
 });
 
 describe("listPostsOf", () => {
-  it("reads whose posts they are, how old, and whether they can be liked", async () => {
+  it("reads whose posts they are, how old, where, and whether they can be liked", async () => {
     const post = {
       author: { id: "p_1" },
       created_at: AFTER,
       id: "post_1",
       is_repost: true,
       permissions: { can_post_comments: false, can_react: true },
+      share_url: "https://www.linkedin.com/feed/update/urn:li:activity:73",
+      text: "How do you invoice?",
       user_reacted: "linkedin_like",
     };
     answer(() => Response.json({ data: [post, { ...post, id: "post_2", user_reacted: false }] }));
@@ -102,8 +106,10 @@ describe("listPostsOf", () => {
       id: "post_1",
       isLiked: true,
       isRepost: true,
+      shareUrl: "https://www.linkedin.com/feed/update/urn:li:activity:73",
       takesComments: false,
       takesReactions: true,
+      text: "How do you invoice?",
     };
     await expect(listPostsOf("acc_1", "p/1")).resolves.toEqual([
       read,

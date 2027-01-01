@@ -1,10 +1,15 @@
-import { type AnswerableMessage, type AnswerSearch, LeadMessageKind } from "@huglead/db";
+import {
+  type AnswerableMessage,
+  type AnswerSearch,
+  MessageChannel,
+  repositories,
+} from "@huglead/db";
 import { productLimits } from "@huglead/shared/constants";
 import { cleanUntrustedText } from "@huglead/shared/utils";
 import * as z from "zod";
 import type { EngineMessageOf } from "../messages.js";
 import { ProviderIdSchema } from "../vendors/unipile-list.js";
-import { receivedText } from "./conversation.js";
+import { receivedIdOf, receivedText } from "./conversation.js";
 import {
   addressKey,
   bareMessageId,
@@ -12,12 +17,18 @@ import {
   isSameCompany,
   messageIdForms,
 } from "./mail-identity.js";
+import { reachedLeadOf } from "./reached-lead.js";
+import { isContact } from "./settle-sent.js";
 
 const MAX_FOLDERS = 10;
 
 const AUTOMATIC_SENDER = /^(?:mailer-daemon|postmaster)@/iu;
 const MESSAGE_ID = /[^\s<>,]+/gu;
 const REPLY_PREFIX = /^(?:\s*re\s*:)+/iu;
+/** How mail programs around the world start the subject of an answer or of a forwarded email. */
+const ABOUT_ANOTHER_EMAIL =
+  /^\s*(?:re|aw|antw|antwort|sv|vs|ref|res|rif|odp|ynt|fwd?|wg|tr|rv|enc)\s*(?:\[\d+\]\s*)?[:：]/iu;
+const SENT_TO_MANY = /^\s*(?:bulk|junk|list)\s*$/iu;
 
 const AddressSchema = z.object({ email: z.email().max(productLimits.leadEmail.MAX_LENGTH) });
 
@@ -96,7 +107,7 @@ function referencesIn(email: Email): Set<string> {
   return new Set([...namedIn(email, "in-reply-to"), ...namedIn(email, "references")]);
 }
 
-export function answerSearchOf({ email }: NewEmailPayload): Omit<AnswerSearch, "unipileAccountId"> {
+function answerSearchOf({ email }: NewEmailPayload): Omit<AnswerSearch, "unipileAccountId"> {
   return {
     messageIds: [...referencesIn(email)].flatMap(messageIdForms),
     sendTo: addressKey(email.from[0] ?? ""),
@@ -120,9 +131,8 @@ function isNamedIn(names: ReadonlySet<string>, { messageId }: AnswerableMessage)
   return messageId !== null && names.has(bareMessageId(messageId));
 }
 
-function onlyLeadIn(messages: readonly AnswerableMessage[]): AnswerableMessage | null {
-  const [first = null] = messages;
-  return messages.every(({ leadId }) => leadId === first?.leadId) ? first : null;
+function isToOneLead(messages: readonly AnswerableMessage[]): boolean {
+  return new Set(messages.map(({ leadId }) => leadId)).size === 1;
 }
 
 function answeredMessageOf(
@@ -144,10 +154,20 @@ function answeredMessageOf(
   ];
   const answers =
     rules.map((isAnswered) => ours.filter(isAnswered)).find(({ length }) => length > 0) ?? [];
-
-  return (
-    onlyLeadIn(answers) ?? onlyLeadIn(answers.filter((message) => isNamedIn(inReplyTo, message)))
+  const isNamed = (message: AnswerableMessage) => isNamedIn(inReplyTo, message);
+  const toOneLead = [answers, answers.filter(isNamed)].find(isToOneLead) ?? [];
+  const named = ours.filter(
+    (message) => message.leadId === toOneLead[0]?.leadId && isNamed(message),
   );
+  const candidates = named.length > 0 ? named : toOneLead;
+  const isBefore = ({ occurredAt }: AnswerableMessage) =>
+    email.date == null || occurredAt.getTime() < Date.parse(email.date);
+
+  return candidates.find(isBefore) ?? candidates[0] ?? null;
+}
+
+function addressesIn(names: ReadonlyArray<string | null>): Set<string> {
+  return new Set(names.flatMap((name) => (name?.includes("@") === true ? [addressKey(name)] : [])));
 }
 
 function ownAddressesOf(
@@ -160,11 +180,7 @@ function ownAddressesOf(
     message.sentFrom,
   ]);
 
-  return new Set(
-    [accountName, ...names].flatMap((name) =>
-      name?.includes("@") === true ? [addressKey(name)] : [],
-    ),
-  );
+  return addressesIn([accountName, ...names]);
 }
 
 function isFromTheirSide(
@@ -174,9 +190,7 @@ function isFromTheirSide(
   ownAddresses: ReadonlySet<string>,
 ): boolean {
   const isLead = (address: string) =>
-    sentToLead.some(
-      ({ kind, sendTo }) => kind === LeadMessageKind.first && isSameAddress(sendTo, address),
-    );
+    sentToLead.some((message) => isContact(message) && isSameAddress(message.sendTo, address));
 
   if (isLead(sentFrom)) {
     return true;
@@ -197,15 +211,38 @@ function isFromTheirSide(
   );
 }
 
+function jobOf(
+  { email, folder_id: folderId }: NewEmail,
+  sentFrom: string,
+  ownAddresses: ReadonlySet<string>,
+): Omit<ReceivedJob, "leadMessageId"> {
+  return {
+    type: "message.received",
+    folderIds: [...new Set([folderId ?? [], email.folders].flat())].slice(0, MAX_FOLDERS),
+    message: {
+      attachmentCount: email.attachments,
+      date: email.date ?? null,
+      isAutomatic: isAutomatic(email, sentFrom),
+      messageId: email.message_id ?? null,
+      sendTo: email.reply_to.find((address) => !ownAddresses.has(addressKey(address))) ?? sentFrom,
+      sentFrom,
+      subject: cleanUntrustedText(email.subject.slice(0, 1000), 1000),
+      text: receivedText(email.body_plain),
+      threadId: email.thread_id ?? null,
+      unipileMessageId: email.id ?? null,
+    },
+  };
+}
+
 export function receivedJobOf(
-  { accountName, email, folder_id: folderId }: NewEmail,
+  arrived: NewEmail,
   ours: readonly AnswerableMessage[],
 ): ReceivedJob | null {
+  const { accountName, email } = arrived;
   const [sentFrom] = email.from;
   const ownAddresses = ownAddressesOf(accountName, ours);
-  const isOwn = (address: string) => ownAddresses.has(addressKey(address));
 
-  if (sentFrom === undefined || isOwn(sentFrom)) {
+  if (sentFrom === undefined || ownAddresses.has(addressKey(sentFrom))) {
     return null;
   }
 
@@ -216,21 +253,131 @@ export function receivedJobOf(
     return null;
   }
 
+  const { id: leadMessageId, leadId, takenOverBy: sendingAccountId } = answered;
+
   return {
-    type: "message.received",
-    folderIds: [...new Set([folderId ?? [], email.folders].flat())].slice(0, MAX_FOLDERS),
-    leadMessageId: answered.id,
-    message: {
-      attachmentCount: email.attachments,
-      date: email.date ?? null,
-      isAutomatic: isAutomatic(email, sentFrom),
-      messageId: email.message_id ?? null,
-      sendTo: email.reply_to.find((address) => !isOwn(address)) ?? sentFrom,
-      sentFrom,
-      subject: cleanUntrustedText(email.subject.slice(0, 1000), 1000),
-      text: receivedText(email.body_plain),
-      threadId: email.thread_id ?? null,
-      unipileMessageId: email.id ?? null,
-    },
+    ...jobOf(arrived, sentFrom, ownAddresses),
+    leadMessageId,
+    ...(sendingAccountId !== null && {
+      reached: { channel: MessageChannel.email, from: { leadId }, sendingAccountId },
+    }),
   };
+}
+
+/** Whether somebody wrote this out of the blue: not under any other email, and not to a list. */
+function isFresh(email: Email, sentFrom: string): boolean {
+  const isUnderAnother =
+    ["in-reply-to", "references"].some((name) => headerValues(email, name).length > 0) ||
+    ABOUT_ANOTHER_EMAIL.test(email.subject);
+  const isToMany =
+    ["list-id", "list-unsubscribe"].some((name) => headerValues(email, name).length > 0) ||
+    headerValues(email, "precedence").some((value) => SENT_TO_MANY.test(value));
+
+  return !isUnderAnother && !isToMany && !isAutomatic(email, sentFrom);
+}
+
+/** An email to the owner of a mailbox that answers none, from somebody their sequence emailed. */
+async function freshJobOf(
+  unipileAccountId: string,
+  arrived: NewEmail,
+): Promise<ReceivedJob | null> {
+  const { accountName, email } = arrived;
+  const [sentFrom, ...others] = email.from;
+
+  if (
+    sentFrom === undefined ||
+    others.length > 0 ||
+    email.date == null ||
+    !isFresh(email, sentFrom)
+  ) {
+    return null;
+  }
+
+  const account = await repositories.sendingAccount.findByUnipileAccountId(unipileAccountId);
+
+  if (account === null) {
+    return null;
+  }
+
+  const ownAddresses = addressesIn([accountName, account.name, account.providerUserId]);
+  const isToOwner = email.to.some((address) => ownAddresses.has(addressKey(address)));
+
+  if (!isToOwner || ownAddresses.has(addressKey(sentFrom))) {
+    return null;
+  }
+
+  const from = { emailAddress: addressKey(sentFrom) };
+  const reached = await reachedLeadOf(from, { unipileAccountId, writtenAt: new Date(email.date) });
+
+  return reached === null
+    ? null
+    : {
+        ...jobOf(arrived, sentFrom, ownAddresses),
+        leadMessageId: null,
+        reached: {
+          channel: MessageChannel.email,
+          from,
+          sendingAccountId: reached.sendingAccountId,
+        },
+      };
+}
+
+/**
+ * What an email may answer: everything this mailbox sent, and what the member sent from an earlier
+ * one, as far as `reachedLeadOf` lets a lead's answer to that in.
+ */
+async function answerableIn(
+  unipileAccountId: string,
+  payload: NewEmailPayload,
+): Promise<AnswerableMessage[]> {
+  const { date } = payload.email;
+  const writtenAt = date == null ? new Date() : new Date(date);
+  const ours = await repositories.leadMessage.listAnswerable({
+    ...answerSearchOf(payload),
+    unipileAccountId,
+  });
+  const elsewhere = ours.flatMap(({ leadId, takenOverBy }) => (takenOverBy === null ? [] : leadId));
+  const reached = new Set<string>();
+
+  for (const leadId of new Set(elsewhere)) {
+    if ((await reachedLeadOf({ leadId }, { unipileAccountId, writtenAt })) !== null) {
+      reached.add(leadId);
+    }
+  }
+
+  return ours.filter(({ leadId, takenOverBy }) => takenOverBy === null || reached.has(leadId));
+}
+
+/**
+ * An email arrives again with another id when the member files it in another folder, and an answer
+ * by hand needs that id. If Huglead kept the email, it may have ended the sequence that let it in.
+ */
+async function saveMoved(
+  unipileAccountId: string,
+  { id, message_id: messageId }: Email,
+): Promise<void> {
+  if (id == null || messageId == null) {
+    return;
+  }
+
+  const account = await repositories.sendingAccount.findByUnipileAccountId(unipileAccountId);
+
+  if (account !== null) {
+    await repositories.leadMessage.saveMovedId(receivedIdOf(account, bareMessageId(messageId)), id);
+  }
+}
+
+export async function receivedEmailJobOf(
+  unipileAccountId: string,
+  arrived: NewEmail,
+): Promise<ReceivedJob | null> {
+  const job =
+    receivedJobOf(arrived, await answerableIn(unipileAccountId, arrived)) ??
+    (await freshJobOf(unipileAccountId, arrived));
+
+  if (job === null) {
+    await saveMoved(unipileAccountId, arrived.email);
+  }
+
+  return job;
 }

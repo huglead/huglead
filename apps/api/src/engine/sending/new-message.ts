@@ -1,9 +1,10 @@
-import { type LeadMessage, LeadMessageKind, repositories } from "@huglead/db";
+import { type LeadMessage, LeadMessageKind, MessageChannel, repositories } from "@huglead/db";
 import * as z from "zod";
 import type { EngineMessageOf } from "../messages.js";
 import { isWithOnePerson } from "../vendors/unipile-linkedin-chat.js";
 import { profileAddressOf } from "./connections.js";
 import { receivedText } from "./conversation.js";
+import { reachedLeadOf } from "./reached-lead.js";
 
 const IdSchema = z.string().trim().min(1).max(1000);
 
@@ -28,29 +29,53 @@ async function isStillTheirProfile({
   leadId,
   organizationId,
   sendTo,
-}: LeadMessage): Promise<boolean> {
+}: Pick<LeadMessage, "leadId" | "organizationId" | "sendTo">): Promise<boolean> {
   const lead = await repositories.lead.findByIdAndOrganizationId(leadId, organizationId);
   return lead !== null && profileAddressOf(lead) === sendTo;
 }
 
-async function answeredMessageOf(
+type AnsweredBy = Pick<EngineMessageOf<"message.received">, "leadMessageId" | "reached">;
+
+interface FromLead extends AnsweredBy {
+  profile: string;
+}
+
+async function writtenByLead(
   unipileAccountId: string,
   { chat_id: chatId, sender_id: personId, timestamp }: NewMessage,
-): Promise<LeadMessage | null> {
+): Promise<FromLead | null> {
+  const writtenAt = new Date(timestamp);
   const written = await repositories.leadMessage.findWrittenTo({
     chatId,
     personId,
     unipileAccountId,
-    writtenBefore: new Date(timestamp),
+    writtenBefore: writtenAt,
   });
+  const isTheirs =
+    written !== null &&
+    (written.threadId === chatId ||
+      ((written.kind !== LeadMessageKind.request || (await isStillTheirProfile(written))) &&
+        (await isWithOnePerson(unipileAccountId, chatId))));
 
-  if (written === null || written.threadId === chatId) {
-    return written;
+  if (isTheirs) {
+    return { leadMessageId: written.id, profile: written.sendTo };
   }
 
-  const isTheirs = written.kind !== LeadMessageKind.request || (await isStillTheirProfile(written));
+  const from = { personId };
+  const reached = await reachedLeadOf(from, { unipileAccountId, writtenAt });
+  const profile = reached?.personAddress ?? null;
 
-  return isTheirs && (await isWithOnePerson(unipileAccountId, chatId)) ? written : null;
+  if (reached === null || profile === null || !(await isWithOnePerson(unipileAccountId, chatId))) {
+    return null;
+  }
+
+  const { sendingAccountId } = reached;
+
+  return {
+    leadMessageId: null,
+    profile,
+    reached: { channel: MessageChannel.direct, from, sendingAccountId },
+  };
 }
 
 export async function receivedMessageJobOf(
@@ -63,26 +88,26 @@ export async function receivedMessageJobOf(
     return null;
   }
 
-  const answered = await answeredMessageOf(unipileAccountId, message);
+  const fromLead = await writtenByLead(unipileAccountId, message);
 
-  if (answered === null) {
+  if (fromLead === null) {
     return null;
   }
 
-  const { id: leadMessageId, sendTo } = answered;
+  const { profile, ...answered } = fromLead;
   const text = receivedText(message.text ?? "");
 
   return {
     type: "message.received",
+    ...answered,
     folderIds: [],
-    leadMessageId,
     message: {
       attachmentCount: Math.max(message.attachments.length, text === "" ? 1 : 0),
       date: message.timestamp,
       isAutomatic: false,
       messageId: null,
-      sendTo,
-      sentFrom: sendTo,
+      sendTo: profile,
+      sentFrom: profile,
       subject: null,
       text,
       threadId: message.chat_id,

@@ -39,6 +39,7 @@ const REQUEST_FAILURES: Readonly<
 > = {
   asked_recently: LeadMessageFailure.asked_recently,
   limit_reached: LeadMessageFailure.request_limit,
+  note_refused: LeadMessageFailure.note_refused,
 };
 
 async function personToWrite(
@@ -64,16 +65,33 @@ async function personToWrite(
   });
 }
 
-async function askOnce(account: SendingFrom, personId: string): Promise<void> {
+/** Resolves to whether it was this call that asked. */
+async function askOnce(
+  { unipileAccountId }: SendingFrom,
+  { personId, read }: Awaited<ReturnType<typeof personToWrite>>,
+  note: string,
+): Promise<boolean> {
+  let hasAsked = true;
+
   try {
-    await askToConnect(account.unipileAccountId, personId);
+    await askToConnect(unipileAccountId, personId, note);
   } catch (err) {
     const refusal = requestRefusalOf(err);
 
     if (refusal !== "already_asked") {
       throw refusal === null ? err : new NotSentError(REQUEST_FAILURES[refusal], err);
     }
+
+    hasAsked = false;
   }
+
+  await repositories.leadConnection.saveFound(read, {
+    acceptedAt: null,
+    personId,
+    relation: LeadRelation.requested,
+  });
+
+  return hasAsked;
 }
 
 export const requestSender: MessageSender = {
@@ -96,18 +114,15 @@ export const requestSender: MessageSender = {
       : null;
   },
   send: async (account, message) => {
-    const { personId, read, relation } = await personToWrite(account, message, [
+    const person = await personToWrite(account, message, [
       LeadRelation.stranger,
       LeadRelation.requested,
     ]);
+    const hasAsked =
+      person.relation === LeadRelation.stranger && (await askOnce(account, person, message.text));
 
-    if (relation === LeadRelation.stranger) {
-      await askOnce(account, personId);
-      await repositories.leadConnection.saveFound(read, {
-        acceptedAt: null,
-        personId,
-        relation: LeadRelation.requested,
-      });
+    if (!hasAsked && message.text !== "") {
+      await repositories.leadMessage.forgetNote(message);
     }
 
     return REQUEST_FACTS;
@@ -170,21 +185,22 @@ export const directSender: MessageSender = {
     const pressedAt = new Date();
     const { unipileAccountId } = account;
     const { kind, text } = message;
+    const chatId = repliesTo?.threadId ?? null;
+    const person =
+      kind === LeadMessageKind.answer
+        ? null
+        : await personToWrite(account, message, [LeadRelation.connected]);
 
-    if (kind === LeadMessageKind.first) {
-      const { personId } = await personToWrite(account, message, [LeadRelation.connected]);
-      const sent = await startChat(unipileAccountId, personId, text);
-
+    if (chatId !== null) {
+      const sent = await sendInChat(unipileAccountId, chatId, text);
       return knownFacts(account, message, { pressedAt, sent });
     }
 
-    const chatId = repliesTo?.threadId ?? null;
-
-    if (chatId === null) {
+    if (person === null) {
       throw new NotSentError(LeadMessageFailure.unavailable);
     }
 
-    const sent = await sendInChat(unipileAccountId, chatId, text);
+    const sent = await startChat(unipileAccountId, person.personId, text);
     return knownFacts(account, message, { pressedAt, sent });
   },
 };

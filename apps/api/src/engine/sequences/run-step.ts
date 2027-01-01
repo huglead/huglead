@@ -7,6 +7,7 @@ import {
   LeadStepState,
   repositories,
   type RunningSequence,
+  SendingAccountKind,
   SendingAccountStatus,
   SequenceStepType,
 } from "@huglead/db";
@@ -15,12 +16,15 @@ import { entryOf, isBehindReply, sequenceStepDefinitions } from "@huglead/shared
 import { releasePlaces } from "../../lib/claim-places.js";
 import { claimOnce } from "../../lib/claims.js";
 import { isSequenceOn } from "../../lib/feature-flags.js";
+import { findCampaignOfOrganization } from "../campaign-product.js";
 import { enqueue } from "../enqueue.js";
 import { reportFailure } from "../report-failure.js";
+import { profileAddressOf } from "../sending/connections.js";
 import { ownerOf } from "../sending/daily-limit.js";
 import { advance } from "./advance.js";
 import { sequenceConstants } from "./constants.js";
-import { prepareStep, type ReadyStep, type StepTask, waitingUntil } from "./step-actions.js";
+import { prepareStep } from "./step-actions.js";
+import { type ReadyStep, type StepTask, waitingUntil } from "./step-task.js";
 
 const WAITS_AFTER: Partial<Record<LeadMessageFailure, number>> = {
   limit_reached: time.ONE_DAY,
@@ -63,44 +67,61 @@ async function save(step: LeadStep, outcome: LeadMessageFailure | LeadStepChange
 }
 
 async function claim(
-  { account, sequence, step }: StepTask,
-  { postId }: ReadyStep,
+  { account, personAddress, sequence, step }: StepTask,
+  { postId, text }: ReadyStep,
+  claimedAt: Date,
 ): Promise<boolean> {
-  const now = new Date();
   const { contacted, meeting, ready, replied } = LeadStatus;
   const untilReply = [ready, contacted];
 
   return repositories.leadStep.claim({
-    claimedAt: now,
-    handsFreeSince: new Date(now.getTime() - sequenceConstants.settledAfterMs),
+    changeId: sequence.changeId,
+    claimedAt,
+    handsFreeSince: new Date(claimedAt.getTime() - sequenceConstants.settledAfterMs),
     id: step.id,
     leadStatuses: isBehindReply(sequence.steps, step.stepId)
       ? [...untilReply, replied, meeting]
       : untilReply,
+    personAddress,
     postId,
     sendingAccountId: account.id,
+    text,
   });
+}
+
+async function lookAgain(leadStepId: string): Promise<void> {
+  await enqueue(
+    { type: "sequence.step", leadStepId },
+    { delaySeconds: sequenceConstants.paceRetrySeconds },
+  );
 }
 
 async function act(task: StepTask): Promise<void> {
   const { step } = task;
   const prepared = await prepareStep(task);
 
+  if (prepared === null) {
+    await lookAgain(step.id);
+    return;
+  }
+
   if (typeof prepared === "string" || !("act" in prepared)) {
     await save(step, prepared);
     return;
   }
 
-  if (!(await claim(task, prepared))) {
+  const claimedAt = new Date();
+
+  if (!(await claim(task, prepared, claimedAt))) {
     await releasePlaces(prepared.places);
     await save(step, NOT_HANDED_OUT);
     return;
   }
 
-  const outcome = await prepared.act();
+  const outcome = await prepared.act(claimedAt);
 
   if (outcome !== null) {
-    await save({ ...step, state: LeadStepState.doing }, outcome);
+    await save({ ...step, claimedAt, state: LeadStepState.doing }, outcome);
   }
 
   if (typeof outcome === "string") {
@@ -108,20 +129,35 @@ async function act(task: StepTask): Promise<void> {
   }
 }
 
+/**
+ * An email says who a lead is on LinkedIn only when it is the first that a lead gets: a profile that
+ * came to the lead later was never reached, until a step on LinkedIn goes there.
+ */
 async function taskOf(sequence: RunningSequence, step: LeadStep): Promise<StepTask | null> {
   const { organizationId, senderId: userId } = sequence;
   const entry = entryOf(sequence.steps, step.stepId);
   const { channel: kind } = sequenceStepDefinitions[step.type];
-  const [account, lead] = await Promise.all([
+  const [account, lead, product] = await Promise.all([
     repositories.sendingAccount.findConnected({ kind, organizationId, userId }),
     repositories.lead.findByIdAndOrganizationId(step.leadId, organizationId),
+    findCampaignOfOrganization(organizationId, sequence.campaignId),
   ]);
 
-  if (account?.status !== SendingAccountStatus.running || lead === null || entry === null) {
+  if (
+    account?.status !== SendingAccountStatus.running ||
+    lead === null ||
+    product === null ||
+    entry === null
+  ) {
     return null;
   }
 
-  return { account, lead, sequence, settings: entry.step, step };
+  const saysWho =
+    kind === SendingAccountKind.linkedin ||
+    !(await repositories.leadStep.hasReached({ leadId: lead.id, senderId: userId }));
+  const personAddress = saysWho ? profileAddressOf(lead) : null;
+
+  return { account, entry, lead, personAddress, product, sequence, step };
 }
 
 function isDue({ dueAt, handedOutAt, state }: LeadStep): boolean {
@@ -147,10 +183,7 @@ export async function runStep(leadStepId: string): Promise<void> {
   const pace = `sequence:pace:${ownerOf(task.account)}`;
 
   if (!(await claimOnce(pace, sequenceConstants.paceMs))) {
-    await enqueue(
-      { type: "sequence.step", leadStepId },
-      { delaySeconds: sequenceConstants.paceRetrySeconds },
-    );
+    await lookAgain(leadStepId);
     return;
   }
 

@@ -2,13 +2,14 @@ import {
   type AccountAtUnipile,
   type ConnectionRead,
   type LeadConnection,
+  type LeadMessage,
   LeadMessageState,
   LeadRelation,
   type LeadWithContext,
   MessageChannel,
   repositories,
 } from "@huglead/db";
-import { time } from "@huglead/shared/constants";
+import { limits, time } from "@huglead/shared/constants";
 import { linkedinMember } from "@huglead/shared/utils";
 import { claimPlaces, type PlaceLimit, releasePlaces } from "../../lib/claim-places.js";
 import { leadChannels } from "../drafting/channels.js";
@@ -31,6 +32,10 @@ export type LeadProfile = Pick<ConnectionRead, "address" | "leadId" | "organizat
 
 export interface ReadPerson extends LinkedinPerson {
   read: ConnectionRead;
+}
+
+export function wasNeverSent({ state }: Pick<LeadMessage, "state">): boolean {
+  return NEVER_SENT.has(state);
 }
 
 export function profileAddressOf(lead: LeadWithContext): string | null {
@@ -78,7 +83,7 @@ async function hasAsked(read: ConnectionRead): Promise<boolean> {
     request !== null &&
     request.personId !== null &&
     request.sendTo === read.address &&
-    !NEVER_SENT.has(request.state)
+    !wasNeverSent(request)
   );
 }
 
@@ -131,9 +136,9 @@ export async function readConnection(
 function readLimits(
   account: AccountAtUnipile,
   { leadId }: LeadProfile,
-  isWaiting: boolean,
+  { isWaiting, maxPerDay }: { isWaiting: boolean; maxPerDay: number },
 ): PlaceLimit[] {
-  const ofAccount = profileLimitOf(account);
+  const ofAccount = { ...profileLimitOf(account), count: maxPerDay };
   const ofLead = {
     count: MAX_READS_WHILE_ASKED_PER_DAY,
     key: `sending:profile-asked:${ownerOf(account)}:${leadId}`,
@@ -143,9 +148,11 @@ function readLimits(
   return isWaiting ? [ofLead, ofAccount] : [ofAccount];
 }
 
+/** Reads no profile once an account has read `maxPerDay` of them, whatever they were read for. */
 export async function readConnectionWhenDue(
   account: AccountAtUnipile,
   profile: LeadProfile,
+  maxPerDay: number = limits.MAX_LINKEDIN_PROFILES_PER_DAY,
 ): Promise<void> {
   const { leadConnection } = repositories;
   const read = newRead(account, profile);
@@ -156,7 +163,9 @@ export async function readConnectionWhenDue(
   }
 
   const isWaiting = before?.relation === LeadRelation.asked && before.address === read.address;
-  const places = await claimPlaces(readLimits(account, profile, isWaiting), { id: read.id });
+  const places = await claimPlaces(readLimits(account, profile, { isWaiting, maxPerDay }), {
+    id: read.id,
+  });
 
   if (places === null) {
     if (isWaiting) {

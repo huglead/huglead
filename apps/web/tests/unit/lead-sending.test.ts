@@ -375,6 +375,12 @@ describe("offersUndo", () => {
     expect(offersUndo({ conversation: undefined, sending }, MESSAGE)).toBe(false);
   });
 
+  it("is no longer there once a sequence sent it", () => {
+    const conversation = conversationWith({ kind: "step", state: "sent" });
+
+    expect(offersUndo({ conversation, sending }, MESSAGE)).toBe(false);
+  });
+
   it("is there for what was sent by hand", () => {
     const conversation = conversationWith({ state: "failed" });
 

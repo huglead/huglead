@@ -19,6 +19,7 @@ const OURS: AnswerableMessage = {
   sendTo: LEAD,
   sentFrom: null,
   subject: "Hello",
+  takenOverBy: null,
   threadId: "thread_1",
 };
 const WITHOUT_IDS: AnswerableMessage = { ...OURS, messageId: null, threadId: null };
@@ -120,6 +121,31 @@ describe("receivedJobOf", () => {
     expect(jobOf(ANSWER, [OURS, other])).toBeNull();
     expect(jobOf(ANSWER, [OURS, { ...other, leadId: "l_1" }])).toMatchObject({
       leadMessageId: "m_1",
+    });
+  });
+
+  it("answers the email of a sequence that it names, else the last one before it", () => {
+    const step = { ...OURS, kind: "step" as const };
+    const later = {
+      ...step,
+      id: "m_3",
+      messageId: "<3@mail.example>",
+      occurredAt: new Date("2026-12-28T14:00:00.000Z"),
+    };
+    const last = {
+      ...step,
+      id: "m_2",
+      messageId: "<2@mail.example>",
+      occurredAt: new Date("2026-12-28T12:30:00.000Z"),
+    };
+    const ours = [later, last, step];
+    const named = { headers: [{ name: "In-Reply-To", value: "<1@mail.example>" }] };
+
+    expect(jobOf({ ...ANSWER, ...named }, ours)).toMatchObject({ leadMessageId: "m_1" });
+    expect(jobOf(ANSWER, ours)).toMatchObject({ leadMessageId: "m_2" });
+    expect(jobOf({ ...ANSWER, date: undefined }, ours)).toMatchObject({ leadMessageId: "m_3" });
+    expect(jobOf({ ...ANSWER, date: "2026-12-28T11:00:00.000Z" }, ours)).toMatchObject({
+      leadMessageId: "m_3",
     });
   });
 

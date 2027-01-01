@@ -11,11 +11,14 @@ function answerDaysOf({ steps }: Pick<RunningSequence, "steps">): Readonly<Recor
 }
 
 export async function settleStuck(sequence: RunningSequence): Promise<void> {
-  const { campaignId } = sequence;
-
-  await repositories.leadStep.settleStuck({
+  const { leadStep } = repositories;
+  const now = new Date();
+  const stuck = {
     answerDays: answerDaysOf(sequence),
-    campaignId,
-    claimedUntil: new Date(Date.now() - sequenceConstants.settledAfterMs),
-  });
+    campaignId: sequence.campaignId,
+    claimedUntil: new Date(now.getTime() - sequenceConstants.settledAfterMs),
+  };
+
+  await leadStep.settleStuck(stuck);
+  await leadStep.settleStuckTexts(stuck, now);
 }

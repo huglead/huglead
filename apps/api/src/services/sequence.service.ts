@@ -8,19 +8,12 @@ import {
   type SequencePeople,
 } from "@huglead/db";
 import { errors, httpStatus } from "@huglead/shared/constants";
-import type {
-  SequenceDto,
-  SequencePeopleDto,
-  SequenceStep,
-  SequenceSummaryDto,
-} from "@huglead/shared/dtos";
+import type { SequenceDto, SequencePeopleDto, SequenceSummaryDto } from "@huglead/shared/dtos";
 import {
   channelsOf,
   channelsOfTypes,
   sequenceProblems,
-  sequenceStepDefinitions,
   templateSteps,
-  walkSequence,
 } from "@huglead/shared/sequence";
 import type {
   ChangeSequenceBody,
@@ -82,10 +75,6 @@ function peopleOf(rows: readonly SequencePeople[]): SequencePeopleDto {
     );
 
   return { ends: countBy("endLine"), steps: countBy("stepId") };
-}
-
-function needsWords(step: SequenceStep): boolean {
-  return sequenceStepDefinitions[step.type].text !== null || (step.type === "connect" && step.note);
 }
 
 function conflict(message: string): HTTPException {
@@ -253,10 +242,6 @@ export class SequenceService {
   public async start(start: SequenceStart): Promise<SequenceDto> {
     const { campaignId, organizationId, timeZone, userId, version } = start;
     const { steps } = await requireDraft(start);
-
-    if (walkSequence(steps).some(({ step }) => needsWords(step))) {
-      throw conflict(errors.SEQUENCE_NOT_READY);
-    }
 
     const { longest } = await sequenceLeadsOf(organizationId, campaignId);
 

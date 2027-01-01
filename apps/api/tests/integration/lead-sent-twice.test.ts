@@ -69,6 +69,7 @@ describe("the worlds this is tried in (integration)", () => {
     await expect(world.take(plainStep)).resolves.toEqual([]);
 
     await sendEmail(accounts.email, {
+      html: null,
       repliesTo: null,
       sendTo: "robin@example.com",
       subject: "Hello",

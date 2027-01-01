@@ -183,14 +183,18 @@ export {
 export {
   LeadStepRepository,
   type AcceptedInvitations,
+  type ClaimedText,
   type LeadArrival,
   type LeadStep,
   type LeadStepChanges,
   type LeadStepOver,
+  type LeadStepWords,
   type PlacesToPlan,
   type PlannableStep,
   type PlannedStep,
   type TakenPlace,
+  type TypesOfAccounts,
+  type UnmetLead,
 } from "./lead-step.repository.js";
 export {
   LeadRepository,
@@ -297,6 +301,8 @@ export {
 } from "./sequence-change.repository.js";
 export {
   SequenceLeadRepository,
+  type LeadIdentity,
+  type ReachedLead,
   type SequenceMove,
   type SequencePeople,
   type SequencePosition,

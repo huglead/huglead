@@ -8,6 +8,7 @@ const REQUEST_TIMEOUT_MS = time.THIRTY_SECONDS;
 const REQUESTS_PER_PAGE = 50;
 const MAX_PAGES = 10;
 
+const ABOUT_THE_NOTE = /custom messages?/i;
 const ALREADY_ASKED = /already been sent/i;
 const ALREADY_FOLLOWED = /already follow/i;
 const ASKED_RECENTLY = /past 3 weeks/i;
@@ -40,7 +41,7 @@ const SentRequestsSchema = z.object({
   total_count: z.number().nullish(),
 });
 
-export type RequestRefusal = "already_asked" | "asked_recently" | "limit_reached";
+export type RequestRefusal = "already_asked" | "asked_recently" | "limit_reached" | "note_refused";
 
 export interface LinkedinPerson {
   personId: string | null;
@@ -93,10 +94,14 @@ export async function readPerson(accountId: string, member: string): Promise<Lin
   }
 }
 
-export async function askToConnect(accountId: string, personId: string): Promise<void> {
+export async function askToConnect(
+  accountId: string,
+  personId: string,
+  note: string,
+): Promise<void> {
   const operation = "relation_request";
   const { status } = await askUnipile({
-    body: { user_id: personId },
+    body: { user_id: personId, ...(note !== "" && { message: note }) },
     method: "POST",
     operation,
     path: accountPath(accountId, REQUESTS_PATH),
@@ -153,6 +158,10 @@ export function isLimitReached(err: unknown): boolean {
 export function requestRefusalOf(err: unknown): RequestRefusal | null {
   if (!(err instanceof UnipileError)) {
     return null;
+  }
+
+  if (err.says(ABOUT_THE_NOTE)) {
+    return "note_refused";
   }
 
   if (isLimitReached(err)) {

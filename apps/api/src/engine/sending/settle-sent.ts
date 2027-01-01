@@ -8,12 +8,17 @@ import {
 import { recordOutcome, undoOutcome } from "../outcomes.js";
 import { reportFailure } from "../report-failure.js";
 
-export async function takeBackSent({
-  channel,
-  leadId,
-  organizationId,
-  text,
-}: OutgoingMessage): Promise<void> {
+export function isContact({ kind }: Pick<OutgoingMessage, "kind">): boolean {
+  return kind === LeadMessageKind.first || kind === LeadMessageKind.step;
+}
+
+export async function takeBackSent(message: OutgoingMessage): Promise<void> {
+  const { channel, kind, leadId, organizationId, text } = message;
+
+  if (kind === LeadMessageKind.step && (await repositories.leadMessage.hasOtherContact(message))) {
+    return;
+  }
+
   const lead = await repositories.lead.findByIdAndOrganizationId(leadId, organizationId);
   const isContactedByIt =
     lead?.status === LeadStatus.contacted && lead.sentChannel === channel && lead.sentText === text;
@@ -38,7 +43,7 @@ export async function recordSent(message: OutgoingMessage): Promise<void> {
 }
 
 export async function recordNewlySent(message: OutgoingMessage): Promise<void> {
-  if (message.kind === LeadMessageKind.first) {
+  if (isContact(message)) {
     await reportFailure("lead_message_record", async () => recordSent(message), {
       leadMessageId: message.id,
     });

@@ -25,6 +25,7 @@ const AttendeeSchema = z.strictObject({
 });
 
 const SendBodySchema = z.strictObject({
+  html: z.string().min(1).optional(),
   to: z.array(AttendeeSchema).min(1),
   subject: z.string().optional(),
   plain_text: z.string().optional(),
@@ -185,7 +186,7 @@ export class FakeMailboxes {
     }
 
     const { reply_to_provider_id: repliedId } = body.data;
-    const replied = this.arrived.find((other) => other.id === repliedId);
+    const replied = [...this.arrived, ...this.sent].find((other) => other.id === repliedId);
 
     if (repliedId !== undefined && replied === undefined) {
       return this.options.refuse(c, {

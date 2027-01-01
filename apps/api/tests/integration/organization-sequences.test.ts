@@ -26,7 +26,7 @@ import {
   removeSeededOrganizations,
   seedPaidOrganization,
 } from "../helpers/organization-roster.js";
-import { addStep, idAt, stepsRightAway } from "../helpers/sequence-steps.js";
+import { idAt, stepsRightAway } from "../helpers/sequence-steps.js";
 import { sessionClient, type SessionTestUser } from "../helpers/session-client.js";
 
 const { mockGetSession } = vi.hoisted(() => ({
@@ -639,22 +639,21 @@ describe("starting a sequence (integration)", () => {
     await expect(read()).resolves.toMatchObject({ sender: null, status: "draft" });
   });
 
-  it("refuses without steps, with steps that have problems, and with words", async () => {
+  it("refuses without steps and with steps that have problems", async () => {
     await connect(organization.admin);
     await expect(refusalOf(start(1))).resolves.toEqual(NOT_FOUND);
 
     const problems = { message: errors.SEQUENCE_HAS_PROBLEMS, status: httpStatus.CONFLICT };
-    const notReady = { message: errors.SEQUENCE_NOT_READY, status: httpStatus.CONFLICT };
     await picked({ template: "blank", version: 0 });
     await expect(refusalOf(start(1))).resolves.toEqual(problems);
-
-    await picked({ template: "emails", version: 1 });
-    await expect(refusalOf(start(2))).resolves.toEqual(notReady);
-
-    const { id, steps } = addStep([], "connect");
-    await saved(change({ steps: updateStep(steps, id, { note: true }), version: 2 }));
-    await expect(refusalOf(start(3))).resolves.toEqual(notReady);
     await expect(read()).resolves.toMatchObject({ status: "draft" });
+  });
+
+  it("starts one with words", async () => {
+    await connect(organization.admin, "email");
+    await picked({ template: "emails", version: 0 });
+
+    await expect(saved(start(1))).resolves.toMatchObject({ status: "running" });
   });
 
   it("refuses until the caller's own account is signed in", async () => {

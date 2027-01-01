@@ -54,6 +54,12 @@ export const LeadStepSkipSchema = z.enum([
   "not_invitable",
   "refused",
   "unavailable",
+  "no_address",
+  "came_back",
+  "not_connected",
+  "no_thread",
+  "not_written",
+  "not_sent",
 ]);
 export type LeadStepSkip = z.infer<typeof LeadStepSkipSchema>;
 export const LeadStepSkip = LeadStepSkipSchema.enum;

@@ -7,7 +7,7 @@ import {
   newMessage,
   newPlainStep,
 } from "../../src/sequence/new-steps.js";
-import { fitTexts } from "../../src/sequence/texts.js";
+import { fitTexts, textRoleOf } from "../../src/sequence/texts.js";
 import { waitNothing } from "../../src/sequence/waits.js";
 import { templateProblem } from "../../src/utils/message-template.util.js";
 
@@ -121,5 +121,26 @@ describe("fitTexts", () => {
     for (const text of textsOf(fitTexts(steps))) {
       expect(templateProblem(text)).toBeNull();
     }
+  });
+});
+
+describe("textRoleOf", () => {
+  const rolesOf = (steps: readonly SequenceStep[]) => steps.map(({ id }) => textRoleOf(steps, id));
+
+  it("names what each text on a path is there for", () => {
+    const answers = [newMessage(now), newMessage(now)];
+    const steps = [
+      { ...newMessage(now), side: answers },
+      newEmail(now),
+      newFollowUp(now),
+      newFollowUp(now),
+    ];
+
+    expect(rolesOf(steps)).toEqual(["first", "also", "idea", "close"]);
+    expect(answers.map(({ id }) => textRoleOf(steps, id))).toEqual(["answered", "close"]);
+  });
+
+  it("opens for a step it doesn't know", () => {
+    expect(textRoleOf([newMessage(now)], "gone")).toBe("first");
   });
 });

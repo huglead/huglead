@@ -87,8 +87,8 @@ export async function advance(sequence: RunningSequence): Promise<void> {
   const over = await leadStep.listOver({ campaignId, limit: sequenceConstants.leadsPerRun });
   const moves = over.flatMap((step) => {
     const { acceptedStepId, stop } = nextStopOf(steps, step);
-    const { id, leadId, stepId: from } = step;
-    return stop === null ? [] : [{ ...stop, acceptedStepId, from, id, leadId }];
+    const { answer, id, leadId, stepId: from } = step;
+    return stop === null ? [] : [{ ...stop, acceptedStepId, answer, from, id, leadId }];
   });
 
   if (moves.length === 0) {
@@ -102,11 +102,7 @@ export async function advance(sequence: RunningSequence): Promise<void> {
   }
 
   await leadStep.create(sequence, arrivalsOf(moves, now));
-  await leadStep.leave(
-    sequence,
-    moves.map(({ id }) => id),
-    now,
-  );
+  await leadStep.leave(sequence, moves, now);
   await sequenceLead.move(
     sequence,
     moves.map(({ from, leadId, ...stop }) => ({ ...positionAt(stop), from, leadId })),

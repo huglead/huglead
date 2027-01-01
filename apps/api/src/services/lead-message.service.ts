@@ -33,8 +33,12 @@ import { HTTPException } from "hono/http-exception";
 import { shownAddressOf } from "../engine/lead-links.js";
 import { currentMessagesOf } from "../engine/lead-messages.js";
 import { reportFailure } from "../engine/report-failure.js";
-import { profileAddressOf, readConnectionWhenDue } from "../engine/sending/connections.js";
-import { momentAfter, withoutQuotes } from "../engine/sending/conversation.js";
+import {
+  profileAddressOf,
+  readConnectionWhenDue,
+  wasNeverSent,
+} from "../engine/sending/connections.js";
+import { answerSubject, momentAfter, withoutQuotes } from "../engine/sending/conversation.js";
 import {
   accountOf,
   currentStateOf,
@@ -52,18 +56,12 @@ import { hasOwnWords } from "../engine/sources/engagement.js";
 import { requestedLead } from "./requested-lead.js";
 
 const FAILURE_SHOWN_MS = time.ONE_HOUR;
-const REPLY_PREFIX = /^re\s*:/iu;
 
 const LASTING_FAILURES: ReadonlySet<LeadMessageFailure> = new Set([
   LeadMessageFailure.asked_recently,
   LeadMessageFailure.refused,
   LeadMessageFailure.post_gone,
   LeadMessageFailure.comments_closed,
-]);
-
-const NOT_SENT: ReadonlySet<LeadMessageState> = new Set([
-  LeadMessageState.failed,
-  LeadMessageState.not_found,
 ]);
 
 const HOLDS_NEXT_UP: ReadonlySet<LeadMessageState> = new Set([
@@ -100,6 +98,7 @@ function shownFailureOf(
 ): LeadConversationMessageDto["failure"] {
   if (
     failure === null ||
+    failure === LeadMessageFailure.note_refused ||
     failure === LeadMessageFailure.relation_changed ||
     failure === LeadMessageFailure.signed_out
   ) {
@@ -169,6 +168,10 @@ function isShownTo(
 
   if (kind === LeadMessageKind.request) {
     return sendingAccount?.userId === userId && sendingAccount.removedAt === null;
+  }
+
+  if (kind === LeadMessageKind.step) {
+    return !wasNeverSent(message);
   }
 
   if (!isOurAnswer(message) || isSettled) {
@@ -292,7 +295,7 @@ function answerOf(
   text: string,
 ): OutgoingMessage {
   const { channel, leadId, organizationId, sendTo } = answered;
-  const subject = conversation.find(({ kind }) => kind === LeadMessageKind.first)?.subject ?? null;
+  const first = conversation.find(({ kind }) => kind === LeadMessageKind.first);
 
   return {
     channel,
@@ -302,7 +305,7 @@ function answerOf(
     organizationId,
     pressId: crypto.randomUUID(),
     sendTo,
-    subject: subject === null || REPLY_PREFIX.test(subject) ? subject : `Re: ${subject}`,
+    subject: answerSubject(first === undefined ? answered.subject : first.subject),
     text,
   };
 }
@@ -419,7 +422,7 @@ export class LeadMessageService {
     ]);
     const isWritten =
       (lead.sentText !== null && lead.sentChannel === place.channel) ||
-      (first !== null && !NOT_SENT.has(first.state));
+      (first !== null && !wasNeverSent(first));
 
     if (account !== null && address !== null && !isWritten && MAY_BE_SENT.has(lead.status)) {
       await reportFailure(

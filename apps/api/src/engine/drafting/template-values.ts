@@ -90,7 +90,7 @@ function companyIn(lead: TemplateLead, company: Pick<Company, "name"> | undefine
 export function templateValuesOf(
   lead: TemplateLead,
   company: Pick<Company, "name"> | undefined,
-  senderName: string | null,
+  senderName: string | null | undefined,
 ): TemplateValues {
   const { first, last } = addressedNameOf(lead);
 

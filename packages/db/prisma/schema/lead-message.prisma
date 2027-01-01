@@ -11,6 +11,7 @@ model LeadMessage {
   state            LeadMessageState
   failure          LeadMessageFailure?
   text             String
+  html             String?
   subject          String?
   sendTo           String
   personId         String?
@@ -54,6 +55,7 @@ enum LeadMessageKind {
   request
   first
   answer
+  step
 
   @@map("lead_message_kind")
 }
@@ -83,6 +85,7 @@ enum LeadMessageFailure {
   relation_changed
   request_limit
   asked_recently
+  note_refused
 
   @@map("lead_message_failure")
 }

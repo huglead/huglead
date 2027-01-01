@@ -285,7 +285,7 @@ export function conversationView(
   }
 
   const answering = conversation.answering.find((one) => one.channel === channel);
-  const leadAddress = messages.find(({ kind }) => kind === "first")?.sendTo;
+  const leadAddress = messages.find(({ kind }) => kind === "first" || kind === "step")?.sendTo;
   const context = { answering, channel, leadAddress, leadName };
   const kind = sendingAccountKinds[channel];
   const entries = messages

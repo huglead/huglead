@@ -31,6 +31,7 @@ export interface FakePost {
   nativeId: string;
   takesComments: boolean;
   takesReactions: boolean;
+  text: string;
 }
 
 interface FakeLike {
@@ -80,6 +81,7 @@ export class FakePosts {
       nativeId,
       takesComments: true,
       takesReactions: true,
+      text: "How do you all handle invoices?",
       ...change,
     };
     this.posts.set(nativeId, post);
@@ -144,14 +146,15 @@ export class FakePosts {
   }
 
   private toPost(post: FakePost, account: FakeAccount) {
-    const { authorId, createdAt, id, isRepost, nativeId, takesComments, takesReactions } = post;
+    const { authorId, createdAt, id, isRepost, nativeId, takesComments, takesReactions, text } =
+      post;
 
     return {
       object: "Post",
       id,
       share_url: `https://www.linkedin.com/feed/update/urn:li:${nativeId}`,
       created_at: createdAt,
-      text: "How do you all handle invoices?",
+      text,
       author: { id: authorId, public_identifier: "tobin", display_name: "Tobin" },
       permissions: {
         can_share: true,

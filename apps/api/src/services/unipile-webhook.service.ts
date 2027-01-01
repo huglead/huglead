@@ -2,11 +2,7 @@ import { LeadMessageFailure, repositories } from "@huglead/db";
 import * as z from "zod";
 import { enqueue } from "../engine/enqueue.js";
 import { bouncedMessageOf } from "../engine/sending/bounced.js";
-import {
-  answerSearchOf,
-  NewEmailPayloadSchema,
-  receivedJobOf,
-} from "../engine/sending/new-email.js";
+import { NewEmailPayloadSchema, receivedEmailJobOf } from "../engine/sending/new-email.js";
 import { NewMessagePayloadSchema, receivedMessageJobOf } from "../engine/sending/new-message.js";
 import { takeAcceptance } from "../engine/sequences/answers.js";
 import { reportMessage } from "../lib/error-reporting.js";
@@ -110,11 +106,10 @@ async function takeArrivedEmail({
   account_name: accountName,
   payload,
 }: ArrivedEmail): Promise<void> {
-  const ours = await repositories.leadMessage.listAnswerable({
-    ...answerSearchOf(payload),
-    unipileAccountId,
+  const job = await receivedEmailJobOf(unipileAccountId, {
+    ...payload,
+    accountName: accountName ?? null,
   });
-  const job = receivedJobOf({ ...payload, accountName: accountName ?? null }, ours);
 
   if (job !== null) {
     await enqueue(job);

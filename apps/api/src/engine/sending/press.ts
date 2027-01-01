@@ -22,6 +22,8 @@ import {
 import { reportError } from "../../lib/error-reporting.js";
 import { enqueue } from "../enqueue.js";
 import { reportFailure } from "../report-failure.js";
+import { sequenceConstants } from "../sequences/constants.js";
+import { isLimitReached } from "../vendors/unipile-linkedin-people.js";
 import { isAccountGone } from "../vendors/unipile.js";
 import { dailyLimitOf } from "./daily-limit.js";
 import { enqueueLooks, isLostOneThere } from "./look-up.js";
@@ -50,16 +52,33 @@ export interface AnswerPress extends Press {
   unsureSince: Date | null;
 }
 
+export interface StepPress extends Press {
+  claimedAt: Date;
+  leadStepId: string;
+  repliesTo: LeadMessage | null;
+}
+
 interface Refusal {
   account: AccountAtUnipile;
   err: unknown;
   startedAt: Date;
 }
 
+/** An answer needs no place, and a step comes with its own. */
 function dailyLimits(message: OutgoingMessage, account: AccountAtUnipile): PlaceLimit[] {
-  return message.kind === LeadMessageKind.answer
+  return message.kind === LeadMessageKind.answer || message.kind === LeadMessageKind.step
     ? []
     : [dailyLimitOf(account, senderOf(message).dailyLimit)];
+}
+
+function sequenceFreeSince(): Date {
+  return new Date(Date.now() - sequenceConstants.settledAfterMs);
+}
+
+function refusalOf({ kind }: OutgoingMessage, err: unknown): LeadMessageFailure | null {
+  return kind === LeadMessageKind.step && isLimitReached(err)
+    ? LeadMessageFailure.limit_reached
+    : failureOf(err);
 }
 
 async function prepare(
@@ -165,7 +184,7 @@ async function sendOnce(
       isThereAlready(message, account, lostPresses),
     );
   } catch (err) {
-    const failure = failureOf(err);
+    const failure = refusalOf(message, err);
 
     if (failure === null) {
       reportError(err, { extra: { leadMessageId: message.id, phase: "lead_message_send" } });
@@ -209,6 +228,7 @@ export async function pressFirst({
     occurredAt: new Date(),
     providerUserId: account.providerUserId,
     sendingAccountId: account.id,
+    sequenceFreeSince: sequenceFreeSince(),
     userId,
   });
 
@@ -242,8 +262,33 @@ export async function pressAnswer({
     providerUserId: account.providerUserId,
     sendingAccountId: account.id,
     sentBefore,
+    sequenceFreeSince: sequenceFreeSince(),
     threadId: message.channel === MessageChannel.direct ? repliesTo.threadId : null,
     unsureSince,
+    userId,
+  });
+
+  if (isClaimed) {
+    await sendOnce(message, account, repliesTo);
+  }
+}
+
+export async function pressStep({
+  account,
+  claimedAt,
+  leadStepId,
+  message,
+  repliesTo,
+  userId,
+}: StepPress): Promise<void> {
+  const isClaimed = await repositories.leadMessage.claimStep({
+    ...message,
+    claimedAt,
+    leadStepId,
+    occurredAt: new Date(),
+    providerUserId: account.providerUserId,
+    sendingAccountId: account.id,
+    threadId: repliesTo?.threadId ?? null,
     userId,
   });
 

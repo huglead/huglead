@@ -172,8 +172,8 @@ export const organizationSequenceConflictResponse = {
   content: { "application/json": { schema: ErrorResponseSchema } },
   description:
     "Somebody else changed the sequence since that version (`SEQUENCE_CHANGED`) or started it " +
-    "(`SEQUENCE_STARTED`), or it can't start: a step has problems (`SEQUENCE_HAS_PROBLEMS`) or " +
-    "words (`SEQUENCE_NOT_READY`), or an account isn't signed in (`SEQUENCE_ACCOUNTS_NEEDED`)",
+    "(`SEQUENCE_STARTED`), or it can't start: a step has problems (`SEQUENCE_HAS_PROBLEMS`), or " +
+    "an account isn't signed in (`SEQUENCE_ACCOUNTS_NEEDED`)",
 } as const;
 
 export const organizationUnpaidResponse = {

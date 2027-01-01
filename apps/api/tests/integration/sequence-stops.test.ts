@@ -20,7 +20,6 @@ import {
   setAccountStatus,
   shareAccount,
   startSequence,
-  startWithWords,
   stepOf,
   switchSequence,
 } from "../helpers/sequence-world.js";
@@ -219,16 +218,6 @@ describe("nothing goes out (integration)", () => {
     expect(actsOn(other, second.person)).toEqual(["follow"]);
   });
 
-  it("with words, for as long as nobody can write them", async () => {
-    const to = await bringLead(world, { distance: "FIRST_DEGREE" });
-    await startWithWords(world, stepsRightAway("visit", "message"));
-    await world.clock.runCron();
-    await world.clock.pass(2 * time.ONE_HOUR);
-
-    expect(actsOn(world, to.person)).toEqual(["visit"]);
-    expect(world.unipile.linkedin.textsTo(to.person)).toEqual([]);
-  });
-
   it("once the sender has left the organization", async () => {
     const { clock } = world;
     const to = await startWithLead();
@@ -244,7 +233,7 @@ describe("nothing goes out (integration)", () => {
     await prisma.organization.delete({ where: { id: elsewhere } });
   });
 
-  it("to somebody the member is writing to right now", async () => {
+  it("to somebody the member wrote to since, who leaves the sequence", async () => {
     const { clock } = world;
     const to = await startWithLead();
     const { id: sendingAccountId } = await prisma.sendingAccount.findFirstOrThrow({
@@ -267,11 +256,10 @@ describe("nothing goes out (integration)", () => {
       },
     });
     await clock.deliverDue();
-    await clock.pass(time.TEN_MINUTES);
-    expect(actsOn(world, to.person)).toEqual([]);
+    await clock.pass(time.ONE_HOUR);
 
-    await clock.pass(time.THIRTY_MINUTES);
-    expect(actsOn(world, to.person)).toEqual(["visit", "follow"]);
+    expect(actsOn(world, to.person)).toEqual([]);
+    await expect(placeOf(to)).resolves.toMatchObject({ outcome: "stopped", stepId: null });
   });
 
   it.each(["replied", "meeting", "won", "hidden", "rejected"] as const)(

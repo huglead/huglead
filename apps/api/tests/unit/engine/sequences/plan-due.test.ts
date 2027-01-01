@@ -201,6 +201,21 @@ describe("planDue", () => {
     expect(plan([late])).toMatchObject({ later: [], next: [] });
   });
 
+  it("leaves no spare time where the next step is already planned", () => {
+    const [first, between, last] = [
+      stepToPlan(1, { arrivedAt: after(-2) }),
+      stepToPlan(2),
+      stepToPlan(3, { arrivedAt: after(-1), waitsUntil: after(2 * PACE_MS) }),
+    ];
+    const { timeOf } = plan([first, between, last]);
+
+    expect([first, between, last].map((step) => timeOf(step) - NOW.getTime())).toEqual([
+      0,
+      PACE_MS,
+      2 * PACE_MS,
+    ]);
+  });
+
   it("starts again in the morning with the places of yesterday, ten minutes apart", () => {
     const yesterday = Array.from({ length: 10 }, (_, index) => ({
       at: after(-time.ONE_DAY + time.ONE_HOUR + index * 2 * time.ONE_MINUTE),

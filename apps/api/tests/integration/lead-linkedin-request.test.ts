@@ -408,7 +408,7 @@ describe("one press on Send connection request (integration)", () => {
     expect(others).toEqual([]);
     await expect(call?.json()).resolves.toEqual({ user_id: to.person.id });
     expect(unipile.linkedin.requests).toEqual([
-      { accountId, at: expect.any(Number), personId: to.person.id },
+      { accountId, at: expect.any(Number), note: null, personId: to.person.id },
     ]);
     expect(profileReads(unipile)).toHaveLength(2);
     await expect(leadState(to.lead.id)).resolves.toEqual(UNTOUCHED);

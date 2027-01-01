@@ -432,7 +432,9 @@ export function offersUndo(
 
   return !conversation.messages.some(
     ({ channel, kind, state }) =>
-      kind === "first" && state === "sent" && (marked === undefined || channel === marked.channel),
+      (kind === "first" || kind === "step") &&
+      state === "sent" &&
+      (marked === undefined || channel === marked.channel),
   );
 }
 

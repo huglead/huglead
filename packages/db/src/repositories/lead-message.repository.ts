@@ -5,13 +5,16 @@ import {
   LeadMessageKind,
   LeadMessageKindSchema,
   LeadMessageState,
+  LeadStepState,
   MessageChannel,
+  SequenceStepType,
 } from "@huglead/storage-values";
 import { type LeadMessage as LeadMessageRow, Prisma, type SendingAccount } from "@prisma/client";
 import * as z from "zod";
 import { D1DateSchema, decodeJsonColumn } from "../d1-columns.js";
 import { NEVER_SENT } from "./never-sent.js";
 import { parseRawRows } from "./row-page.js";
+import { hasOpenReply, TEXT_TYPES } from "./running-sequence.js";
 
 const WITH_ACCOUNT = {
   sendingAccount: {
@@ -69,7 +72,8 @@ export type OutgoingMessage = PressedMessage &
   Pick<
     LeadMessage,
     "channel" | "kind" | "leadId" | "organizationId" | "sendTo" | "subject" | "text"
-  >;
+  > &
+  Partial<Pick<LeadMessage, "html">>;
 
 export type ProviderIds = Pick<LeadMessage, "messageId" | "threadId" | "unipileMessageId">;
 
@@ -82,7 +86,12 @@ interface ClaimedMessage extends OutgoingMessage {
   userId: string;
 }
 
-export interface NewAnswer extends ClaimedMessage {
+/** A message by hand waits for the text that the lead's sequence may be sending. */
+interface ByHand {
+  sequenceFreeSince: Date;
+}
+
+export interface NewAnswer extends ByHand, ClaimedMessage {
   after: string | null;
   sentBefore: number;
   threadId: string | null;
@@ -91,7 +100,13 @@ export interface NewAnswer extends ClaimedMessage {
 
 export type PressesBefore = Pick<LeadMessage, "lostPresses" | "personId" | "unsureSince">;
 
-export interface NewPress extends ClaimedMessage, PressesBefore, Pick<LeadMessage, "leadStepId"> {
+export interface NewStepMessage extends ClaimedMessage, Pick<LeadMessage, "threadId"> {
+  claimedAt: Date;
+  leadStepId: string;
+}
+
+export interface NewPress
+  extends ByHand, ClaimedMessage, PressesBefore, Pick<LeadMessage, "leadStepId"> {
   after: Pick<LeadMessage, "pressId" | "state"> | null;
   isElsewhere: boolean;
 }
@@ -122,6 +137,8 @@ const AnswerableRowSchema = z.object({
   sendTo: z.string(),
   sentFrom: z.string().nullable(),
   subject: z.string().nullable(),
+  /** The account that a member connected in place of the one that sent the message. */
+  takenOverBy: z.string().nullable(),
   threadId: z.string().nullable(),
 });
 
@@ -231,8 +248,25 @@ function mayUseAccount({ organizationId, sendingAccountId, userId }: ClaimedMess
   `;
 }
 
+function isLeftBySequence(
+  leadId: string,
+  sequenceFreeSince: Date,
+  leadStepId: string | null = null,
+): Prisma.Sql {
+  const types = [...TEXT_TYPES, SequenceStepType.connect];
+
+  return Prisma.sql`
+    NOT EXISTS (
+      SELECT 1 FROM "lead_step" t
+      WHERE t."leadId" = ${leadId} AND t."id" IS NOT ${leadStepId}
+        AND t."state" = ${LeadStepState.doing} AND t."type" IN (${Prisma.join(types)})
+        AND t."claimedAt" > ${sequenceFreeSince}
+    )
+  `;
+}
+
 function mayBeSent(press: NewPress) {
-  const { channel, leadId, organizationId } = press;
+  const { channel, leadId, leadStepId, organizationId, sequenceFreeSince } = press;
 
   return Prisma.sql`
     ${mayUseAccount(press)}
@@ -243,6 +277,7 @@ function mayBeSent(press: NewPress) {
         AND l."status" IN ('ready', 'contacted', 'replied', 'meeting')
         AND NOT (l."sentText" IS NOT NULL AND l."sentChannel" = ${channel})
     )
+    AND ${isLeftBySequence(leadId, sequenceFreeSince, leadStepId)}
   `;
 }
 
@@ -310,6 +345,42 @@ export class LeadMessageRepository {
       (await this.findOne({ ...ours, threadId: chatId }, tx)) ??
       this.findOne({ ...ours, personId }, tx)
     );
+  }
+
+  public async findOfStep(
+    { leadId, stepId }: { leadId: string; stepId: string },
+    tx: LeadMessageRepositoryParams = this.prisma,
+  ): Promise<LeadMessage | null> {
+    return this.findOne({ leadStep: { is: { leadId, stepId } } }, tx);
+  }
+
+  /** Whether anything else reached the lead, apart from invitations. */
+  public async hasOtherContact(
+    { id, leadId }: Pick<LeadMessage, "id" | "leadId">,
+    tx: LeadMessageRepositoryParams = this.prisma,
+  ): Promise<boolean> {
+    const others = await tx.leadMessage.count({
+      where: {
+        direction: LeadMessageDirection.outgoing,
+        id: { not: id },
+        kind: { not: LeadMessageKind.request },
+        leadId,
+        state: { notIn: [...NEVER_SENT, bounced] },
+      },
+    });
+
+    return others > 0;
+  }
+
+  /** Writes that an invitation went out without its note. */
+  public async forgetNote(
+    { id, pressId }: PressedMessage,
+    tx: LeadMessageRepositoryParams = this.prisma,
+  ): Promise<void> {
+    await tx.leadMessage.updateMany({
+      where: { id, kind: LeadMessageKind.request, pressId },
+      data: { text: "" },
+    });
   }
 
   public async listByLead(
@@ -394,6 +465,7 @@ export class LeadMessageRepository {
           SELECT 1 FROM "lead" l
           WHERE l."id" = ${leadId} AND l."organizationId" = ${organizationId}
         )
+        AND ${isLeftBySequence(leadId, answer.sequenceFreeSince)}
         AND NOT EXISTS (
           SELECT 1 FROM "lead_message" o
           WHERE o."leadId" = ${leadId}
@@ -418,6 +490,36 @@ export class LeadMessageRepository {
             AND o."text" = ${text}
             AND o."state" IN (${sent}, ${bounced})
         )
+      ON CONFLICT DO NOTHING
+    `);
+
+    return claimed > 0;
+  }
+
+  /** Takes the text of a step, as long as the step is still claimed by the same job. */
+  public async claimStep(
+    message: NewStepMessage,
+    tx: LeadMessageRepositoryParams = this.prisma,
+  ): Promise<boolean> {
+    const { channel, claimedAt, html = null, id, leadId, leadStepId, occurredAt } = message;
+    const { organizationId, pressId, providerUserId, sendingAccountId, sendTo } = message;
+    const { subject, text, threadId } = message;
+    const claimed = await tx.$executeRaw(Prisma.sql`
+      INSERT INTO "lead_message" (
+        "id", "organizationId", "leadId", "sendingAccountId", "providerUserId", "direction",
+        "kind", "channel", "state", "text", "html", "subject", "sendTo", "pressId", "threadId",
+        "occurredAt", "leadStepId", "updatedAt"
+      )
+      SELECT
+        ${id}, ${organizationId}, ${leadId}, ${sendingAccountId}, ${providerUserId}, 'outgoing',
+        ${LeadMessageKind.step}, ${channel}, ${sending}, ${text}, ${html}, ${subject}, ${sendTo},
+        ${pressId}, ${threadId}, ${occurredAt}, t."id", ${occurredAt}
+      FROM "lead_step" t
+      JOIN "sequence_lead" q ON q."leadId" = t."leadId" AND q."stepId" = t."stepId"
+      WHERE t."id" = ${leadStepId} AND t."leadId" = ${leadId}
+        AND t."state" = ${LeadStepState.doing} AND t."claimedAt" = ${claimedAt}
+        AND NOT ${hasOpenReply(Prisma.sql`q`)}
+        AND ${mayUseAccount(message)}
       ON CONFLICT DO NOTHING
     `);
 
@@ -616,13 +718,14 @@ export class LeadMessageRepository {
     });
   }
 
+  /** Writes that the lead was moved on for a message, whether we sent it or got it. */
   public async markRecorded(
     { id, pressId }: PressedMessage,
     recordedAt: Date,
     tx: LeadMessageRepositoryParams = this.prisma,
   ): Promise<boolean> {
     const { count } = await tx.leadMessage.updateMany({
-      where: { id, pressId, state: sent },
+      where: { id, pressId, state: { in: [sent, received] } },
       data: { recordedAt },
     });
 
@@ -668,22 +771,38 @@ export class LeadMessageRepository {
     await tx.leadMessage.updateMany({ where: { id }, data: { unipileMessageId } });
   }
 
+  /**
+   * What a mailbox sent to the leads that an email may be about, with the texts of sequences that
+   * its member sent from an account they had connected before.
+   */
   public async listAnswerable(
     { messageIds, sendTo, threadId, unipileAccountId }: AnswerSearch,
     tx: LeadMessageRepositoryParams = this.prisma,
   ): Promise<AnswerableMessage[]> {
+    const message = Prisma.sql`
+      m."id", m."kind", m."leadId", m."messageId", m."occurredAt", m."sendTo", m."sentFrom",
+      m."subject", m."threadId", a."name" AS "accountName", a."providerUserId" AS "accountUserId"
+    `;
+    const isSentFromHere = Prisma.sql`
+      a."unipileAccountId" = ${unipileAccountId}
+      AND a."connectedAt" IS NOT NULL
+      AND a."removedAt" IS NULL
+      AND m."direction" = 'outgoing'
+      AND m."state" <> ${failed}
+    `;
     const rows = await tx.$queryRaw(Prisma.sql`
       WITH "ours" AS NOT MATERIALIZED (
-        SELECT m."id", m."kind", m."leadId", m."messageId", m."occurredAt", m."sendTo",
-          m."sentFrom", m."subject", m."threadId", a."name" AS "accountName",
-          a."providerUserId" AS "accountUserId"
+        SELECT ${message}, NULL AS "takenOverBy"
         FROM "sending_account" a
         JOIN "lead_message" m ON m."sendingAccountId" = a."id"
-        WHERE a."unipileAccountId" = ${unipileAccountId}
-          AND a."connectedAt" IS NOT NULL
-          AND a."removedAt" IS NULL
-          AND m."direction" = 'outgoing'
-          AND m."state" <> ${failed}
+        WHERE ${isSentFromHere}
+        UNION ALL
+        SELECT ${message}, a."id"
+        FROM "sending_account" a
+        JOIN "lead_message" m
+          ON m."organizationId" = a."organizationId" AND m."sendingAccountId" IS NOT a."id"
+        JOIN "lead_step" t ON t."id" = m."leadStepId" AND t."senderId" = a."userId"
+        WHERE ${isSentFromHere} AND m."channel" = ${MessageChannel.email}
       )
       SELECT * FROM "ours"
       WHERE "leadId" IN (

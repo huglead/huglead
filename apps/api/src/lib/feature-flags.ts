@@ -14,6 +14,8 @@ const OFF = "off";
 
 export type FeatureFlag = "campaign-sequence" | "free-content" | "send-from-huglead";
 
+const SEQUENCE_FLAGS: readonly FeatureFlag[] = ["campaign-sequence", "send-from-huglead"];
+
 const FlagsAnswerSchema = z.object({
   errorsWhileComputingFlags: z.boolean().default(false),
   flags: z.record(z.string(), z.unknown()),
@@ -47,7 +49,8 @@ async function askPosthog(key: string, flag: FeatureFlag, userId: string): Promi
   return false;
 }
 
-export async function isFeatureOn(flag: FeatureFlag, userId: string): Promise<boolean> {
+/** Rejects when nobody can say, for callers that are tried again later. */
+async function isFeatureOnOrThrow(flag: FeatureFlag, userId: string): Promise<boolean> {
   if (env.FEATURE_FLAGS_ON.includes(flag)) {
     return true;
   }
@@ -57,31 +60,45 @@ export async function isFeatureOn(flag: FeatureFlag, userId: string): Promise<bo
   }
 
   const claimKey = `feature:${flag}:${userId}`;
+  const kept = await readClaim(claimKey);
 
+  if (kept !== null) {
+    return kept === ON;
+  }
+
+  const isOn = await askPosthog(env.POSTHOG_KEY, flag, userId);
+  runInBackground(replaceClaim(claimKey, KEPT_MS, isOn ? ON : OFF), {
+    phase: "feature_flag_keep",
+  });
+
+  return isOn;
+}
+
+/** Is off when nobody can say. */
+export async function isFeatureOn(flag: FeatureFlag, userId: string): Promise<boolean> {
   try {
-    const kept = await readClaim(claimKey);
-
-    if (kept !== null) {
-      return kept === ON;
-    }
-
-    const isOn = await askPosthog(env.POSTHOG_KEY, flag, userId);
-    runInBackground(replaceClaim(claimKey, KEPT_MS, isOn ? ON : OFF), {
-      phase: "feature_flag_keep",
-    });
-
-    return isOn;
+    return await isFeatureOnOrThrow(flag, userId);
   } catch (err) {
     reportError(err, { extra: { phase: "feature_flag", flag } });
     return false;
   }
 }
 
-export async function isSequenceOn(userId: string): Promise<boolean> {
-  const answers = await Promise.all([
-    isFeatureOn("campaign-sequence", userId),
-    isFeatureOn("send-from-huglead", userId),
-  ]);
-
+async function areOn(
+  isOn: typeof isFeatureOn,
+  flags: readonly FeatureFlag[],
+  userId: string,
+): Promise<boolean> {
+  const answers = await Promise.all(flags.map(async (flag) => isOn(flag, userId)));
   return answers.every(Boolean);
+}
+
+/** Is off when nobody can say. */
+export async function isSequenceOn(userId: string): Promise<boolean> {
+  return areOn(isFeatureOn, SEQUENCE_FLAGS, userId);
+}
+
+/** Rejects when nobody can say, for what would be lost if that counted as off. */
+export async function isSequenceOnOrThrow(userId: string): Promise<boolean> {
+  return areOn(isFeatureOnOrThrow, SEQUENCE_FLAGS, userId);
 }

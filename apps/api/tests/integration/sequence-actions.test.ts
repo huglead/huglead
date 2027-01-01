@@ -30,7 +30,6 @@ import {
   placeOf,
   type SequenceWorld,
   startSequence,
-  startWithWords,
   stepOf,
   switchSequence,
 } from "../helpers/sequence-world.js";
@@ -212,26 +211,6 @@ describe("the way a lead goes (integration)", () => {
       });
     },
   );
-
-  it("goes on down Replied with somebody who replied", async () => {
-    const to = await bringLead(world);
-    const { id: line, steps } = addStep([], "message");
-    const { id: visitId, steps: answered } = addStep(steps, "visit", { line });
-    await startWithWords(world, answered);
-    await runSequences();
-    const { id } = await stepOf(to, line);
-    await prisma.leadStep.update({
-      where: { id },
-      data: { answer: "replied", answeredAt: NOON, doneAt: NOON, state: "done" },
-    });
-    await runSequences();
-    await prisma.lead.update({ where: { id: to.lead.id }, data: { status: "replied" } });
-    await world.clock.pass(time.TEN_MINUTES);
-
-    expect(actsOn(world, to.person)).toEqual(["visit"]);
-    await expect(lookedAt(to, visitId)).resolves.toMatchObject({ state: "done" });
-    await expect(placeOf(to)).resolves.toMatchObject({ endLine: line, outcome: "done" });
-  });
 
   it("doesn't move at an acceptance while it is stopped, and does afterwards", async () => {
     const to = await bringLead(world);

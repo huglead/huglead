@@ -1,6 +1,7 @@
 "use client";
 
 import { CodeBracketIcon, SparklesIcon } from "@heroicons/react/24/outline";
+import { limits } from "@huglead/shared/constants";
 import type { SequenceLeadsDto, SequenceStep } from "@huglead/shared/dtos";
 import {
   sequenceLimits,
@@ -18,7 +19,6 @@ import { StepTextField } from "./StepTextField";
 
 type WrittenStep = Extract<SequenceStep, { mode: "ai" | "own" }>;
 
-const FREE_NOTES_A_MONTH = 3;
 const EMAIL_ROWS = 10;
 const TEXT_ROWS = 6;
 const { MAX_TEXT_LENGTH } = sequenceLimits;
@@ -76,7 +76,7 @@ function NoteSwitch({ desk, step: { id, note } }: Readonly<NoteSwitchProps>) {
           Add a note
         </span>
         <Text className="text-dense/4.5 text-fg-muted">
-          Free LinkedIn accounts: {FREE_NOTES_A_MONTH} a month
+          Free LinkedIn accounts: {limits.MAX_INVITATION_NOTES_PER_MONTH} a month
         </Text>
       </div>
       <Switch

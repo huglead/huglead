@@ -11,7 +11,13 @@ import { env } from "../../../../src/env.js";
 import { installFetchRoutes, routeOrigin } from "../../../helpers/fetch-routes.js";
 import { ONE_PAGE, pageAt, type PagedBy } from "../../../helpers/unipile-pages.js";
 
-const EMAIL = { repliesTo: null, sendTo: "tobin@example.com", subject: "Hello", text: "Hi" };
+const EMAIL = {
+  html: null,
+  repliesTo: null,
+  sendTo: "tobin@example.com",
+  subject: "Hello",
+  text: "Hi",
+};
 const SINCE = new Date("2026-12-28T12:00:00.000Z");
 const UNTIL = new Date("2026-12-29T09:30:00.000Z");
 const SEARCH = {
@@ -101,6 +107,20 @@ describe("sendEmail", () => {
     expect(requests[0]?.url).toBe("https://api.unipile.com/v2/acc%2F1/emails/send");
     await expect(requests[0]?.json()).resolves.toEqual({
       plain_text: "Hi",
+      subject: "Hello",
+      to: [{ email: "tobin@example.com" }],
+    });
+  });
+
+  it("sends HTML with its plain text, into the thread of an email", async () => {
+    answer(() => ({ object: "EmailSent" }));
+
+    await sendEmail("acc_1", { ...EMAIL, html: "<p>Hi</p>", repliesTo: "email_0" });
+
+    await expect(requests[0]?.json()).resolves.toEqual({
+      html: "<p>Hi</p>",
+      plain_text: "Hi",
+      reply_to_provider_id: "email_0",
       subject: "Hello",
       to: [{ email: "tobin@example.com" }],
     });

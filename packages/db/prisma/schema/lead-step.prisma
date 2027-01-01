@@ -1,24 +1,32 @@
 model LeadStep {
-  id          String           @id @default(uuid())
-  campaignId  String
-  leadId      String
-  stepId      String
-  type        SequenceStepType
-  wait        Json?
-  state       LeadStepState    @default(waiting)
-  skippedFor  LeadStepSkip?
-  arrivedAt   DateTime
-  waitsUntil  DateTime
-  dueAt       DateTime
-  handedOutAt DateTime?
-  tries       Int              @default(0)
-  postId      String?
-  claimedAt   DateTime?
-  doneAt      DateTime?
-  answerBy    DateTime?
-  answer      LeadStepAnswer?
-  answeredAt  DateTime?
-  leftAt      DateTime?
+  id            String           @id @default(uuid())
+  campaignId    String
+  leadId        String
+  stepId        String
+  type          SequenceStepType
+  wait          Json?
+  state         LeadStepState    @default(waiting)
+  skippedFor    LeadStepSkip?
+  arrivedAt     DateTime
+  waitsUntil    DateTime
+  dueAt         DateTime
+  handedOutAt   DateTime?
+  tries         Int              @default(0)
+  postId        String?
+  words         Json?
+  wordsFailedAt DateTime?
+  isNoteRefused Boolean          @default(false)
+  senderId      String?
+  emailAddress  String?
+  personAddress String?
+  personId      String?
+  heldSince     DateTime?
+  claimedAt     DateTime?
+  doneAt        DateTime?
+  answerBy      DateTime?
+  answer        LeadStepAnswer?
+  answeredAt    DateTime?
+  leftAt        DateTime?
 
   campaign Campaign     @relation(fields: [campaignId], references: [id], onDelete: Cascade)
   lead     Lead         @relation(fields: [leadId], references: [id], onDelete: Cascade)
@@ -27,6 +35,9 @@ model LeadStep {
   @@unique([leadId, stepId])
   @@index([campaignId, state, dueAt])
   @@index([campaignId, stepId])
+  @@index([heldSince])
+  @@index([emailAddress])
+  @@index([personId])
   @@map("lead_step")
 }
 
@@ -62,6 +73,12 @@ enum LeadStepSkip {
   not_invitable
   refused
   unavailable
+  no_address
+  came_back
+  not_connected
+  no_thread
+  not_written
+  not_sent
 
   @@map("lead_step_skip")
 }

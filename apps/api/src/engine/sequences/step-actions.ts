@@ -1,110 +1,57 @@
 import {
-  type AccountAtUnipile,
-  type LeadConnection,
   LeadMessageFailure,
   LeadMessageKind,
   LeadMessageState,
   LeadRelation,
-  type LeadStep,
   type LeadStepChanges,
   LeadStepSkip,
   LeadStepState,
-  type LeadWithContext,
   MessageChannel,
   repositories,
-  type RunningSequence,
+  SendingAccountKind,
 } from "@huglead/db";
-import { time } from "@huglead/shared/constants";
-import type { SequenceStep } from "@huglead/shared/dtos";
-import { sequenceDailyLimits } from "@huglead/shared/sequence";
-import { linkedinPostId } from "@huglead/shared/utils";
+import { limits, time } from "@huglead/shared/constants";
+import { sequenceDailyLimits, sequenceStepDefinitions } from "@huglead/shared/sequence";
+import type { ConnectSequenceStep } from "@huglead/storage-values";
 import {
   type ClaimedPlaces,
   claimPlaces,
   placeFreesAt,
   type PlaceLimit,
+  releasePlaces,
 } from "../../lib/claim-places.js";
-import { reportError } from "../../lib/error-reporting.js";
-import { profileAddressOf, readConnection, type ReadPerson } from "../sending/connections.js";
-import { dailyLimitOf, profileLimitOf } from "../sending/daily-limit.js";
-import { learnFromRefusal, pressFirst } from "../sending/press.js";
-import { failureOf } from "../sending/refusal.js";
+import { type AccountAtProvider, dailyLimitOf, ownerOf } from "../sending/daily-limit.js";
+import { pressFirst } from "../sending/press.js";
 import {
   cancelRequest,
   findRequestTo,
   followPerson,
-  isLimitReached,
   visitProfile,
 } from "../vendors/unipile-linkedin-people.js";
-import { likePost, type LinkedinPost, listPostsOf, readPost } from "../vendors/unipile-linkedin.js";
-import { isGoneAtProvider } from "../vendors/unipile.js";
-import { sequenceConstants } from "./constants.js";
-
-export interface StepTask {
-  account: AccountAtUnipile;
-  lead: LeadWithContext;
-  sequence: RunningSequence;
-  settings: SequenceStep;
-  step: LeadStep;
-}
-
-interface LinkedinTask extends StepTask {
-  address: string;
-}
-
-type Outcome = LeadMessageFailure | LeadStepChanges;
-
-export interface ReadyStep {
-  /** Resolves to `null` when nobody can say whether it happened. */
-  act: () => Promise<Outcome | null>;
-  places: ClaimedPlaces;
-  postId: string | null;
-}
-
-class NoPlaceError extends Error {
-  public override readonly name = "NoPlaceError";
-
-  public readonly limit: PlaceLimit;
-
-  public constructor(limit: PlaceLimit) {
-    super("No place is left in a daily limit");
-    this.limit = limit;
-  }
-}
-
-async function takePlace(step: LeadStep, limit: PlaceLimit): Promise<ClaimedPlaces> {
-  const places = await claimPlaces([limit], { id: step.id });
-
-  if (places === null) {
-    throw new NoPlaceError(limit);
-  }
-
-  return places;
-}
-
-export function waitingUntil(at: Date): LeadStepChanges {
-  return { dueAt: at, handedOutAt: null, waitsUntil: at };
-}
-
-function skippedFor(reason: LeadStepSkip): LeadStepChanges {
-  return { doneAt: new Date(), skippedFor: reason, state: LeadStepState.skipped };
-}
-
-async function failureFrom(
-  { account, step }: StepTask,
-  err: unknown,
-  startedAt: Date,
-): Promise<LeadMessageFailure | null> {
-  const failure = isLimitReached(err) ? LeadMessageFailure.limit_reached : failureOf(err);
-
-  if (failure === null) {
-    reportError(err, { extra: { leadStepId: step.id, phase: "sequence_step" } });
-  } else {
-    await learnFromRefusal(failure, { account, err, startedAt });
-  }
-
-  return failure;
-}
+import { likePost } from "../vendors/unipile-linkedin.js";
+import { postOf } from "./lead-posts.js";
+import { meetOnLinkedin } from "./meet-lead.js";
+import { comment, email, followUp, message } from "./send-text.js";
+import {
+  type AddressedTask,
+  addressOf,
+  backInLine,
+  connectionOf,
+  failureFrom,
+  NO_PLACES,
+  NoPlaceError,
+  NOT_REACHED,
+  type Outcome,
+  personIdOf,
+  type Prepared,
+  readPerson,
+  type ReadyStep,
+  skippedFor,
+  type StepTask,
+  takePlace,
+  waitingUntil,
+} from "./step-task.js";
+import { isGivenUp, type StepWords, wordsFor } from "./step-words.js";
 
 async function readyTo(
   call: () => Promise<void>,
@@ -126,37 +73,10 @@ async function readyTo(
     return { doneAt: new Date(), state: LeadStepState.done };
   };
 
-  return { act, places, postId };
+  return { act, places, postId, text: null };
 }
 
-async function connectionOf({
-  account,
-  address,
-  lead,
-}: LinkedinTask): Promise<LeadConnection | null> {
-  const known = await repositories.leadConnection.find({
-    leadId: lead.id,
-    sendingAccountId: account.id,
-  });
-
-  return known?.address === address ? known : null;
-}
-
-async function readPerson({ account, address, lead, step }: LinkedinTask): Promise<ReadPerson> {
-  await takePlace(step, profileLimitOf(account));
-
-  return readConnection(account, {
-    address,
-    leadId: lead.id,
-    organizationId: lead.organizationId,
-  });
-}
-
-async function personIdOf(task: LinkedinTask): Promise<string | null> {
-  return (await connectionOf(task))?.personId ?? (await readPerson(task)).personId;
-}
-
-async function visit(task: LinkedinTask): Promise<LeadStepChanges | ReadyStep> {
+async function visit(task: AddressedTask): Promise<LeadStepChanges | ReadyStep> {
   const { visitToken } = await readPerson(task);
 
   return visitToken === null
@@ -164,7 +84,7 @@ async function visit(task: LinkedinTask): Promise<LeadStepChanges | ReadyStep> {
     : readyTo(async () => visitProfile(task.account.unipileAccountId, visitToken), task);
 }
 
-async function follow(task: LinkedinTask): Promise<LeadStepChanges | ReadyStep> {
+async function follow(task: AddressedTask): Promise<LeadStepChanges | ReadyStep> {
   const personId = await personIdOf(task);
 
   return personId === null
@@ -172,60 +92,25 @@ async function follow(task: LinkedinTask): Promise<LeadStepChanges | ReadyStep> 
     : readyTo(async () => followPerson(task.account.unipileAccountId, personId), task);
 }
 
-function mayLike(post: LinkedinPost, personId: string): boolean {
-  return post.authorId === personId && post.takesReactions && !post.isLiked && !post.isRepost;
-}
-
-async function postBehindLead({ account, lead }: LinkedinTask): Promise<LinkedinPost | null> {
-  const postId = linkedinPostId(lead.topSignal?.url ?? "");
-
-  if (postId === null) {
-    return null;
-  }
-
-  try {
-    return await readPost(account.unipileAccountId, postId);
-  } catch (err) {
-    if (isGoneAtProvider(err)) {
-      return null;
-    }
-
-    throw err;
-  }
-}
-
-async function postToLike(task: LinkedinTask, personId: string): Promise<string | undefined> {
-  const own = await postBehindLead(task);
-
-  if (own !== null && mayLike(own, personId)) {
-    return own.id;
-  }
-
-  const oldest = new Date(Date.now() - sequenceConstants.likedPostMaxAgeMs);
-  const posts = await listPostsOf(task.account.unipileAccountId, personId);
-  const [newest] = posts
-    .flatMap(({ createdAt, ...post }) => (createdAt === null ? [] : [{ ...post, createdAt }]))
-    .filter((post) => post.createdAt >= oldest && mayLike(post, personId))
-    .toSorted((one, other) => other.createdAt.getTime() - one.createdAt.getTime());
-
-  return newest?.id;
-}
-
-async function like(task: LinkedinTask): Promise<LeadStepChanges | ReadyStep> {
+async function like(task: AddressedTask): Promise<LeadStepChanges | ReadyStep> {
   const personId = await personIdOf(task);
 
   if (personId === null) {
     return skippedFor(LeadStepSkip.no_profile);
   }
 
-  const postId = await postToLike(task, personId);
+  const post = await postOf(
+    task,
+    personId,
+    ({ isLiked, takesReactions }) => takesReactions && !isLiked,
+  );
 
-  return postId === undefined
+  return post === undefined
     ? skippedFor(LeadStepSkip.no_post)
-    : readyTo(async () => likePost(task.account.unipileAccountId, postId), task, postId);
+    : readyTo(async () => likePost(task.account.unipileAccountId, post.id), task, post.id);
 }
 
-async function withdraw(task: LinkedinTask): Promise<LeadStepChanges | ReadyStep> {
+async function withdraw(task: AddressedTask): Promise<LeadStepChanges | ReadyStep> {
   const { unipileAccountId } = task.account;
   const personId = await personIdOf(task);
   const requestId = personId === null ? null : await findRequestTo(unipileAccountId, personId);
@@ -244,7 +129,18 @@ function knownNow(): LeadStepChanges {
   return { doneAt: new Date(), state: LeadStepState.known };
 }
 
-async function invite(task: LinkedinTask, answerDays: number): Promise<Outcome | null> {
+interface Note {
+  places: ClaimedPlaces;
+  text: string;
+}
+
+const NO_NOTE: Note = { places: NO_PLACES, text: "" };
+
+async function invite(
+  task: AddressedTask,
+  answerDays: number,
+  { places, text }: Note,
+): Promise<Outcome | null> {
   const { account, address, lead, sequence, step } = task;
   const { leadMessage } = repositories;
   const place = { leadId: lead.id, sendingAccountId: account.id };
@@ -261,20 +157,36 @@ async function invite(task: LinkedinTask, answerDays: number): Promise<Outcome |
       pressId: crypto.randomUUID(),
       sendTo: address,
       subject: null,
-      text: "",
+      text,
     },
     previous,
     userId: sequence.senderId,
   });
+  await repositories.leadStep.savePerson(lead.id);
   const request = await leadMessage.findRequest(place);
 
   if (request === null) {
     return LeadMessageFailure.unavailable;
   }
 
+  if (request.failure === LeadMessageFailure.note_refused) {
+    await releasePlaces(places);
+    return { ...backInLine(), isNoteRefused: true };
+  }
+
   if (request.failure !== null) {
     const isConnected = (await connectionOf(task))?.relation === LeadRelation.connected;
-    return isConnected ? knownNow() : request.failure;
+
+    if (!isConnected) {
+      return request.failure;
+    }
+
+    await releasePlaces(places);
+    return knownNow();
+  }
+
+  if (request.text !== text) {
+    await releasePlaces(places);
   }
 
   const doneAt = new Date();
@@ -289,41 +201,106 @@ async function invite(task: LinkedinTask, answerDays: number): Promise<Outcome |
     : null;
 }
 
-async function connect(
-  task: LinkedinTask,
-  answerDays: number,
-): Promise<LeadStepChanges | ReadyStep> {
-  return (await connectionOf(task))?.relation === LeadRelation.connected
-    ? knownNow()
-    : { act: async () => invite(task, answerDays), places: { keys: [], value: "" }, postId: null };
+function noteLimitOf(account: AccountAtProvider): PlaceLimit {
+  return {
+    count: limits.MAX_INVITATION_NOTES_PER_MONTH,
+    key: `sending:note:${ownerOf(account)}`,
+    lifetimeMs: time.THIRTY_DAYS,
+  };
 }
 
-async function prepare(task: LinkedinTask): Promise<LeadStepChanges | ReadyStep> {
-  const { settings } = task;
+async function noteFor(
+  task: AddressedTask,
+  settings: ConnectSequenceStep,
+): Promise<LeadStepChanges | StepWords | null> {
+  const { address: sendTo, lead } = task;
+  const conversation = await repositories.leadMessage.listByLead({
+    leadId: lead.id,
+    organizationId: lead.organizationId,
+  });
 
-  switch (settings.type) {
+  return wordsFor(task, { conversation, kind: "note", sendTo, settings });
+}
+
+function readyToInvite(
+  task: AddressedTask,
+  { within }: ConnectSequenceStep,
+  note: Note,
+  text: ReadyStep["text"] = null,
+): ReadyStep {
+  return {
+    act: async () => invite(task, within, note),
+    places: note.places,
+    postId: null,
+    text,
+  };
+}
+
+/** An invitation goes out without its note rather than not at all. */
+async function connect(task: AddressedTask, settings: ConnectSequenceStep): Promise<Prepared> {
+  if ((await connectionOf(task))?.relation === LeadRelation.connected) {
+    return knownNow();
+  }
+
+  const { account, step } = task;
+  const hasNote = settings.note && !step.isNoteRefused;
+  const places = hasNote ? await claimPlaces([noteLimitOf(account)], { id: step.id }) : null;
+
+  if (places === null) {
+    return readyToInvite(task, settings, NO_NOTE);
+  }
+
+  let words: LeadStepChanges | StepWords | null = null;
+
+  try {
+    words = await noteFor(task, settings);
+  } finally {
+    if (words === null || !("text" in words)) {
+      await releasePlaces(places);
+    }
+  }
+
+  if (words !== null && "text" in words) {
+    const { lastReplyId, text } = words;
+    return readyToInvite(task, settings, { places, text }, { emailAddress: null, lastReplyId });
+  }
+
+  return words !== null && isGivenUp(words) ? readyToInvite(task, settings, NO_NOTE) : words;
+}
+
+async function prepare(task: AddressedTask): Promise<Prepared> {
+  const { step } = task.entry;
+
+  switch (step.type) {
+    case "comment":
+      return comment(task, step);
     case "connect":
-      return connect(task, settings.within);
+      return connect(task, step);
+    case "email":
+      return email(task, step);
     case "follow":
       return follow(task);
+    case "followup":
+      return followUp(task, step);
     case "like":
       return like(task);
+    case "message":
+      return message(task, step);
     case "visit":
       return visit(task);
     case "withdraw":
       return withdraw(task);
-    default:
-      throw new Error("Steps with words can't be done yet");
   }
 }
 
-export async function prepareStep(task: StepTask): Promise<Outcome | ReadyStep> {
+export async function prepareStep(task: StepTask): Promise<LeadMessageFailure | Prepared> {
   const { account, lead, step } = task;
   const startedAt = new Date();
-  const address = profileAddressOf(lead);
+  const { channel } = sequenceStepDefinitions[step.type];
+  const address = addressOf(lead, channel);
 
   if (address === null) {
-    return skippedFor(LeadStepSkip.no_profile);
+    return skippedFor(NOT_REACHED[channel]);
   }
 
   const freesAt = await placeFreesAt(dailyLimitOf(account, sequenceDailyLimits[step.type]));
@@ -333,7 +310,8 @@ export async function prepareStep(task: StepTask): Promise<Outcome | ReadyStep> 
   }
 
   try {
-    return await prepare({ ...task, address });
+    const failure = account.kind === SendingAccountKind.email ? await meetOnLinkedin(task) : null;
+    return failure ?? (await prepare({ ...task, address }));
   } catch (err) {
     return err instanceof NoPlaceError
       ? waitingUntil(await placeFreesAt(err.limit))

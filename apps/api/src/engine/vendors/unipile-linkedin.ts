@@ -27,6 +27,8 @@ const PostSchema = z
     created_at: ListedDateSchema.nullish().catch(null),
     is_repost: z.boolean().nullish(),
     permissions: z.object({ can_post_comments: z.boolean(), can_react: z.boolean().nullish() }),
+    share_url: z.string().nullish().catch(null),
+    text: z.string().nullish().catch(null),
     user_reacted: z.union([z.boolean(), z.string()]).nullish(),
   })
   .transform((post) => ({
@@ -35,8 +37,10 @@ const PostSchema = z
     id: post.id,
     isLiked: Boolean(post.user_reacted),
     isRepost: post.is_repost ?? false,
+    shareUrl: post.share_url ?? "",
     takesComments: post.permissions.can_post_comments,
     takesReactions: post.permissions.can_react ?? false,
+    text: post.text ?? "",
   }));
 
 const PostsSchema = z.object({ data: z.array(PostSchema) });

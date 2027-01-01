@@ -48,5 +48,7 @@ export {
 } from "./steps.js";
 export type { SequencePath, SequenceStepKind, SequenceTextKind } from "./steps.js";
 export { recommendedTemplate, sequenceTemplates, templateSteps } from "./templates.js";
+export { textRoleOf } from "./texts.js";
+export type { SequenceTextRole } from "./texts.js";
 export { amountText, longestWaits, waitInUnit, waitMs, waitText } from "./waits.js";
 export type { SequenceWaitUnit } from "./waits.js";

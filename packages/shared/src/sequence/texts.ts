@@ -5,11 +5,21 @@ const FREE_ROLES = ["idea", "story", "question", "nudge"] as const;
 
 type TextRole = (typeof FREE_ROLES)[number] | "answered" | "close" | "first";
 
+/** `also` is the first email to somebody who already got messages. */
+export type SequenceTextRole = TextRole | "also";
+
 interface TextsAbove {
   commentCount: number;
   isAnswered: boolean;
   isMailed: boolean;
   roles: readonly TextRole[];
+}
+
+interface TextPlace {
+  above: TextsAbove;
+  role: TextRole;
+  side: readonly TextPlace[];
+  step: SequenceStep;
 }
 
 const NOTHING_ABOVE: TextsAbove = {
@@ -128,26 +138,43 @@ function textsBelow(above: TextsAbove, step: SequenceStep, role: TextRole): Text
     : above;
 }
 
-function fitLine(steps: readonly SequenceStep[], start: TextsAbove): SequenceStep[] {
+function placesIn(steps: readonly SequenceStep[], start: TextsAbove): TextPlace[] {
   const lastId = steps.findLast(isWritten)?.id;
   let above = start;
 
   return steps.map((step) => {
-    const role = roleOf(step, above, step.id === lastId);
-    const text = ownTextOf(step, role, above);
-    const fitted =
-      text !== undefined && "text" in step && OWN_TEXTS.has(step.text) ? { ...step, text } : step;
-    above = textsBelow(above, step, role);
+    const place = { above, role: roleOf(step, above, step.id === lastId), step };
+    above = textsBelow(above, step, place.role);
+    const side = isSplitStep(step)
+      ? placesIn(step.side, { ...above, isAnswered: splitOf(step).main === "no" })
+      : [];
 
-    return isSplitStep(fitted)
-      ? {
-          ...fitted,
-          side: fitLine(fitted.side, { ...above, isAnswered: splitOf(fitted).main === "no" }),
-        }
-      : fitted;
+    return { ...place, side };
   });
 }
 
+function fitPlace({ above, role, side, step }: TextPlace): SequenceStep {
+  const text = ownTextOf(step, role, above);
+  const fitted =
+    text !== undefined && "text" in step && OWN_TEXTS.has(step.text) ? { ...step, text } : step;
+
+  return isSplitStep(fitted) ? { ...fitted, side: side.map(fitPlace) } : fitted;
+}
+
 export function fitTexts(steps: readonly SequenceStep[]): SequenceStep[] {
-  return fitLine(steps, NOTHING_ABOVE);
+  return placesIn(steps, NOTHING_ABOVE).map(fitPlace);
+}
+
+function withSides(place: TextPlace): TextPlace[] {
+  return [place, ...place.side.flatMap(withSides)];
+}
+
+/** What a message or an email is there for, by the texts that lead to it. */
+export function textRoleOf(steps: readonly SequenceStep[], id: string): SequenceTextRole {
+  const place = placesIn(steps, NOTHING_ABOVE)
+    .flatMap(withSides)
+    .find(({ step }) => step.id === id);
+  const role = place?.role ?? "first";
+
+  return role === "first" && place !== undefined && place.above.roles.length > 0 ? "also" : role;
 }

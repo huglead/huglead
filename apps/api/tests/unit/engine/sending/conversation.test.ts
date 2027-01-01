@@ -1,6 +1,10 @@
 import fc from "fast-check";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { momentAfter, withoutQuotes } from "../../../../src/engine/sending/conversation.js";
+import {
+  answerSubject,
+  momentAfter,
+  withoutQuotes,
+} from "../../../../src/engine/sending/conversation.js";
 
 const NOW = new Date("2026-12-28T12:00:00.000Z");
 
@@ -108,6 +112,17 @@ describe("withoutQuotes", () => {
         expect(withoutQuotes(text)).toBe(text);
       }),
     );
+  });
+});
+
+describe("answerSubject", () => {
+  it.each([
+    ["Your invoices", "Re: Your invoices"],
+    ["RE : Your invoices", "RE : Your invoices"],
+    ["Recent invoices", "Re: Recent invoices"],
+    [null, null],
+  ])("answers %j with %j", (subject, answer) => {
+    expect(answerSubject(subject)).toBe(answer);
   });
 });
 

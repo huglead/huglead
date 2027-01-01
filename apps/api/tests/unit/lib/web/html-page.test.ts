@@ -1,6 +1,6 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { parseHtml } from "../../../../src/lib/web/html-page.js";
+import { parseHtml, plainTextOf } from "../../../../src/lib/web/html-page.js";
 
 function hiddenByCloudflare(address: string, key = 42): string {
   const bytes = [key, ...Array.from(Buffer.from(address), (byte) => byte ^ key)];
@@ -94,5 +94,28 @@ describe("parseHtml", () => {
       }),
       { numRuns: 30 },
     );
+  });
+});
+
+describe("plainTextOf", () => {
+  it.each([
+    ["paragraphs", "<p>Hi Odalys,</p>\n<p>how are\n you?</p>", "Hi Odalys,\n\nhow are you?"],
+    ["lines", "Hi<br>there<BR/>you", "Hi\nthere\nyou"],
+    ["a list", "<ul><li>One</li><li>Two</li></ul>", "One\nTwo"],
+    ["a table", "<table><tr><td>A</td></tr><tr><td>B</td></tr></table>", "A\nB"],
+    ["entities", "R&#38;D &lt;3 &amp;amp;", "R&D <3 &amp;"],
+    [
+      "links",
+      '<a href="https://acme.example/?a=1&amp;b=2">See it</a> or <a href="mailto:a@b.example">write</a>',
+      "See it (https://acme.example/?a=1&b=2) or write",
+    ],
+    ["a link without an address", "<a name=x>Here</a>", "Here"],
+    [
+      "nothing of its head, styles and comments",
+      "<html><head><title>No</title><style>p{}</style></head><body><!-- no --><style>a{}</style>Yes</body></html>",
+      "Yes",
+    ],
+  ])("reads %s", (_name, html, text) => {
+    expect(plainTextOf(html)).toBe(text);
   });
 });

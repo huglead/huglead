@@ -4,6 +4,7 @@ import {
   repositories,
   type AcceptedInvitations,
   type AccountAtUnipile,
+  type LeadMessage,
   type LeadStep,
   type RunningSequence,
 } from "@huglead/db";
@@ -16,12 +17,46 @@ import { readConnection } from "../sending/connections.js";
 import { profileLimitOf } from "../sending/daily-limit.js";
 import { advance } from "./advance.js";
 import { sequenceConstants } from "./constants.js";
+import { moveReplied } from "./move-replied.js";
 
 async function moveOnIfRunning(campaignId: string): Promise<void> {
   const sequence = await repositories.campaignSequence.findRunning(campaignId);
 
   if (sequence !== null && (await isSequenceOn(sequence.senderId))) {
+    await moveReplied(sequence);
     await advance(sequence);
+  }
+}
+
+/** A reply ends the way a lead is on. Only the text it answers says where they go on. */
+export async function takeReply(
+  { channel, leadId, leadStepId }: Pick<LeadMessage, "channel" | "leadId" | "leadStepId">,
+  repliedAt: Date,
+): Promise<void> {
+  const campaignId = await repositories.leadStep.saveReply({
+    answeredAt: new Date(),
+    channel,
+    leadId,
+    leadStepId,
+    sentBefore: repliedAt,
+  });
+
+  if (campaignId === null) {
+    await repositories.sequenceLead.endReplied(leadId);
+    return;
+  }
+
+  await reportFailure("sequence_replied", async () => moveOnIfRunning(campaignId), { campaignId });
+}
+
+export async function takeBounce({ leadStepId }: LeadMessage): Promise<void> {
+  const campaignId =
+    leadStepId === null ? null : await repositories.leadStep.saveBounce(leadStepId, new Date());
+
+  if (campaignId !== null) {
+    await reportFailure("sequence_bounced", async () => moveOnIfRunning(campaignId), {
+      campaignId,
+    });
   }
 }
 
@@ -75,7 +110,7 @@ export async function checkUnanswered(
   sequence: RunningSequence,
   account: AccountAtUnipile,
 ): Promise<void> {
-  const unanswered = await repositories.leadStep.listUnanswered({
+  const unanswered = await repositories.leadStep.listUnansweredInvitations({
     before: new Date(),
     campaignId: sequence.campaignId,
     limit: sequenceConstants.answersReadPerRun,

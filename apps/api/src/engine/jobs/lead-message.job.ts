@@ -4,16 +4,16 @@ import {
   LeadMessageState,
   MessageChannel,
   repositories,
-  type SendingAccount,
 } from "@huglead/db";
-import { derivedUuid } from "../../lib/idempotency.js";
 import type { EngineMessageOf } from "../messages.js";
 import { type Outcome, recordOutcome } from "../outcomes.js";
 import { reportFailure } from "../report-failure.js";
-import { momentAfter } from "../sending/conversation.js";
+import { momentAfter, receivedIdOf } from "../sending/conversation.js";
 import { accountOf, lookFor, settleByLooking } from "../sending/look-up.js";
-import { bareMessageId, isSameAddress } from "../sending/mail-identity.js";
-import { recordSent, settleSent, takeBackSent } from "../sending/settle-sent.js";
+import { bareMessageId, isSameAddress, messageIdForms } from "../sending/mail-identity.js";
+import { reachedLeadOf } from "../sending/reached-lead.js";
+import { isContact, recordSent, settleSent, takeBackSent } from "../sending/settle-sent.js";
+import { takeBounce, takeReply } from "../sequences/answers.js";
 import { isFolderOfOwnMail } from "../vendors/unipile-email.js";
 
 type ReceivedJob = EngineMessageOf<"message.received">;
@@ -36,7 +36,7 @@ export async function lookForMessageJob({
   const message = await messageOf(pressed);
 
   if (message?.state === LeadMessageState.sent) {
-    if (message.kind === LeadMessageKind.first && message.recordedAt === null) {
+    if (isContact(message) && message.recordedAt === null) {
       await recordSent(message);
     }
   } else if (
@@ -63,22 +63,28 @@ export async function messageBouncedJob({
   await repositories.leadMessage.markBounced({ id, pressId }, failure);
   const message = await messageOf({ leadMessageId: id, pressId });
 
-  if (message !== null && message.recordedAt !== null) {
+  if (message === null) {
+    return;
+  }
+
+  if (message.recordedAt !== null) {
     await takeBackSent(message);
     await repositories.leadMessage.forgetRecorded(message);
   }
+
+  await takeBounce(message);
 }
 
-function receivedIdOf(
-  { id }: Pick<SendingAccount, "id">,
-  { date, messageId, sentFrom, text, unipileMessageId }: ReceivedJob["message"],
-): string {
-  const mailId =
-    messageId === null
-      ? (unipileMessageId ?? JSON.stringify([date, sentFrom, text]))
-      : bareMessageId(messageId);
-
-  return derivedUuid(`received:${id}`, mailId);
+function providerIdOf({
+  date,
+  messageId,
+  sentFrom,
+  text,
+  unipileMessageId,
+}: ReceivedJob["message"]): string {
+  return messageId === null
+    ? (unipileMessageId ?? JSON.stringify([date, sentFrom, text]))
+    : bareMessageId(messageId);
 }
 
 async function isOwnMail(
@@ -113,57 +119,137 @@ function sentBefore({
     return { isSentUnknown: true };
   }
 
-  return { channel, ...(kind === LeadMessageKind.first && { sentText: text }) };
+  return { channel, ...(kind !== LeadMessageKind.answer && { sentText: text }) };
 }
 
-export async function messageReceivedJob(job: ReceivedJob): Promise<void> {
-  const { leadMessageId, message } = job;
-  const answered = await repositories.leadMessage.findById(leadMessageId);
-  const account = answered?.sendingAccount;
+type Receiver = NonNullable<LeadMessage["sendingAccount"]> & { unipileAccountId: string };
 
-  if (!answered || !account?.unipileAccountId || account.removedAt !== null) {
-    return;
+interface Receipt {
+  account: Receiver;
+  answered: LeadMessage | null;
+}
+
+/** Which account got the message, and what of ours it answers. */
+async function receiptOf({ leadMessageId, reached }: ReceivedJob): Promise<Receipt | null> {
+  const answered =
+    leadMessageId === null ? null : await repositories.leadMessage.findById(leadMessageId);
+  const account = reached
+    ? await repositories.sendingAccount.findById(reached.sendingAccountId)
+    : (answered?.sendingAccount ?? null);
+
+  return account?.unipileAccountId == null || account.removedAt !== null
+    ? null
+    : { account: { ...account, unipileAccountId: account.unipileAccountId }, answered };
+}
+
+type LeadOfMessage = Pick<LeadMessage, "channel" | "leadId" | "organizationId">;
+
+/** Looks again who it is from, as their sequence may have ended since the message arrived. */
+async function leadOf(
+  { reached }: ReceivedJob,
+  { account: { unipileAccountId }, answered }: Receipt,
+  writtenAt: Date,
+): Promise<LeadOfMessage | null> {
+  if (!reached) {
+    return answered;
   }
 
-  const id = receivedIdOf(account, message);
+  const lead = await reachedLeadOf(reached.from, { unipileAccountId, writtenAt });
+  return lead === null ? null : { ...lead, channel: reached.channel };
+}
 
-  if ((await repositories.leadMessage.findById(id)) !== null) {
-    if (message.unipileMessageId !== null) {
-      await repositories.leadMessage.saveMovedId(id, message.unipileMessageId);
-    }
+/** Whether the account that the member had connected before got the same message already. */
+async function hasArrivedBefore(
+  lead: Pick<LeadMessage, "leadId" | "organizationId">,
+  { messageId, unipileMessageId }: ReceivedJob["message"],
+): Promise<boolean> {
+  const forms = messageIdForms(messageId);
+  const conversation = await repositories.leadMessage.listByLead(lead);
 
-    return;
+  return conversation.some(
+    (one) =>
+      (one.messageId !== null && forms.includes(one.messageId)) ||
+      (one.unipileMessageId !== null && one.unipileMessageId === unipileMessageId),
+  );
+}
+
+/** Resolves to `null` when nobody may keep the message. */
+async function store(
+  id: string,
+  job: ReceivedJob,
+  receipt: Receipt,
+  writtenAt: Date,
+): Promise<LeadMessage | null> {
+  const { leadMessage } = repositories;
+  const { account, answered } = receipt;
+  const { message, reached } = job;
+  const lead = await leadOf(job, receipt, writtenAt);
+  const isFromLead = answered === null || isSameAddress(message.sentFrom, answered.sendTo);
+
+  if (
+    lead === null ||
+    (await isOwnMail(account.unipileAccountId, job, isFromLead)) ||
+    (reached && (await hasArrivedBefore(lead, message)))
+  ) {
+    return null;
   }
 
-  const isFromLead = isSameAddress(message.sentFrom, answered.sendTo);
+  const { channel, leadId, organizationId } = lead;
 
-  if (await isOwnMail(account.unipileAccountId, job, isFromLead)) {
-    return;
-  }
-
-  const { channel, leadId, organizationId } = answered;
-
-  if (channel !== MessageChannel.direct) {
+  if (answered !== null && channel !== MessageChannel.direct) {
     await settleSent(answered, answered);
   }
 
-  if (!message.isAutomatic) {
+  await leadMessage.saveReceived({
+    ...message,
+    channel,
+    id,
+    leadId,
+    occurredAt: momentAfter(await leadMessage.listByLead(lead), writtenAt),
+    organizationId,
+    sendingAccountId: account.id,
+  });
+
+  return leadMessage.findById(id);
+}
+
+/**
+ * Keeps a message before anything else happens because of it: a reply ends sequences, and then a
+ * second try of the same job couldn't tell any more whether the message may be kept.
+ */
+export async function messageReceivedJob(job: ReceivedJob): Promise<void> {
+  const { date, isAutomatic, unipileMessageId } = job.message;
+  const { leadMessage } = repositories;
+  const receipt = await receiptOf(job);
+
+  if (receipt === null) {
+    return;
+  }
+
+  const id = receivedIdOf(receipt.account, providerIdOf(job.message));
+  const known = await leadMessage.findById(id);
+
+  if (known !== null && unipileMessageId !== null) {
+    await leadMessage.saveMovedId(id, unipileMessageId);
+  }
+
+  const writtenAt = date === null ? new Date() : new Date(date);
+  const received = known ?? (await store(id, job, receipt, writtenAt));
+
+  if (received === null || received.recordedAt !== null) {
+    return;
+  }
+
+  if (!isAutomatic) {
+    const { answered } = receipt;
+    const { channel, leadId, organizationId } = received;
+    await takeReply({ channel, leadId, leadStepId: answered?.leadStepId ?? null }, writtenAt);
     await recordOutcome(organizationId, {
-      ...sentBefore(answered),
+      ...(answered === null ? { isSentUnknown: true } : sentBefore(answered)),
       leadId,
       outcome: "replied",
     });
   }
 
-  const { date, ...kept } = message;
-  const conversation = await repositories.leadMessage.listByLead(answered);
-  await repositories.leadMessage.saveReceived({
-    ...kept,
-    channel,
-    id,
-    leadId,
-    occurredAt: momentAfter(conversation, date === null ? new Date() : new Date(date)),
-    organizationId,
-    sendingAccountId: account.id,
-  });
+  await leadMessage.markRecorded(received, new Date());
 }

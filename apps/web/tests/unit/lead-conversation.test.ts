@@ -116,6 +116,14 @@ describe("what was said", () => {
     expect(viewOf([{ ...THEIRS, ...message }])?.entries[0]?.title).toBe(title);
   });
 
+  it("knows the lead's address from a sequence's email too", () => {
+    const messages = [{ ...FIRST, kind: "step" as const }, THEIRS];
+    const view = viewOf([], { conversation: conversationFixture(messages, [CALLER]) });
+
+    expect(view?.entries).toMatchObject([{ id: "theirs", title: "Robin replied" }]);
+    expect(view?.box).toMatchObject({ recipient: null });
+  });
+
   it.each<[LeadAnsweringDto, string]>([
     [{ by: "teammate", channel: "email", name: "Noor Example" }, "Noor Example replied"],
     [{ by: "nobody", channel: "email" }, "Reply sent"],

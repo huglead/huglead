@@ -7,7 +7,7 @@ import {
 } from "@huglead/db";
 import { time } from "@huglead/shared/constants";
 import type { SequenceDto, SequenceStep } from "@huglead/shared/dtos";
-import { randomUUID } from "node:crypto";
+import { randomInt } from "node:crypto";
 import { vi } from "vitest";
 import { env } from "../../src/env.js";
 import { sequenceService, unipileWebhookService } from "../../src/services/index.js";
@@ -116,7 +116,8 @@ export async function bringLead(
   change: Parameters<typeof seedLinkedinLead>[2] = {},
 ): Promise<LinkedinLead> {
   const to = await seedLinkedinLead(unipile, organization, change);
-  unipile.posts.publish(`activity:${randomUUID()}`, { authorId: to.person.id });
+  const postId = `activity:${String(randomInt(1, 2 ** 47))}`;
+  unipile.posts.publish(postId, { authorId: to.person.id });
 
   return to;
 }
@@ -129,23 +130,6 @@ export async function startSequence(
   await sequenceService.change({ ...campaign, steps: [...steps], version: 1 });
 
   return sequenceService.start({ ...campaign, timeZone: "Europe/Berlin", version: 2 });
-}
-
-/** Starts steps with words too, which nobody can start before their words can be written. */
-export async function startWithWords(
-  { campaign }: Pick<SequenceWorld, "campaign">,
-  steps: readonly SequenceStep[],
-): Promise<void> {
-  const { campaignId, userId: senderId } = campaign;
-  await sequenceService.pick({ ...campaign, template: "blank", version: 0 });
-  await sequenceService.change({ ...campaign, steps: [...steps], version: 1 });
-  await repositories.campaignSequence.start({
-    campaignId,
-    senderId,
-    startedAt: new Date(),
-    timeZone: "Europe/Berlin",
-    version: 2,
-  });
 }
 
 export async function switchSequence(

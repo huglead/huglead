@@ -1,6 +1,10 @@
 import { BuyingEvent, type CampaignIds } from "@huglead/db";
 import { ProductSchema } from "@huglead/shared/dtos";
-import { ContentNetworkSchema, LeadMessageFailureSchema } from "@huglead/storage-values";
+import {
+  ContentNetworkSchema,
+  LeadMessageFailureSchema,
+  MessageChannelSchema,
+} from "@huglead/storage-values";
 import * as z from "zod";
 import { profileConstants } from "./profile/constants.js";
 
@@ -158,7 +162,20 @@ export const EngineMessageSchema = z.discriminatedUnion("type", [
   }),
   z.object({
     type: z.literal("message.received"),
-    leadMessageId: IdSchema,
+    /** What it answers, or `null` when it only comes from somebody whom a sequence reached. */
+    leadMessageId: IdSchema.nullable(),
+    /** Who got it from whom, unless the account that got it sent what it answers. */
+    reached: z
+      .object({
+        channel: MessageChannelSchema,
+        from: z.union([
+          z.object({ emailAddress: IdSchema }),
+          z.object({ leadId: IdSchema }),
+          z.object({ personId: IdSchema }),
+        ]),
+        sendingAccountId: IdSchema,
+      })
+      .nullish(),
     folderIds: z.array(z.string()),
     message: z.object({
       attachmentCount: z.int().nonnegative(),

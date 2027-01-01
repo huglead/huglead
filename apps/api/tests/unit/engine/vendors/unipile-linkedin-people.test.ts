@@ -103,14 +103,22 @@ describe("askToConnect", () => {
     const timeout = vi.spyOn(AbortSignal, "timeout");
     answer(() => new Response("{}", { status: httpStatus.CREATED }));
 
-    await expect(askToConnect("acc_1", "p_1")).resolves.toBeUndefined();
+    await expect(askToConnect("acc_1", "p_1", "")).resolves.toBeUndefined();
     expect(timeout).toHaveBeenCalledExactlyOnceWith(time.THIRTY_SECONDS);
+    await expect(requests[0]?.json()).resolves.toEqual({ user_id: "p_1" });
     timeout.mockRestore();
+  });
+
+  it("sends the note with it", async () => {
+    answer(() => new Response("{}", { status: httpStatus.CREATED }));
+
+    await askToConnect("acc_1", "p_1", "Hi Odalys");
+    await expect(requests[0]?.json()).resolves.toEqual({ message: "Hi Odalys", user_id: "p_1" });
   });
 
   it("takes no other success for an answer", async () => {
     answer(() => Response.json({ object: "RelationRequest" }));
-    await expect(askToConnect("acc_1", "p_1")).rejects.toMatchObject({ type: null });
+    await expect(askToConnect("acc_1", "p_1", "")).rejects.toMatchObject({ type: null });
   });
 });
 
@@ -164,6 +172,21 @@ describe("requestRefusalOf", () => {
     ],
     ["provider/conflict", "Something else", null],
     ["provider/usage_limit_reached", "", "limit_reached"],
+    [
+      "provider/usage_limit_reached",
+      "You have reached the limit for relation requests.",
+      "limit_reached",
+    ],
+    [
+      "provider/usage_limit_reached",
+      "You have reached the limit for custom messages.",
+      "note_refused",
+    ],
+    [
+      "provider/invalid_parameters",
+      "You have reached the maximum number of characters for the custom message.",
+      "note_refused",
+    ],
     ["provider/unprocessable_entity", "… in the past 3 weeks.", "asked_recently"],
     ["provider/unprocessable_entity", "", null],
     ["provider/forbidden", "in the past 3 weeks", null],
