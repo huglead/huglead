@@ -1,4 +1,4 @@
-import type { ContentNetwork } from "@huglead/storage-values";
+import type { ContentNetwork, ContentSendState } from "@huglead/storage-values";
 import { type ContentVersion as ContentVersionRow, Prisma } from "@prisma/client";
 import { toD1Date } from "../d1-columns.js";
 import type { ContentPost } from "./content-post.repository.js";
@@ -42,6 +42,7 @@ export interface ListUnconfirmedInput {
   after: string;
   limit: number;
   sendingBefore: Date;
+  state: Extract<ContentSendState, "sending" | "unsure">;
 }
 
 export interface ListLeftoverInput {
@@ -189,7 +190,13 @@ export class ContentVersionRepository {
     where: Pick<ContentVersion, "id"> | { adaptlyPostId: string },
     tx: ContentVersionRepositoryParams = this.prisma,
   ): Promise<ContentVersionWithPost | null> {
-    return tx.contentVersion.findFirst({ where, include: { post: { include: { story: true } } } });
+    return tx.contentVersion.findFirst({
+      where:
+        "adaptlyPostId" in where
+          ? { OR: [where, { oldPosts: { some: { id: where.adaptlyPostId } } }] }
+          : where,
+      include: { post: { include: { story: true } } },
+    });
   }
 
   public async includeNetworks(
@@ -274,11 +281,11 @@ export class ContentVersionRepository {
   }
 
   public async listUnconfirmed(
-    { after, limit, sendingBefore }: ListUnconfirmedInput,
+    { after, limit, sendingBefore, state }: ListUnconfirmedInput,
     tx: ContentVersionRepositoryParams = this.prisma,
   ): Promise<ContentVersion[]> {
     return tx.contentVersion.findMany({
-      where: { id: { gt: after }, sendingSince: { lt: sendingBefore }, state: "sending" },
+      where: { id: { gt: after }, sendingSince: { lt: sendingBefore }, state },
       orderBy: [{ id: "asc" }],
       take: limit,
     });

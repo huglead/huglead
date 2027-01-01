@@ -46,8 +46,10 @@ function coloursOf({ name, theme }: StillPicture): readonly string[] {
   return name === "morning" ? COLOURS.dark.gold : COLOURS.dark[name];
 }
 
-export function washOf(picture: StillPicture): string {
-  return `linear-gradient(${coloursOf(picture).join(", ")})`;
+export function washOf(picture: StillPicture, topHeldTo = 0): string {
+  const [top, ...rest] = coloursOf(picture);
+
+  return `linear-gradient(${[`${top} ${topHeldTo}px`, ...rest].join(", ")})`;
 }
 
 export function washFor(step: SceneStep, theme: SceneTheme): StillPicture {

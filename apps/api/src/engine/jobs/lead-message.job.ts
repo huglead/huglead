@@ -70,7 +70,12 @@ export async function messageBouncedJob({
 }
 
 function receivedIdOf(
-  { id }: Pick<SendingAccount, "id">,
+  {
+    id,
+    organizationId,
+    providerUserId = null,
+  }: Partial<Pick<SendingAccount, "organizationId" | "providerUserId">> &
+    Pick<SendingAccount, "id">,
   { date, messageId, sentFrom, text, unipileMessageId }: ReceivedJob["message"],
 ): string {
   const mailId =
@@ -78,7 +83,9 @@ function receivedIdOf(
       ? (unipileMessageId ?? JSON.stringify([date, sentFrom, text]))
       : bareMessageId(messageId);
 
-  return derivedUuid(`received:${id}`, mailId);
+  const receiver = providerUserId === null ? id : JSON.stringify([organizationId, providerUserId]);
+
+  return derivedUuid(`received:${receiver}`, mailId);
 }
 
 async function isOwnMail(
@@ -119,12 +126,12 @@ function sentBefore({
 async function answeredOf({ answered, leadMessageId }: ReceivedJob) {
   const stored = await repositories.leadMessage.findById(leadMessageId);
 
-  if (stored !== null || answered === undefined) {
+  if (answered === undefined) {
     return stored && { ...stored, account: stored.sendingAccount, stored };
   }
 
   const account = await repositories.sendingAccount.findById(answered.accountId);
-  return { ...answered, account, channel: MessageChannel.email, stored };
+  return { ...answered, channel: MessageChannel.email, ...stored, account, stored };
 }
 
 export async function messageReceivedJob(job: ReceivedJob): Promise<void> {
@@ -138,8 +145,10 @@ export async function messageReceivedJob(job: ReceivedJob): Promise<void> {
 
   const id = receivedIdOf(account, message);
 
-  if ((await repositories.leadMessage.findById(id)) !== null) {
-    if (message.unipileMessageId !== null) {
+  const known = await repositories.leadMessage.findById(id);
+
+  if (known !== null) {
+    if (message.unipileMessageId !== null && known.sendingAccountId === account.id) {
       await repositories.leadMessage.saveMovedId(id, message.unipileMessageId);
     }
 

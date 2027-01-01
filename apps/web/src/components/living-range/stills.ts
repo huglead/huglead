@@ -9,7 +9,8 @@ const FILL = { height: "100%", inset: "0", position: "absolute", width: "100%" }
 
 const ARRIVAL_FADE_MS = 700;
 
-const TOP_FADE = "linear-gradient(transparent, black 10%)";
+const FADED_TOP = 0.1;
+const TOP_FADE = `linear-gradient(transparent, black ${100 * FADED_TOP}%)`;
 
 export type StillFile =
   `dark-${Exclude<StillName, "morning">}-${StillShape}` | `light-${StillName}-${StillShape}`;
@@ -250,18 +251,21 @@ export class StillLayer {
     const region = stillRegions[shape];
     const scale = width / view[2];
     const file = stillFileFor(picture, this.size);
+    const top = (region[1] - view[1]) * scale;
+    const tallness = region[3] * scale;
+    const solidFrom = shape === "portrait" ? Math.max(0, top + FADED_TOP * tallness) : 0;
 
     Object.assign(element.style, {
-      backgroundImage: washOf(picture),
+      backgroundImage: washOf(picture, solidFrom),
       backgroundRepeat: "no-repeat",
       backgroundSize: `${width}px ${height}px`,
     });
     Object.assign(image.style, {
       backgroundImage: this.isHere(picture) ? `url("${this.urls[file]}")` : "none",
-      height: `${region[3] * scale}px`,
+      height: `${tallness}px`,
       left: `${(region[0] - view[0]) * scale}px`,
       maskImage: shape === "portrait" ? TOP_FADE : "none",
-      top: `${(region[1] - view[1]) * scale}px`,
+      top: `${top}px`,
       width: `${region[2] * scale}px`,
     });
   }

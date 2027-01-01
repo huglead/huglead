@@ -160,8 +160,9 @@ interface ChatWriter {
 }
 
 interface ListBounceableInput {
+  account: AccountIdentity;
   messageIds: readonly string[];
-  unipileAccountId: string;
+  organizationId: string;
   withoutIdSince: Date;
 }
 
@@ -218,6 +219,26 @@ const {
   unchecked,
   unconfirmed,
 } = LeadMessageState;
+
+const isTakenOver = Prisma.sql`(
+  m."providerUserId" = a."providerUserId"
+  AND NOT EXISTS (
+    SELECT 1 FROM "sending_account" o
+    WHERE o."organizationId" = a."organizationId"
+      AND o."connectedAt" IS NOT NULL
+      AND (
+        o."id" = m."sendingAccountId"
+        OR (o."providerUserId" = a."providerUserId" AND o."id" < a."id")
+      )
+  )
+)`;
+
+function isFromMailboxOf({
+  id: sendingAccountId,
+  providerUserId,
+}: AccountIdentity): Prisma.LeadMessageWhereInput {
+  return { OR: [{ sendingAccountId }, ...(providerUserId === null ? [] : [{ providerUserId }])] };
+}
 
 function mayUseAccount({ organizationId, sendingAccountId, userId }: ClaimedMessage) {
   return Prisma.sql`
@@ -545,13 +566,12 @@ export class LeadMessageRepository {
     { account, messageIds, unipileMessageId }: HeldIds,
     tx: LeadMessageRepositoryParams = this.prisma,
   ): Promise<boolean> {
-    const { id: sendingAccountId, providerUserId } = account;
     const holders = await tx.leadMessage.count({
       where: {
         id: { not: id },
         organizationId,
         AND: [
-          { OR: [{ sendingAccountId }, ...(providerUserId === null ? [] : [{ providerUserId }])] },
+          isFromMailboxOf(account),
           {
             OR: [
               { messageId: { in: [...messageIds] } },
@@ -680,7 +700,8 @@ export class LeadMessageRepository {
           m."sendTo", m."sentFrom", m."subject", m."threadId", a."id" AS "accountId",
           a."name" AS "accountName", a."providerUserId" AS "accountUserId"
         FROM "sending_account" a
-        JOIN "lead_message" m ON m."sendingAccountId" = a."id"
+        JOIN "lead_message" m ON m."organizationId" = a."organizationId"
+          AND (m."sendingAccountId" = a."id" OR ${isTakenOver})
         WHERE a."unipileAccountId" = ${unipileAccountId}
           AND a."connectedAt" IS NOT NULL
           AND a."removedAt" IS NULL
@@ -701,18 +722,23 @@ export class LeadMessageRepository {
   }
 
   public async listBounceable(
-    { messageIds, unipileAccountId, withoutIdSince }: ListBounceableInput,
+    { account, messageIds, organizationId, withoutIdSince }: ListBounceableInput,
     tx: LeadMessageRepositoryParams = this.prisma,
   ): Promise<LeadMessage[]> {
     const messages = await tx.leadMessage.findMany({
       where: {
-        sendingAccount: { unipileAccountId },
-        OR: [
-          { messageId: { in: [...messageIds] }, state: { in: [bounced, ...MAY_BOUNCE] } },
+        organizationId,
+        AND: [
+          isFromMailboxOf(account),
           {
-            messageId: null,
-            occurredAt: { gte: withoutIdSince },
-            state: { in: MAY_BOUNCE },
+            OR: [
+              { messageId: { in: [...messageIds] }, state: { in: [bounced, ...MAY_BOUNCE] } },
+              {
+                messageId: null,
+                occurredAt: { gte: withoutIdSince },
+                state: { in: MAY_BOUNCE },
+              },
+            ],
           },
         ],
       },
