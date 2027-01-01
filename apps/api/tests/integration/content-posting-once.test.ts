@@ -80,6 +80,7 @@ const WAITS = [
   time.ONE_HOUR,
   time.ONE_DAY,
 ];
+const REPORTED_WITHIN_MS = 110 * time.ONE_SECOND;
 const { publishArrivesWithinMs } = engineConstants.contentPosting;
 
 let adaptlyPost: FakeAdaptlyPost;
@@ -567,7 +568,7 @@ afterAll(async () => {
   await prisma.$disconnect();
 });
 
-it("publishes a version at most once and loses no words a person wrote, whatever gets lost, repeated, late or pressed again", async () => {
+async function expectAnyStepsToHold(): Promise<void> {
   await fc.assert(
     fc.asyncProperty(
       fc.array(fc.tuple(stepName, fc.nat(5), fc.nat(5)), { maxLength: 40, size: "max" }),
@@ -588,6 +589,7 @@ it("publishes a version at most once and loses no words a person wrote, whatever
     ),
     {
       numRuns: 60,
+      plugins: [fc.interruptAfterTimeLimit(REPORTED_WITHIN_MS, { failOnInterrupt: true })],
       examples: [
         [
           [
@@ -739,4 +741,10 @@ it("publishes a version at most once and loses no words a person wrote, whatever
       ],
     },
   );
-}, 120_000);
+}
+
+it(
+  "publishes a version at most once and loses no words a person wrote, whatever gets lost, repeated, late or pressed again",
+  { retry: 0, timeout: time.TWO_MINUTES },
+  expectAnyStepsToHold,
+);
