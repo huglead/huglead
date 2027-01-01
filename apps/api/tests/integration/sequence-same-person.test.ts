@@ -1,6 +1,7 @@
-import { prisma } from "@huglead/db";
+import { LeadStatus, type Prisma, prisma } from "@huglead/db";
 import { time } from "@huglead/shared/constants";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { recordOutcome } from "../../src/engine/outcomes.js";
 import { leadMessageService } from "../../src/services/index.js";
 import { seenMessage } from "../helpers/lead-linkedin.js";
 import {
@@ -56,14 +57,16 @@ async function bringAsContact({ address, email, person }: TextLead): Promise<Tex
   return { address, email, lead, person };
 }
 
+async function change({ lead }: TextLead, data: Prisma.LeadUpdateInput): Promise<void> {
+  await prisma.lead.update({ where: { id: lead.id }, data });
+}
+
 async function bringOnX({ address, email, person }: TextLead): Promise<TextLead> {
   const { lead } = await bringLead(world);
-  await prisma.lead.update({
-    where: { id: lead.id },
-    data: { editedEmail: email, personKey: `https://x.com/${person.slug}` },
-  });
+  const onX = { address, email, lead, person };
+  await change(onX, { editedEmail: email, personKey: `https://x.com/${person.slug}` });
 
-  return { address, email, lead, person };
+  return onX;
 }
 
 beforeEach(async () => {
@@ -135,6 +138,23 @@ describe("one person behind two leads (integration)", () => {
         await startSequence(world, VISIT_AND_EMAILS);
       },
     ],
+    [
+      "were written to somewhere else",
+      async ({ lead: { id: leadId, organizationId } }: TextLead) => {
+        await recordOutcome(organizationId, { leadId, outcome: LeadStatus.contacted });
+        await startSequence(world, VISIT_AND_EMAILS);
+      },
+    ],
+    [
+      "were visited, when nobody knew their mailbox yet",
+      async (to: TextLead) => {
+        await change(to, { editedEmail: null });
+        await runSteps(world, VISIT_AND_EMAILS);
+        await passDays(world, 3, SIX_HOURS);
+        await expect(placeOf(to)).resolves.toMatchObject({ stepId: null });
+        await change(to, { editedEmail: to.email });
+      },
+    ],
   ])("gets no email through a lead that comes after they %s", async (_what, approach) => {
     const to = await bringTextLead(world);
     await approach(to);
@@ -145,6 +165,54 @@ describe("one person behind two leads (integration)", () => {
     await expect(placeOf(onX)).resolves.toMatchObject({ outcome: "stopped", stepId: null });
     expect(emailsTo(world, to)).toEqual([]);
     expect(emailsTo(world, somebody)).not.toEqual([]);
+  });
+
+  it.each([
+    ["visit", async (to: TextLead) => expect(actsOn(world, to.person)).toEqual(["visit"])],
+    ["answer", async (to: TextLead) => replyInChat(world, to)],
+  ])(
+    "gets no email after the %s on LinkedIn through a lead on X with that profile",
+    async (what, happen) => {
+      const to = await bringTextLead(world);
+      await change(to, { editedEmail: null });
+      const onX = await bringOnX(to);
+      await change(onX, { editedLinkedinUrl: to.address, status: LeadStatus.new });
+      await runSteps(world, VISIT_AND_EMAILS);
+      await change(onX, { status: LeadStatus.ready });
+      await letInForLater(onX);
+      await happen(to);
+
+      await expect(placeOf(onX)).resolves.toMatchObject({
+        outcome: what === "answer" ? "stopped" : null,
+      });
+      await passDays(world, 9, SIX_HOURS);
+      await expect(placeOf(onX)).resolves.toMatchObject({ outcome: "stopped", stepId: null });
+      expect(emailsTo(world, to)).toEqual([]);
+    },
+  );
+
+  it.each([
+    { known: {}, one: "a colleague", visits: 2 },
+    {
+      known: { slug: "ACoAAB_odalys" },
+      one: "a lead known by the link LinkedIn gives them",
+      visits: 1,
+    },
+  ])("gets $visits visit(s) with $one who has the same mailbox", async ({ known, visits }) => {
+    const leads = [await bringTextLead(world, known), await bringTextLead(world)];
+    const email = "hello@orbit.example";
+
+    for (const lead of leads) {
+      await change(lead, { editedEmail: email });
+    }
+
+    await runSteps(world, VISIT_AND_EMAILS);
+    expect(leads.flatMap(({ person }) => actsOn(world, person))).toHaveLength(visits);
+    await passDays(world, 9, SIX_HOURS);
+
+    const places = await Promise.all(leads.map(placeOf));
+    expect(places.map((place) => place?.outcome).toSorted()).toEqual(["quiet", "stopped"]);
+    expect(world.unipile.mailboxes.sentTo(email)).toHaveLength(2);
   });
 
   it.each([

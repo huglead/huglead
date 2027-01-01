@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  everyProfileOf,
   hasPerson,
   leadCompanyOf,
   leadPositionOf,
@@ -230,6 +231,26 @@ describe("who a lead is", () => {
       role: null,
     });
     expect(leadCompanyOf({ ...employed, editedCompany: "Quill" }, undefined)).toBe("Quill");
+  });
+
+  it("has the profiles of the person alone, and those somebody typed in place of the found ones", () => {
+    const { profileUrl: contactUrl, xUrl: contactOnX } = CONTACT;
+    const linked = { ...LEAD, contactPerson: CONTACT };
+    const memberUrl = "https://linkedin.com/in/ACoAAbCdEf";
+
+    expect(new Set(everyProfileOf(linked))).toEqual(
+      new Set([contactUrl, contactOnX, "https://x.com/robin_7", REDDIT]),
+    );
+    expect(new Set(everyProfileOf({ ...linked, personKey: memberUrl }))).toEqual(
+      new Set([contactUrl, memberUrl, contactOnX, "https://x.com/robin_7", REDDIT]),
+    );
+    expect(new Set(everyProfileOf({ ...linked, ...TYPED }))).toEqual(
+      new Set([TYPED.editedLinkedinUrl, TYPED.editedXUrl, REDDIT]),
+    );
+    expect(
+      new Set(everyProfileOf({ ...linked, personKey: "https://linkedin.com/in/sam" })),
+      "somebody else is behind it",
+    ).toEqual(new Set([contactUrl, contactOnX]));
   });
 
   it("knows a person from any detail, and none for a company", () => {

@@ -22,7 +22,7 @@ import * as z from "zod";
 import { D1DateSchema, decodeJsonColumn, toD1Date } from "../d1-columns.js";
 import { NEVER_SENT } from "./never-sent.js";
 import { campaignOfLeadSql } from "./of-campaign.js";
-import { isReachedElsewhere, type ReachableAddresses } from "./reached-elsewhere.js";
+import { isReachedElsewhere, type ReachablePerson } from "./reached-elsewhere.js";
 import { IdRowSchema, parseRawRows } from "./row-page.js";
 import {
   type AccountOwner,
@@ -151,7 +151,7 @@ interface StepClaim extends Pick<LeadStep, "id" | "personAddress" | "postId"> {
   claimedAt: Date;
   handsFreeSince: Date;
   leadStatuses: readonly LeadStatus[];
-  person: ReachableAddresses;
+  person: ReachablePerson;
   sendingAccountId: string;
   text: ClaimedText | null;
 }

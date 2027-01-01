@@ -10,7 +10,7 @@ import {
   LeadStepState,
   type LeadWithContext,
   MessageChannel,
-  type ReachableAddresses,
+  type ReachablePerson,
   repositories,
   type RunningSequence,
   SendingAccountKind,
@@ -29,7 +29,7 @@ export interface StepTask {
   account: AccountAtUnipile;
   entry: SequenceEntry;
   lead: LeadWithContext;
-  person: ReachableAddresses;
+  person: ReachablePerson;
   personAddress: string | null;
   product: CampaignProduct;
   sequence: RunningSequence;

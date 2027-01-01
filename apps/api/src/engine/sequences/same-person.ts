@@ -1,86 +1,96 @@
 import {
   type LeadWithContext,
-  type ReachableAddresses,
+  type ReachablePerson,
   repositories,
   SendingAccountKind,
 } from "@huglead/db";
+import { linkedinMember } from "@huglead/shared/utils";
+import { everyProfileOf, shownPersonOf } from "../lead-facts.js";
+import { isReadableLinkedIn } from "../person.js";
+import { profileAddressOf } from "../sending/connections.js";
 import { addressKey } from "../sending/mail-identity.js";
 import { addressOf } from "./step-task.js";
 
-interface OwnLead {
+type KnownLead = Omit<ReachablePerson, "others">;
+
+interface RepliedLead {
   leadId: string;
   organizationId: string;
 }
 
-interface PersonAddresses {
-  emails: string[];
-  links: string[];
+function linkedinOf(lead: LeadWithContext): string | null {
+  const { linkedinUrl } = shownPersonOf(lead);
+  return linkedinUrl !== null && linkedinMember(linkedinUrl) !== null ? linkedinUrl : null;
 }
 
-export function addressesOf(lead: LeadWithContext): ReachableAddresses {
+function knownLeadOf(lead: LeadWithContext): KnownLead {
   const email = addressOf(lead, SendingAccountKind.email);
+  const emailAddress = email === null ? null : addressKey(email);
+  const profileAddress = profileAddressOf(lead) ?? linkedinOf(lead);
+  const addresses = [emailAddress, profileAddress, ...everyProfileOf(lead)];
 
   return {
-    emailAddress: email === null ? null : addressKey(email),
-    profileAddress: addressOf(lead, SendingAccountKind.linkedin),
+    addresses: [...new Set(addresses.filter((address) => address !== null))],
+    emailAddress,
+    leadId: lead.id,
+    profileAddress,
   };
 }
 
-function personAt(addresses: readonly (string | null)[]): PersonAddresses {
-  const links = addresses.filter((address) => address !== null);
-  return { emails: links.map(addressKey), links };
+function areComparable(one: string | null, other: string | null): boolean {
+  return one !== null && other !== null && isReadableLinkedIn(one) === isReadableLinkedIn(other);
 }
 
-async function leadsAt(
-  { emails, links }: PersonAddresses,
-  leadIds: readonly string[],
-  organizationId: string,
-): Promise<string[]> {
-  const leads = await repositories.lead.listByIds(leadIds, organizationId);
+function isSamePerson(one: KnownLead, other: KnownLead): boolean {
+  const shared = one.addresses.filter((address) => other.addresses.includes(address));
+  const areColleagues = areComparable(one.profileAddress, other.profileAddress);
 
-  return leads.flatMap((lead) => {
-    const { emailAddress, profileAddress } = addressesOf(lead);
-    const isTheirs =
-      (emailAddress !== null && emails.includes(emailAddress)) ||
-      (profileAddress !== null && links.includes(profileAddress));
+  return shared.some((address) => address !== one.emailAddress || !areColleagues);
+}
 
-    return isTheirs ? [lead.id] : [];
-  });
+function personAt(addresses: readonly string[]) {
+  return { emails: addresses.map(addressKey), links: addresses };
+}
+
+async function knownLeadsOf(ids: readonly string[], organizationId: string): Promise<KnownLead[]> {
+  return (await repositories.lead.listByIds(ids, organizationId)).map(knownLeadOf);
+}
+
+export async function personOf(lead: LeadWithContext): Promise<ReachablePerson> {
+  const { id: leadId, organizationId } = lead;
+  const own = knownLeadOf(lead);
+  const maybeReached = await repositories.sequenceLead.listMaybeReached(
+    { leadId, organizationId },
+    personAt(own.addresses),
+  );
+  const others = (await knownLeadsOf(maybeReached, organizationId)).filter((other) =>
+    isSamePerson(own, other),
+  );
+
+  return { ...own, others };
 }
 
 export async function stopOtherLeadsOf(
-  replied: OwnLead,
+  replied: RepliedLead,
   usedAddresses: readonly string[],
 ): Promise<void> {
   const { leadId, organizationId } = replied;
-  const own = await repositories.lead.listByIds([leadId], organizationId);
-  const known = own.flatMap((lead) => Object.values(addressesOf(lead)));
-  const person = personAt([...usedAddresses, ...known]);
-  const others = await repositories.sequenceLead.listOfPerson(replied, person);
+  const { sequenceLead } = repositories;
+  const own = await knownLeadsOf([leadId], organizationId);
+  const { emails, links } = personAt(usedAddresses);
+  const used = new Set([...emails, ...links]);
+  const listed = await sequenceLead.listOfPerson(
+    replied,
+    personAt([...usedAddresses, ...own.flatMap(({ addresses }) => addresses)]),
+  );
+  const others = (await knownLeadsOf(listed, organizationId)).filter(
+    (other) =>
+      other.addresses.some((address) => used.has(address)) ||
+      own.some((lead) => isSamePerson(lead, other)),
+  );
 
-  await repositories.sequenceLead.stopLeads(
-    await leadsAt(person, others, organizationId),
+  await sequenceLead.stopLeads(
+    others.map((other) => other.leadId),
     new Date(),
   );
-}
-
-async function isApproachedElsewhere(own: OwnLead, known: ReachableAddresses): Promise<boolean> {
-  const person = personAt(Object.values(known));
-  const others = await repositories.sequenceLead.listApproachedOfPerson(own, person);
-
-  return (await leadsAt(person, others, own.organizationId)).length > 0;
-}
-
-export async function stopReachedElsewhere(
-  { id: leadId, organizationId }: LeadWithContext,
-  person: ReachableAddresses,
-): Promise<boolean> {
-  const { sequenceLead } = repositories;
-
-  if (await isApproachedElsewhere({ leadId, organizationId }, person)) {
-    await sequenceLead.stopLeads([leadId], new Date());
-    return true;
-  }
-
-  return sequenceLead.stopReachedElsewhere({ leadId, person }, new Date());
 }

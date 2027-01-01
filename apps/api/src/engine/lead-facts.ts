@@ -14,7 +14,13 @@ import { plainBio } from "./enrichment/bio.js";
 import { companiesOf, jobHeadlineOf, knownCompanyOf } from "./enrichment/company.js";
 import { type Employer, isJobAt } from "./enrichment/current-job.js";
 import { statedEmployer, statedJobTitle } from "./grading/headline-jobs.js";
-import { canonicalProfileUrl, isLinkedInPerson, isReadableLinkedIn, isXPerson } from "./person.js";
+import {
+  canonicalProfileUrl,
+  isLinkedInPerson,
+  isReadableLinkedIn,
+  isRedditPerson,
+  isXPerson,
+} from "./person.js";
 import { sourceNames } from "./source-names.js";
 import { isSameCompanyName } from "./targeting/company-name.js";
 import { cleanUntrustedField } from "./untrusted-text.js";
@@ -199,6 +205,18 @@ export function shownPersonOf(lead: ContactLead): ShownPerson {
     name: editedName ?? contactPerson?.name ?? person?.name ?? null,
     xUrl: editedXUrl ?? [...found, ...contact].find(isXPerson) ?? null,
   };
+}
+
+export function everyProfileOf(lead: ContactLead): string[] {
+  const { editedLinkedinUrl, editedXUrl } = lead;
+  const { contact, found } = knownAddressesOf(lead);
+  const urls = isSomeoneElse(lead) ? contact : [...contact, ...found];
+
+  return [
+    ...(editedLinkedinUrl === null ? urls.filter(isLinkedInPerson) : [editedLinkedinUrl]),
+    ...(editedXUrl === null ? urls.filter(isXPerson) : [editedXUrl]),
+    ...urls.filter(isRedditPerson),
+  ];
 }
 
 type EmployedLead = ContactLead & Omit<Parameters<typeof knownCompanyOf>[0], "person">;

@@ -20,12 +20,13 @@ import { findCampaignOfOrganization } from "../campaign-product.js";
 import { enqueue } from "../enqueue.js";
 import { deleteIfRemoved } from "../person.js";
 import { reportFailure } from "../report-failure.js";
+import { profileAddressOf } from "../sending/connections.js";
 import { type AccountAtProvider, ownerOf } from "../sending/daily-limit.js";
 import { listLeftOut } from "../targeting/stop-left-out.js";
 import { targetingSessionStart } from "../targeting/targeting-claims.js";
 import { advance } from "./advance.js";
 import { sequenceConstants } from "./constants.js";
-import { addressesOf, stopReachedElsewhere } from "./same-person.js";
+import { personOf } from "./same-person.js";
 import { prepareStep } from "./step-actions.js";
 import { type ReadyStep, type StepTask, waitingUntil } from "./step-task.js";
 
@@ -155,8 +156,8 @@ async function taskOf(sequence: RunningSequence, step: LeadStep): Promise<StepTa
   const saysWho =
     kind === SendingAccountKind.linkedin ||
     !(await repositories.leadStep.hasReached({ leadId: lead.id, senderId: userId }));
-  const person = addressesOf(lead);
-  const personAddress = saysWho ? person.profileAddress : null;
+  const person = await personOf(lead);
+  const personAddress = saysWho ? profileAddressOf(lead) : null;
 
   return { account, entry, lead, person, personAddress, product, sequence, step };
 }
@@ -165,7 +166,8 @@ export function paceKeyOf(account: AccountAtProvider): string {
   return `sequence:pace:${ownerOf(account)}`;
 }
 
-async function isToRemoved({ person: { profileAddress } }: StepTask): Promise<boolean> {
+async function isToRemoved({ lead }: StepTask): Promise<boolean> {
+  const profileAddress = profileAddressOf(lead);
   return profileAddress !== null && (await deleteIfRemoved(profileAddress));
 }
 
@@ -173,7 +175,7 @@ async function isLeftAlone({ lead, person, product, step }: StepTask): Promise<b
   const leftOut = await listLeftOut([lead], product);
 
   if (leftOut.length === 0) {
-    return stopReachedElsewhere(lead, person);
+    return repositories.sequenceLead.stopReachedElsewhere(person, new Date());
   }
 
   if ((await targetingSessionStart(product.campaignId)) === null) {
