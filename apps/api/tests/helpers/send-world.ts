@@ -252,14 +252,25 @@ const LOST_UNDER_A_NUMBER_THAT_IS_GONE: readonly SendStep[] = [
   },
 ];
 
+export const lostThenMarkedSent: readonly SendStep[] = [
+  { ...plainStep, press: { ...PLAIN_PRESS, result: { answer: "cut off", copy: "late" } } },
+  {
+    ...plainStep,
+    event: { tab: 0, type: "check" },
+    isLookFailing: true,
+    minutes: 20,
+    press: null,
+  },
+  { ...plainStep, event: { tab: 0, type: "mark sent" }, press: null },
+];
+
+const stepsAfter = (start: readonly SendStep[]) =>
+  fc.array(stepArbitrary, { maxLength: 4, minLength: 2 }).map((steps) => [...start, ...steps]);
+
 const anyStepsArbitrary = fc.oneof(
   { arbitrary: fc.array(stepArbitrary, { maxLength: 7, minLength: 5 }), weight: 4 },
-  {
-    arbitrary: fc
-      .array(stepArbitrary, { maxLength: 4, minLength: 2 })
-      .map((steps) => [...LOST_UNDER_A_NUMBER_THAT_IS_GONE, ...steps]),
-    weight: 1,
-  },
+  { arbitrary: stepsAfter(LOST_UNDER_A_NUMBER_THAT_IS_GONE), weight: 1 },
+  { arbitrary: stepsAfter(lostThenMarkedSent), weight: 1 },
 );
 
 const LOST = { answer: "cut off", copy: "late" } as const;
@@ -318,6 +329,11 @@ interface Provided {
 }
 
 type ShowCopy = (isDatedNow: boolean) => void;
+
+interface Bounce {
+  accountId: string;
+  email: object;
+}
 
 interface Copy {
   item: Provided;
@@ -410,6 +426,8 @@ function hideLast<K extends string, T extends Record<K, string>>(list: T[], date
 export class SendWorld {
   private readonly bounced = new Set<object>();
 
+  private readonly bounces = new Map<UnipileEvent, Bounce>();
+
   private readonly copies: Copy[] = [];
 
   private readonly events: UnipileEvent[] = [];
@@ -419,6 +437,8 @@ export class SendWorld {
   private readonly options: SendWorldOptions;
 
   private readonly told = new Set<string>();
+
+  private readonly toldBounced = new Set<object>();
 
   private readonly wrong: string[] = [];
 
@@ -487,7 +507,7 @@ export class SendWorld {
     const last = await this.newTab();
     this.tabs = [last];
 
-    for (let tries = 0; tries < PATIENCE && !this.isDone(last); tries += 1) {
+    for (let tries = 0; tries < PATIENCE && !(await this.isDone(last)); tries += 1) {
       if (await this.mayPress(last)) {
         await this.pressIn(PLAIN_PRESS);
         await this.settle();
@@ -498,11 +518,19 @@ export class SendWorld {
       await this.noteMissing();
     }
 
-    if (!this.isDone(last)) {
+    if (!(await this.isDone(last))) {
       this.wrong.push("Nothing can be sent to this lead any more");
     }
 
     return this.wrong;
+  }
+
+  public async pressedRows(): Promise<PressedRow[]> {
+    return prisma.leadMessage.findMany({
+      orderBy: { id: "asc" },
+      select: { failure: true, pressId: true, sendTo: true, state: true },
+      where: { direction: "outgoing", leadId: this.leadId },
+    });
   }
 
   private get isAnswer(): boolean {
@@ -872,8 +900,10 @@ export class SendWorld {
     }
 
     if (event === "bounce") {
+      const bounce = unipile.bounce(email);
       this.bounced.add(email);
-      return unipile.bounce(email);
+      this.bounces.set(bounce, { accountId: accounts.email, email });
+      return bounce;
     }
 
     return unipile.answer(email, { body_plain: "Tell me more" });
@@ -884,12 +914,30 @@ export class SendWorld {
     return emails.findLast(({ to }) => this.addresses.includes(to[0]?.email ?? "")) ?? null;
   }
 
-  private async receive({ body }: UnipileEvent): Promise<void> {
+  private async receive(event: UnipileEvent): Promise<void> {
+    await this.noteBounce(event);
+
     try {
-      await unipileWebhookService.take(new TextEncoder().encode(body));
+      await unipileWebhookService.take(new TextEncoder().encode(event.body));
     } catch (err) {
       if (!(err instanceof UnipileError)) {
         throw err;
+      }
+    }
+  }
+
+  // Huglead looks for a bounced email only among the messages of the connection that reports it.
+  private async noteBounce(event: UnipileEvent): Promise<void> {
+    const bounce = this.bounces.get(event);
+
+    if (bounce !== undefined) {
+      const { accountId: unipileAccountId, email } = bounce;
+      const count = await prisma.leadMessage.count({
+        where: { direction: "outgoing", leadId: this.leadId, sendingAccount: { unipileAccountId } },
+      });
+
+      if (count > 0) {
+        this.toldBounced.add(email);
       }
     }
   }
@@ -927,9 +975,9 @@ export class SendWorld {
   }
 
   private async markSent(from: Tab): Promise<void> {
-    const attempt = from.conversation.messages.findLast(isOwn);
+    const attempt = this.rowIn(from);
 
-    if (this.isAnswer && attempt?.state === "unchecked") {
+    if (attempt?.state === "unchecked") {
       const { pressId } = attempt;
       this.show(from, await leadMessageService.markAnswerSent(this.viewer, { pressId }));
     }
@@ -980,14 +1028,6 @@ export class SendWorld {
     if (isOffered && sends === 0 && isDeepStrictEqual(rowsBefore, await this.pressedRows())) {
       this.wrong.push("A press that was offered did nothing, and nothing says why");
     }
-  }
-
-  private async pressedRows(): Promise<PressedRow[]> {
-    return prisma.leadMessage.findMany({
-      orderBy: { id: "asc" },
-      select: { failure: true, pressId: true, sendTo: true, state: true },
-      where: { direction: "outgoing", leadId: this.leadId },
-    });
   }
 
   private rowIn({ conversation }: Tab): LeadConversationMessageDto | undefined {
@@ -1053,30 +1093,35 @@ export class SendWorld {
     }
   }
 
-  private isDone(last: Tab): boolean {
+  private async isDone(last: Tab): Promise<boolean> {
     const row = this.rowIn(last);
 
     return (
       row?.state === "sent" ||
       (!this.isAnswer && this.hasWritten(last)) ||
-      (row?.state === "unchecked" && this.mayStayUnclear(row))
+      (row?.state === "unchecked" && (await this.mayStayUnclear(row)))
     );
   }
 
-  private mayStayUnclear(row: LeadConversationMessageDto): boolean {
+  private async mayStayUnclear(row: LeadConversationMessageDto): Promise<boolean> {
     const { kind, unipile } = this.options;
     const mayListsEnd = unipile.offsets === "honoured" || unipile.countsLists;
     const isUnreadable = kind === "message" && (!mayListsEnd || !this.hasChatAt(row));
 
-    return (
-      isUnreadable ||
-      (!this.isAnswer &&
-        this.copies.some(
-          ({ item, sendTo, text }) =>
-            this.placeOf(sendTo) === this.placeOf(row.sendTo) &&
-            text !== row.text &&
-            !this.bounced.has(item),
-        ))
+    if (isUnreadable || this.isAnswer) {
+      return isUnreadable;
+    }
+
+    const messages = await repositories.leadMessage.listByLead(this.viewer);
+    const stored = messages.find(({ pressId }) => pressId === row.pressId);
+    const presses = [row, ...(stored?.lostPresses ?? [])];
+
+    return this.copies.some(
+      ({ item, sendTo, text }) =>
+        !this.toldBounced.has(item) &&
+        presses.some(
+          (press) => this.placeOf(sendTo) === this.placeOf(press.sendTo) && text !== press.text,
+        ),
     );
   }
 
@@ -1303,8 +1348,15 @@ export class SendWorld {
     text: string,
   ): boolean {
     const copies = earlier.filter((copy) => copy.text === text);
-    const isToldMissing = ({ pressId, show }: Copy) =>
-      show !== null && (from.toldMissing.has(pressId) || (isCurrent && this.told.has(pressId)));
+    // Copies of the same words look alike. A press that took the copy of a missing one before it
+    // left its own in exchange, so the member knows of one that is sent and one that is missing.
+    const askedAbout = ({ pressId }: Copy): string => {
+      const taken = rows.find((row) => row.pressId === pressId)?.unipileMessageId;
+      return copies.find(({ item }) => item.id === taken)?.pressId ?? pressId;
+    };
+    const isToldMissing = (copy: Copy) =>
+      copy.show !== null &&
+      (from.toldMissing.has(askedAbout(copy)) || (isCurrent && this.told.has(askedAbout(copy))));
     const shown = from.conversation.messages.filter(isSettled).map(({ pressId }) => pressId);
     const told = rows.filter(
       (row) =>

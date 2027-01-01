@@ -1209,7 +1209,10 @@ describe("what is left at AdaptlyPost (integration)", () => {
   it("goes with a discarded post, and what couldn't be deleted is tried again alone", async () => {
     const [first] = await unsent();
     const [second] = await unsent();
-    const [failing] = await prisma.contentVersion.findMany({ orderBy: { id: "asc" } });
+    const [failing] = await prisma.contentVersion.findMany({
+      orderBy: { id: "asc" },
+      where: { postId: { in: [first, second] } },
+    });
     await call("DELETE", `/${first}`);
     await call("DELETE", `/${second}`);
     adaptlyPost.answerNext("DELETE social-posts", async (next, { url }) => {
