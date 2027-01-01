@@ -512,9 +512,10 @@ describe("ContentPostRepository on D1", () => {
     await expect(posts().findOfOrganization(mine)).resolves.toBeNull();
     await expect(posts().findById("cp_1")).resolves.toMatchObject({ discardedAt: NOON });
 
-    await expect(posts().restore(theirs)).resolves.toBe(false);
+    await expect(posts().restore(theirs, MORNING)).resolves.toBe(false);
     await expect(posts().findOfOrganization(mine)).resolves.toBeNull();
-    await expect(posts().restore(mine)).resolves.toBe(true);
+    await expect(posts().restore(mine, NOON)).resolves.toBe(false);
+    await expect(posts().restore(mine, MORNING)).resolves.toBe(true);
     await expect(posts().findOfOrganization(mine)).resolves.toMatchObject({
       versions: [{ text: "Kept" }],
     });
@@ -538,7 +539,7 @@ describe("ContentPostRepository on D1", () => {
     for (const state of ["failed", "idle"] as const) {
       await d1.client.contentVersion.updateMany({ where: { network: "x" }, data: { state } });
       await expect(posts().discard(mine, NOON)).resolves.toBe(true);
-      await expect(posts().restore(mine)).resolves.toBe(true);
+      await expect(posts().restore(mine, MORNING)).resolves.toBe(true);
     }
 
     await expect(posts().findOfOrganization(mine)).resolves.toMatchObject({ status: "out" });
@@ -584,7 +585,15 @@ describe("ContentPostRepository on D1", () => {
     await d1.client.organization.update({ where: { id: "t_1" }, data: { deletedAt: NOON } });
     await posts().deleteOfDeletedOrganization("t_1");
     await expect(storedIds()).resolves.toEqual(["cp_draft"]);
+    const { id: versionId } = await d1.client.contentVersion.findFirstOrThrow({
+      where: { postId: "cp_draft" },
+    });
+    await d1.client.contentOldPost.create({ data: { id: "ap_3", versionId } });
     await d1.client.contentVersion.updateMany({ data: { adaptlyPostId: null } });
+    await posts().deleteOfDeletedOrganization("t_1");
+    await posts().deleteDiscarded(NOON);
+    await expect(storedIds()).resolves.toEqual(["cp_draft"]);
+    await d1.client.contentOldPost.deleteMany();
     await posts().deleteOfDeletedOrganization("t_1");
     await expect(storedIds()).resolves.toEqual([]);
   });

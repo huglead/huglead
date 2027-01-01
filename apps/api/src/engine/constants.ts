@@ -83,7 +83,6 @@ export const engineConstants = {
   contentPosting: {
     confirmedWithinMs: time.TWO_MINUTES,
     heldForMs: time.ONE_HOUR,
-    lostDraft: { afterMs: time.ONE_HOUR, untouchedWithinMs: time.TEN_SECONDS },
     publishArrivesWithinMs: time.FIVE_MINUTES,
     triedForMs: time.ONE_HOUR,
     unsureAfterMs: time.ONE_DAY,
@@ -104,6 +103,7 @@ export const engineConstants = {
     model: "anthropic/claude-sonnet-5.6",
     monthlyMaxMicros: 10_000_000,
     operation: "content.write",
+    restorableForMs: 12 * time.ONE_HOUR,
     pauseMs: 3 * time.ONE_SECOND,
     savingMs: 2 * time.ONE_SECOND,
     stalledAfterMs: time.THREE_MINUTES,

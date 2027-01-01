@@ -7,7 +7,7 @@ import type { EngineMessage } from "../../src/engine/messages.js";
 import { sentJobs, settleBackgroundWork } from "../helpers/cloudflare-workers.js";
 import { setUpAdaptlyPost } from "../helpers/content-accounts.js";
 import { batchOf, delivery, outcomes } from "../helpers/engine-batch.js";
-import { type FakePost, toAnsweredPost } from "../helpers/fake-adaptlypost-posts.js";
+import type { FakePost } from "../helpers/fake-adaptlypost-posts.js";
 import type {
   AdaptlyPostEvent,
   FakeAdaptlyPost,
@@ -32,9 +32,7 @@ const { consumeEngineBatch } = await import("../../src/engine/consumer.js");
 const { engineConstants } = await import("../../src/engine/constants.js");
 const { checkUnconfirmedPosts } =
   await import("../../src/engine/content-posts/unconfirmed-posts.js");
-const { hasDraftMark } = await import("../../src/engine/content-posts/draft-mark.js");
-const { deleteLeftoverDrafts, deleteLostDrafts } =
-  await import("../../src/engine/content-posts/leftover-drafts.js");
+const { deleteLeftoverDrafts } = await import("../../src/engine/content-posts/leftover-drafts.js");
 const { connectAtFake, seedPost, seedStory } = await import("../helpers/content-posts.js");
 
 interface QueuedJob {
@@ -49,11 +47,10 @@ interface WorldAccount {
 
 interface World {
   accounts: Map<string, WorldAccount>;
-  byHand: FakePost[];
+  byHand: Map<string, string>;
   done: EngineMessage[];
   edits: number;
   events: AdaptlyPostEvent[];
-  hasIgnoredWords: boolean;
   held: Array<() => Promise<void>>;
   posts: Array<{ id: string; organizationId: string }>;
   queue: QueuedJob[];
@@ -67,11 +64,9 @@ const OPERATIONS = [
   "POST publish",
   "GET social-posts",
   "DELETE social-posts",
-  "PATCH social-posts",
 ] as const satisfies readonly FakeOperation[];
 const BEFORE_PUBLISHING = [
   "POST social-posts",
-  "PATCH social-posts",
   "GET social-posts",
   "DELETE social-posts",
 ] as const satisfies readonly FakeOperation[];
@@ -181,6 +176,18 @@ function sendAgain({ posts }: World, post: number, network: number): Promise<voi
   });
 }
 
+async function cleanUp({ byHand }: World): Promise<void> {
+  const discardedAt = { lt: new Date(Date.now() - time.ONE_DAY) };
+  const discarded = await prisma.contentPost.findMany({ where: { discardedAt } });
+  await deleteLeftoverDrafts();
+
+  for (const [id, text] of byHand) {
+    if (discarded.some((post) => text.startsWith(post.id)) && !adaptlyPost.posts.stored.has(id)) {
+      byHand.delete(id);
+    }
+  }
+}
+
 const STEPS = {
   press: async ({ posts }, post) => attemptTo(contentPostingService.publish(at(posts, post))),
   pressTwice: async ({ posts }, post) =>
@@ -238,9 +245,14 @@ const STEPS = {
   },
   letGo: async (world, index) => letGo(world, index),
   cron: async () => checkUnconfirmedPosts(),
-  cleanUp: async () => {
-    await deleteLeftoverDrafts();
-    await deleteLostDrafts();
+  cleanUp: async (world) => cleanUp(world),
+  writeByHand: async ({ byHand }, index) => {
+    const drafts = [...adaptlyPost.posts.stored.values()].filter(({ status }) =>
+      ["DRAFT", "FAILED"].includes(status),
+    );
+    const post = at(drafts.toReversed(), index);
+    Object.assign(post, { errorMessage: null, status: "DRAFT", text: `${post.text} by hand` });
+    byHand.set(post.id, post.text);
   },
   networksTake: async ({ events }) => void events.push(...adaptlyPost.finishPosts()),
   networksRefuse: async ({ events }) =>
@@ -250,15 +262,6 @@ const STEPS = {
   hear: async (world, index) => hear(world, index),
   hearTwice: async (world, index) => {
     await Promise.all([hear(world, index), hear(world, index)]);
-  },
-  ignoreWords: async (world) => {
-    world.hasIgnoredWords = true;
-    adaptlyPost.answerNext("PATCH social-posts", async (_next, { url }) => {
-      const marked = adaptlyPost.posts.stored.get(url.split("/").at(-1) ?? "");
-      return marked === undefined
-        ? new Response(null, { status: httpStatus.NOT_FOUND })
-        : Response.json(toAnsweredPost(marked));
-    });
   },
   loseAnswer: async (_, operation) => adaptlyPost.loseNextAnswer(at(OPERATIONS, operation)),
   breakDown: async (_, operation) => adaptlyPost.refuseNext(at(OPERATIONS, operation)),
@@ -317,7 +320,7 @@ const stepName = fc.oneof(
     weight: 3,
   },
   {
-    arbitrary: fc.constantFrom("breakDown", "ignoreWords", "limitRate", "loseAnswer", "timeOut"),
+    arbitrary: fc.constantFrom("breakDown", "limitRate", "loseAnswer", "timeOut"),
     weight: 3,
   },
   {
@@ -335,6 +338,7 @@ const stepName = fc.oneof(
       "signIn",
       "signOut",
       "tryAgainTwice",
+      "writeByHand",
     ),
     weight: 2,
   },
@@ -387,22 +391,10 @@ async function expectAtMostOnce(world: World): Promise<void> {
   }
 
   expectConnectedAccounts(world);
-  expect(world.byHand.map(({ id }) => adaptlyPost.posts.stored.get(id))).toEqual(world.byHand);
-}
 
-async function expectNothingLost({ byHand, hasIgnoredWords }: World): Promise<void> {
-  await pass(time.ONE_HOUR + 1);
-  await deleteLeftoverDrafts();
-  await deleteLostDrafts();
-  const drafts = [...adaptlyPost.posts.stored.values()].filter(({ status }) => status === "DRAFT");
-  const versions = await prisma.contentVersion.findMany();
-  const known = new Set([
-    ...byHand.map(({ id }) => id),
-    ...versions.map(({ adaptlyPostId }) => adaptlyPostId),
-  ]);
-  const lost = drafts.filter(({ id }) => !known.has(id));
-
-  expect(hasIgnoredWords ? lost.filter(({ text }) => hasDraftMark(text)) : lost).toEqual([]);
+  for (const [id, text] of world.byHand) {
+    expect(adaptlyPost.posts.stored.get(id)?.text).toBe(text);
+  }
 }
 
 async function expectEveryPressToEnd(world: World): Promise<void> {
@@ -435,6 +427,27 @@ async function expectEveryPressToEnd(world: World): Promise<void> {
   }
 }
 
+async function expectNoDraftForgotten(world: World): Promise<void> {
+  const { answeredPosts, posts } = adaptlyPost;
+  const left = () =>
+    [...posts.stored.values()].filter(
+      ({ id, status }) => answeredPosts.has(id) && (status === "DRAFT" || status === "FAILED"),
+    );
+  const old = await prisma.contentOldPost.findMany();
+  const held = await prisma.contentVersion.findMany({ where: { adaptlyPostId: { not: null } } });
+  const known = [...old.map(({ id }) => id), ...held.map(({ adaptlyPostId }) => adaptlyPostId)];
+  expect(known).toEqual(expect.arrayContaining(left().map(({ id }) => id)));
+
+  for (const index of world.posts.keys()) {
+    await attemptTo(discard(world, index));
+  }
+
+  await pass(time.ONE_DAY + 1);
+  await deleteLeftoverDrafts();
+  const discarded = await prisma.contentPost.findMany({ where: { discardedAt: { not: null } } });
+  expect(left().filter(({ text }) => discarded.some(({ id }) => text.startsWith(id)))).toEqual([]);
+}
+
 async function newWorld(): Promise<World> {
   await prisma.contentPost.deleteMany();
   await prisma.contentAccount.deleteMany();
@@ -442,11 +455,10 @@ async function newWorld(): Promise<World> {
   adaptlyPost = setUpAdaptlyPost();
   const world: World = {
     accounts: new Map(),
-    byHand: [],
+    byHand: new Map(),
     done: [],
     edits: 0,
     events: [],
-    hasIgnoredWords: false,
     held: [],
     posts: [],
     queue: [],
@@ -464,10 +476,12 @@ async function newWorld(): Promise<World> {
     for (const network of NETWORKS) {
       const text = tagOf(id, network);
       await contentPostService.saveText({ network, organizationId, postId: id, text });
+    }
 
-      for (const { id: accountId, platform } of adaptlyPost.accounts.values()) {
-        world.byHand.push({ ...adaptlyPost.posts.store({ accountId, platform, text }) });
-      }
+    for (const { id: accountId, platform } of adaptlyPost.accounts.values()) {
+      const text = `${platform} by hand`;
+      const { id: writtenId } = adaptlyPost.posts.store({ accountId, platform, text });
+      world.byHand.set(writtenId, text);
     }
   }
 
@@ -490,7 +504,7 @@ afterAll(async () => {
   await prisma.$disconnect();
 });
 
-it("publishes a version at most once and leaves no draft behind, whatever gets lost, repeated, late or pressed again", async () => {
+it("publishes a version at most once and loses no words a person wrote, whatever gets lost, repeated, late or pressed again", async () => {
   await fc.assert(
     fc.asyncProperty(
       fc.array(fc.tuple(stepName, fc.nat(5), fc.nat(5)), { maxLength: 40, size: "max" }),
@@ -506,12 +520,44 @@ it("publishes a version at most once and leaves no draft behind, whatever gets l
         }
 
         await expectEveryPressToEnd(world);
-        await expectNothingLost(world);
+        await expectNoDraftForgotten(world);
       },
     ),
     {
       numRuns: 60,
       examples: [
+        [
+          [
+            ["press", 0, 0],
+            ["refuseKey", 1, 0],
+            ["refuseKey", 1, 0],
+            ["runJobsAtOnce", 0, 0],
+            ["writeByHand", 0, 0],
+            ["cleanUp", 0, 0],
+            ["writeByHand", 1, 0],
+            ["tryAgain", 0, 0],
+            ["tryAgain", 0, 1],
+          ],
+        ],
+        [
+          [
+            ["press", 0, 0],
+            ["limitRate", 1, 0],
+            ["limitRate", 1, 0],
+            ["runJobsAtOnce", 0, 0],
+            ["writeByHand", 0, 0],
+            ["writeByHand", 1, 0],
+          ],
+        ],
+        [
+          [
+            ["press", 0, 0],
+            ["refuseKey", 1, 0],
+            ["refuseKey", 1, 0],
+            ["runJobTwice", 0, 0],
+            ["runJobTwice", 0, 0],
+          ],
+        ],
         [
           [
             ["press", 0, 0],
@@ -536,7 +582,7 @@ it("publishes a version at most once and leaves no draft behind, whatever gets l
             ["hear", 0, 0],
             ["runJob", 0, 0],
             ["tryAgainTwice", 0, 0],
-            ["loseAnswer", 3, 0],
+            ["loseAnswer", 2, 0],
             ["runJob", 0, 0],
             ["repeatJob", 0, 1],
           ],
@@ -545,15 +591,6 @@ it("publishes a version at most once and leaves no draft behind, whatever gets l
           [
             ["press", 0, 0],
             ["holdJob", 0, 0],
-            ["disconnect", 0, 0],
-            ["disconnect", 0, 1],
-            ["letGo", 0, 0],
-          ],
-        ],
-        [
-          [
-            ["press", 0, 0],
-            ["holdJob", 0, 1],
             ["disconnect", 0, 0],
             ["disconnect", 0, 1],
             ["letGo", 0, 0],
