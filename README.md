@@ -2,9 +2,9 @@
 
 **Find people asking for what you sell.** Huglead reads social media and the news to find them, then drafts a message for you to send.
 
-[![Demo: you enter your website, and Huglead lists people who need what you sell. You open one, read their post, copy the message Huglead drafted and mark it as sent.](.github/assets/demo.gif)](https://huglead.com)
+[![Huglead turns a website address into a list of people asking for that product, then shows one person's post and a drafted message to copy and send.](.github/assets/demo.gif)](https://huglead.com)
 
-Give it your website. Huglead works out who buys from you, then looks through Reddit, X, LinkedIn and the news for people who need something like it now. Each lead comes with why now is a good time to write, a priority and a message to start from. Huglead never writes to a lead on its own: you decide what goes out.
+Give it your website. Huglead works out who buys from you, then looks through Reddit, X, LinkedIn and the news for people who need something like it now. Each lead comes with the reason to write now, a score and a drafted message. Huglead never writes to a lead on its own: you decide what goes out.
 
 It is for founders and teams who would rather write to people with a real need than work through a list of names. Use it on the website, or from Claude, ChatGPT, Gemini and other AI assistants.
 
