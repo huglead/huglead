@@ -16,6 +16,7 @@ import { bareMessageId, isSameAddress, messageIdForms } from "../sending/mail-id
 import { reachedLeadOf } from "../sending/reached-lead.js";
 import { isContact, recordSent, settleAnswered, takeBackSent } from "../sending/settle-sent.js";
 import { takeBounce, takeReply } from "../sequences/answers.js";
+import { stopOtherLeadsOf } from "../sequences/same-person.js";
 import { isFolderOfOwnMail } from "../vendors/unipile-email.js";
 
 type ReceivedJob = EngineMessageOf<"message.received">;
@@ -251,6 +252,10 @@ export async function messageReceivedJob(job: ReceivedJob): Promise<void> {
   if (!isAutomatic) {
     const settled = await settledOf(receipt);
     const { channel, leadId, organizationId } = received;
+    await stopOtherLeadsOf(received, [
+      job.message.sentFrom,
+      ...(settled === null ? [] : [settled.sendTo]),
+    ]);
     await takeReply({ channel, leadId, leadStepId: settled?.leadStepId ?? null }, writtenAt);
     await recordOutcome(organizationId, {
       ...(settled === null ? { isSentUnknown: true } : sentBefore(settled)),
@@ -285,6 +290,7 @@ export async function messageAnsweredJob({
     return;
   }
 
+  await stopOtherLeadsOf(answered, [answered.sendTo]);
   await recordOutcome(organizationId, { ...sentBefore(answered), leadId, outcome: "replied" });
   await takeReply(answered, writtenAt === null ? new Date() : new Date(writtenAt));
 }

@@ -20,10 +20,11 @@ import { findCampaignOfOrganization } from "../campaign-product.js";
 import { enqueue } from "../enqueue.js";
 import { deleteIfRemoved } from "../person.js";
 import { reportFailure } from "../report-failure.js";
-import { profileAddressOf } from "../sending/connections.js";
 import { type AccountAtProvider, ownerOf } from "../sending/daily-limit.js";
+import { stopLeftOut } from "../targeting/stop-left-out.js";
 import { advance } from "./advance.js";
 import { sequenceConstants } from "./constants.js";
+import { addressesOf } from "./same-person.js";
 import { prepareStep } from "./step-actions.js";
 import { type ReadyStep, type StepTask, waitingUntil } from "./step-task.js";
 
@@ -68,7 +69,7 @@ async function save(step: LeadStep, outcome: LeadMessageFailure | LeadStepChange
 }
 
 async function claim(
-  { account, personAddress, sequence, step }: StepTask,
+  { account, person, personAddress, sequence, step }: StepTask,
   { postId, text }: ReadyStep,
   claimedAt: Date,
 ): Promise<boolean> {
@@ -83,6 +84,7 @@ async function claim(
     leadStatuses: isBehindReply(sequence.steps, step.stepId)
       ? [...untilReply, replied, meeting]
       : untilReply,
+    person,
     personAddress,
     postId,
     sendingAccountId: account.id,
@@ -152,18 +154,25 @@ async function taskOf(sequence: RunningSequence, step: LeadStep): Promise<StepTa
   const saysWho =
     kind === SendingAccountKind.linkedin ||
     !(await repositories.leadStep.hasReached({ leadId: lead.id, senderId: userId }));
-  const personAddress = saysWho ? profileAddressOf(lead) : null;
+  const person = addressesOf(lead);
+  const personAddress = saysWho ? person.profileAddress : null;
 
-  return { account, entry, lead, personAddress, product, sequence, step };
+  return { account, entry, lead, person, personAddress, product, sequence, step };
 }
 
 export function paceKeyOf(account: AccountAtProvider): string {
   return `sequence:pace:${ownerOf(account)}`;
 }
 
-async function isToRemoved({ lead }: StepTask): Promise<boolean> {
-  const address = profileAddressOf(lead);
-  return address !== null && (await deleteIfRemoved(address));
+async function isToRemoved({ person: { profileAddress } }: StepTask): Promise<boolean> {
+  return profileAddress !== null && (await deleteIfRemoved(profileAddress));
+}
+
+async function isStoppedNow({ lead, person, product }: StepTask): Promise<boolean> {
+  return (
+    (await stopLeftOut([lead], product)) ||
+    repositories.sequenceLead.stopReachedElsewhere({ leadId: lead.id, person }, new Date())
+  );
 }
 
 function isDue({ dueAt, handedOutAt, state }: LeadStep): boolean {
@@ -186,7 +195,7 @@ export async function runStep(leadStepId: string): Promise<void> {
     return;
   }
 
-  if (await isToRemoved(task)) {
+  if ((await isToRemoved(task)) || (await isStoppedNow(task))) {
     return;
   }
 

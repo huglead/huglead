@@ -12,6 +12,23 @@ export async function isOnSequenceStep(leadId: string): Promise<boolean> {
   return (await repositories.lead.listInSequence([leadId])).length > 0;
 }
 
+export async function isWrittenBySequence({
+  leadId,
+  userId,
+}: Pick<LeadViewer, "leadId" | "userId">): Promise<boolean> {
+  return (await isOnSequenceStep(leadId)) && (await isSequenceOn(userId));
+}
+
+export async function areSequencesShown({
+  organizationId,
+  userId,
+}: Pick<LeadViewer, "organizationId" | "userId">): Promise<boolean> {
+  return (
+    (await repositories.campaignSequence.existsInOrganization(organizationId)) &&
+    (await isSequenceOn(userId))
+  );
+}
+
 async function heldTurnOf(
   { leadId, organizationId }: LeadViewer,
   { campaignId, stepId }: { campaignId: string; stepId: string | null },
@@ -37,14 +54,14 @@ async function heldTurnOf(
 export async function sequenceFieldOf(
   viewer: LeadViewer,
 ): Promise<Pick<LeadDetailsDto, "sequence">> {
-  if (!(await isSequenceOn(viewer.userId))) {
-    return {};
-  }
-
   const place = await repositories.sequenceLead.findByLead(viewer);
 
   if (place === null) {
     return { sequence: null };
+  }
+
+  if (!(await isSequenceOn(viewer.userId))) {
+    return {};
   }
 
   const isRunning = await isOnSequenceStep(viewer.leadId);

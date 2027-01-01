@@ -1,11 +1,12 @@
-import { repositories, type SendingAccountKind } from "@huglead/db";
+import { prisma, repositories, type SendingAccountKind } from "@huglead/db";
 import { time } from "@huglead/shared/constants";
 import type { SequenceStep, SequenceStepType } from "@huglead/shared/dtos";
 import { updateStep } from "@huglead/shared/sequence";
 import { expect } from "vitest";
+import { runSequences } from "../../src/engine/sequences/run-sequences.js";
 import { leadMessageService } from "../../src/services/index.js";
 import type { ArrivedEmail } from "./fake-mailboxes.js";
-import type { UnipileEvent } from "./fake-unipile.js";
+import type { Person, UnipileEvent } from "./fake-unipile.js";
 import { leadState } from "./lead-email.js";
 import { connectAccount } from "./send-world.js";
 import { stepsRightAway } from "./sequence-steps.js";
@@ -63,6 +64,7 @@ export async function reconnect(
   world: TextWorld,
   kind: SendingAccountKind,
   isOldOneGone = false,
+  another?: Person,
 ): Promise<TextWorld> {
   const { organization, unipile } = world;
   const { admin: member, organizationId } = organization;
@@ -75,10 +77,20 @@ export async function reconnect(
     await sendingAccount.deleteAttemptsWithoutAccount(new Date(Date.now() + time.ONE_SECOND));
   }
 
-  const id = await connectAccount(unipile, { ...organization, member }, kind, { name, user_id });
+  const person = another ?? { name, user_id };
+  const id = await connectAccount(unipile, { ...organization, member }, kind, person);
   unipile.moveTo(id, before);
 
   return { ...world, [kind === "email" ? "mailboxId" : "accountId"]: id };
+}
+
+export async function letInForLater({ lead: { id: leadId } }: Pick<TextLead, "lead">) {
+  await runSequences();
+  const at = new Date(Date.now() + 5 * time.ONE_DAY);
+  await prisma.leadStep.updateMany({
+    where: { leadId },
+    data: { dueAt: at, handedOutAt: null, waitsUntil: at },
+  });
 }
 
 export async function isStored(word: string): Promise<boolean> {

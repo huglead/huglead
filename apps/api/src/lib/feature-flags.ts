@@ -3,7 +3,7 @@ import { posthogConfig, time } from "@huglead/shared/constants";
 import * as z from "zod";
 import { env } from "../env.js";
 import { runInBackground } from "./background.js";
-import { readClaim, replaceClaim } from "./claims.js";
+import { claimOnce, readClaim, replaceClaim } from "./claims.js";
 import { reportError } from "./error-reporting.js";
 
 const FLAGS_URL = `https://${posthogConfig.INGEST_HOST}/flags?v=2`;
@@ -11,6 +11,7 @@ const FLAGS_TIMEOUT_MS = 2 * time.ONE_SECOND;
 const KEPT_MS = time.ONE_MINUTE;
 const ON = "on";
 const OFF = "off";
+const UNKNOWN = "unknown";
 
 export type FeatureFlag = "campaign-sequence" | "send-from-huglead";
 
@@ -22,6 +23,10 @@ const FlagsAnswerSchema = z.object({
 });
 
 const FlagSchema = z.object({ enabled: z.boolean() });
+
+function claimKeyOf(flag: FeatureFlag, userId: string): string {
+  return `feature:${flag}:${userId}`;
+}
 
 async function askPosthog(key: string, flag: FeatureFlag, userId: string): Promise<boolean> {
   const response = await fetch(FLAGS_URL, {
@@ -49,7 +54,28 @@ async function askPosthog(key: string, flag: FeatureFlag, userId: string): Promi
   return false;
 }
 
-async function isFeatureOnOrThrow(flag: FeatureFlag, userId: string): Promise<boolean> {
+function keep(saving: Promise<unknown>): void {
+  runInBackground(saving, { phase: "feature_flag_keep" });
+}
+
+async function askAndKeep(key: string, flag: FeatureFlag, userId: string): Promise<boolean> {
+  const claimKey = claimKeyOf(flag, userId);
+
+  try {
+    const isOn = await askPosthog(key, flag, userId);
+    keep(replaceClaim(claimKey, KEPT_MS, isOn ? ON : OFF));
+    return isOn;
+  } catch (err) {
+    keep(claimOnce(claimKey, KEPT_MS, UNKNOWN));
+    throw err;
+  }
+}
+
+async function readFlag(
+  flag: FeatureFlag,
+  userId: string,
+  { asksAgain }: { asksAgain: boolean },
+): Promise<boolean> {
   if (env.FEATURE_FLAGS_ON.includes(flag)) {
     return true;
   }
@@ -58,24 +84,20 @@ async function isFeatureOnOrThrow(flag: FeatureFlag, userId: string): Promise<bo
     return false;
   }
 
-  const claimKey = `feature:${flag}:${userId}`;
-  const kept = await readClaim(claimKey);
+  const kept = await readClaim(claimKeyOf(flag, userId));
 
-  if (kept !== null) {
-    return kept === ON;
-  }
+  return kept === null || (kept === UNKNOWN && asksAgain)
+    ? askAndKeep(env.POSTHOG_KEY, flag, userId)
+    : kept === ON;
+}
 
-  const isOn = await askPosthog(env.POSTHOG_KEY, flag, userId);
-  runInBackground(replaceClaim(claimKey, KEPT_MS, isOn ? ON : OFF), {
-    phase: "feature_flag_keep",
-  });
-
-  return isOn;
+async function isFeatureOnOrThrow(flag: FeatureFlag, userId: string): Promise<boolean> {
+  return readFlag(flag, userId, { asksAgain: true });
 }
 
 export async function isFeatureOn(flag: FeatureFlag, userId: string): Promise<boolean> {
   try {
-    return await isFeatureOnOrThrow(flag, userId);
+    return await readFlag(flag, userId, { asksAgain: false });
   } catch (err) {
     reportError(err, { extra: { phase: "feature_flag", flag } });
     return false;

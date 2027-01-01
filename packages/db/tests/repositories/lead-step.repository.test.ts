@@ -39,6 +39,7 @@ const CLAIM = {
   handsFreeSince: minutesFromNow(-20),
   id: "s_l_1",
   leadStatuses: ["ready", "contacted"],
+  person: { emailAddress: null, profileAddress: null },
   personAddress: null,
   postId: null,
   sendingAccountId: "a_1",

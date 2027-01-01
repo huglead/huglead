@@ -22,6 +22,7 @@ import * as z from "zod";
 import { D1DateSchema, decodeJsonColumn, toD1Date } from "../d1-columns.js";
 import { NEVER_SENT } from "./never-sent.js";
 import { campaignOfLeadSql } from "./of-campaign.js";
+import { isReachedElsewhere, type ReachableAddresses } from "./reached-elsewhere.js";
 import { IdRowSchema, parseRawRows } from "./row-page.js";
 import {
   type AccountOwner,
@@ -150,6 +151,7 @@ interface StepClaim extends Pick<LeadStep, "id" | "personAddress" | "postId"> {
   claimedAt: Date;
   handsFreeSince: Date;
   leadStatuses: readonly LeadStatus[];
+  person: ReachableAddresses;
   sendingAccountId: string;
   text: ClaimedText | null;
 }
@@ -707,8 +709,8 @@ export class LeadStepRepository {
     claim: StepClaim,
     tx: LeadStepRepositoryParams = this.prisma,
   ): Promise<boolean> {
-    const { changeId, claimedAt, handsFreeSince, id, leadStatuses, personAddress, postId } = claim;
-    const { sendingAccountId, text } = claim;
+    const { changeId, claimedAt, handsFreeSince, id, leadStatuses, person, personAddress } = claim;
+    const { postId, sendingAccountId, text } = claim;
     const sender = Prisma.sql`(
       SELECT o."userId" FROM "sending_account" o WHERE o."id" = ${sendingAccountId}
     )`;
@@ -751,6 +753,7 @@ export class LeadStepRepository {
             AND m."state" IN (${LeadMessageState.sending}, ${LeadMessageState.unconfirmed})
             AND m."occurredAt" > ${handsFreeSince}
         )
+        AND NOT ${isReachedElsewhere(Prisma.sql`"lead_step"."leadId"`, person)}
         ${text === null ? Prisma.empty : isAsWrittenFor(text)}
     `);
 

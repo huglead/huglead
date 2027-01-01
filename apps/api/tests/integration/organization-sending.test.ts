@@ -164,18 +164,26 @@ describe("the flag of sending from Huglead (integration)", () => {
       answer: async () => Response.json({ errorsWhileComputingFlags: true, flags: {} }),
     },
     { name: "nothing at all", answer: async () => Promise.reject(new TypeError("fetch failed")) },
-  ])("is off when PostHog answers with $name, and asks again next time", async ({ answer }) => {
-    const { member } = organization;
-    answerFlags(answer);
+  ])(
+    "is off when PostHog answers with $name, and asks again a minute later",
+    async ({ answer }) => {
+      const { member } = organization;
+      answerFlags(answer);
 
-    await expect(ask(member)).resolves.toEqual(OFF);
-    expect(mockReportError).toHaveBeenCalledExactlyOnceWith(expect.any(Error), {
-      extra: { flag: FLAG, phase: "feature_flag" },
-    });
+      await expect(ask(member)).resolves.toEqual(OFF);
+      expect(mockReportError).toHaveBeenCalledExactlyOnceWith(expect.any(Error), {
+        extra: { flag: FLAG, phase: "feature_flag" },
+      });
 
-    flagsFor(member.id);
-    await expect(ask(member)).resolves.toEqual(ON);
-  });
+      flagsFor(member.id);
+      vi.setSystemTime(Date.now() + time.ONE_MINUTE - 1);
+      await expect(ask(member)).resolves.toEqual(OFF);
+      expect(asked).toEqual([]);
+      vi.setSystemTime(Date.now() + 1);
+      await expect(ask(member)).resolves.toEqual(ON);
+      expect(mockReportError).toHaveBeenCalledOnce();
+    },
+  );
 
   it("is off when PostHog takes longer than two seconds", async () => {
     const limits: number[] = [];

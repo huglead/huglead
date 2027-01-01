@@ -167,6 +167,21 @@ export class CampaignSequenceRepository {
     };
   }
 
+  public async existsInOrganization(
+    organizationId: string,
+    tx: CampaignSequenceRepositoryParams = this.prisma,
+  ): Promise<boolean> {
+    const rows = await tx.$queryRaw(Prisma.sql`
+      SELECT s."campaignId" AS "id" FROM "product" p
+      JOIN "campaign" c ON c."productId" = p."id"
+      JOIN "campaign_sequence" s ON s."campaignId" = c."id"
+      WHERE p."organizationId" = ${organizationId}
+      LIMIT 1
+    `);
+
+    return parseRawRows("existsInOrganization", IdRowSchema, rows).length > 0;
+  }
+
   public async listOutlinesOfOrganization(
     organizationId: string,
     tx: CampaignSequenceRepositoryParams = this.prisma,

@@ -23,6 +23,7 @@ import { changeSteps, endEdit, sequenceNow, startEdit } from "../helpers/sequenc
 import {
   expectPrivate,
   heardFrom,
+  letInForLater,
   passDays,
   reconnect,
   SECRET,
@@ -498,6 +499,19 @@ describe("an answer that the old sender gets where they signed in again (integra
       await expect(placeOf(to)).resolves.toMatchObject({ outcome: "replied", stepId: null });
     },
   );
+
+  it("ends it for another lead with the same address, too", async () => {
+    const to = await bringEmailed();
+    await handOver();
+    const other = await bringTextLead(world);
+    await prisma.lead.update({ where: { id: other.lead.id }, data: { editedEmail: to.email } });
+    await letInForLater(other);
+    await expect(placeOf(other)).resolves.toMatchObject({ outcome: null });
+    await deliverEvent(world, byEmail(to));
+
+    await expect(placeOf(to)).resolves.toMatchObject({ outcome: "replied" });
+    await expect(placeOf(other)).resolves.toMatchObject({ outcome: "stopped", stepId: null });
+  });
 
   it("counts while somebody edits the steps, and takes the lead on behind the reply", async () => {
     const to = await bringEmailed();

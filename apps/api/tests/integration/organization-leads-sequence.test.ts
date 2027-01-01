@@ -9,6 +9,7 @@ import {
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { sentJobs } from "../helpers/cloudflare-workers.js";
 import { seedTemplates } from "../helpers/engine-leads.js";
+import { routeFetch } from "../helpers/fetch-routes.js";
 import type { LinkedinLead } from "../helpers/lead-linkedin.js";
 import { PeopleViewer } from "../helpers/sequence-people.js";
 import { addStep, stepsRightAway, waitOf } from "../helpers/sequence-steps.js";
@@ -89,6 +90,51 @@ afterEach(async () => {
 afterAll(async () => {
   await prisma.$disconnect();
 });
+
+describe("leads that no sequence has to do with (integration)", () => {
+  const asked: unknown[] = [];
+
+  beforeEach(() => {
+    asked.length = 0;
+    env.FEATURE_FLAGS_ON = [];
+    env.POSTHOG_KEY = "phc_test";
+    routeFetch("https://eu.i.posthog.com/flags?v=2", async (request) => {
+      asked.push(await request.json());
+      return Response.json({ flags: {} });
+    });
+  });
+
+  afterEach(() => {
+    env.POSTHOG_KEY = undefined;
+  });
+
+  it.each<[string, string, string, object?]>([
+    ["listed", "?q=robin", "GET"],
+    ["counted", "/count", "GET"],
+    ["read", "/LEAD", "GET"],
+    ["opened", "/LEAD/opened", "POST", {}],
+    ["edited", "/LEAD/contact", "PATCH", { position: "CFO" }],
+    ["given another status", "/LEAD/status", "PUT", { status: "contacted" }],
+    ["rejected", "/LEAD/rejection", "PUT", { reason: null }],
+  ])("are %s without a question about the flags", async (_what, path, method, body) => {
+    const { lead } = await bringLead(world);
+    const response = await viewer.request(`/leads${path.replace("LEAD", lead.id)}`, method, body);
+
+    expect(response.status).toBe(httpStatus.OK);
+    expect(asked).toEqual([]);
+  });
+
+  it("are read without one also where other leads are in a sequence", async () => {
+    env.FEATURE_FLAGS_ON = SEQUENCE_FLAGS;
+    await bringLead(world);
+    await startSequence(world, LATER);
+    const outside = await bringLead(world, { status: "contacted" });
+    env.FEATURE_FLAGS_ON = [];
+
+    await expect(readLead(outside)).resolves.toMatchObject({ sequence: null });
+    expect(asked).toEqual([]);
+  });
+}, 60_000);
 
 describe("the list of leads next to a sequence (integration)", () => {
   async function bringEveryKind(): Promise<Record<"alone" | "done" | "on" | "written", string>> {

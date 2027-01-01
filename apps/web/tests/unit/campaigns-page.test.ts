@@ -294,8 +294,16 @@ describe("with a sequence for each campaign", () => {
   ];
   const sequencesOn = { "GET sequences": () => ({ campaigns: SUMMARIES, status: "on" }) };
 
+  async function openKnown(options: OpenOptions) {
+    const api = await open(options);
+    await wait(time.ONE_SECOND);
+    await wait(1);
+
+    return api;
+  }
+
   it("shows each campaign with its sequence, its channels and its numbers", async () => {
-    await open({ answers: sequencesOn });
+    await openKnown({ answers: sequencesOn });
 
     expect(rows().map(({ textContent }) => textContent)).toEqual([
       "StudiosLinkedInEmailRunningLeads 1,200Contacted 98Accepted 5053%Replied 2222%",
@@ -313,7 +321,7 @@ describe("with a sequence for each campaign", () => {
 
   it("shows that somebody is editing one, also while an account is signed out", async () => {
     const summary = { ...SUMMARIES[0], isEditing: true, signedOut: ["email"] };
-    await open({
+    await openKnown({
       answers: { "GET sequences": () => ({ campaigns: [summary], status: "on" }) },
     });
 
@@ -323,7 +331,7 @@ describe("with a sequence for each campaign", () => {
 
   it("names the search in the menu", async () => {
     const paused: CampaignDto = { ...FIRST, state: "paused" };
-    const api = await open({ answers: { ...sequencesOn, "PUT status": () => paused } });
+    const api = await openKnown({ answers: { ...sequencesOn, "PUT status": () => paused } });
     expect(menuItems("Vets")).toEqual(["Rename", "Resume search"]);
 
     await choose("Studios", "Pause search");
@@ -333,7 +341,7 @@ describe("with a sequence for each campaign", () => {
   });
 
   it("is only to read for a member", async () => {
-    await open({ answers: sequencesOn, organization: { viewerRole: "member" } });
+    await openKnown({ answers: sequencesOn, organization: { viewerRole: "member" } });
 
     expect(rows()).toHaveLength(3);
     expect(hasNewButton()).toBe(false);
@@ -341,7 +349,7 @@ describe("with a sequence for each campaign", () => {
   });
 
   it("goes on to the sequence after creating a campaign", async () => {
-    await open({
+    await openKnown({
       answers: {
         ...sequencesOn,
         "POST campaigns": () => ({ campaign: SECOND, suggested: true }),
@@ -354,24 +362,64 @@ describe("with a sequence for each campaign", () => {
     expect(push).toHaveBeenCalledExactlyOnceWith(`/acme/settings/sequence?campaign=${SECOND.id}`);
   });
 
-  it("shows neither page before it is known which one", async () => {
+  it("shows the campaigns until it is known that there are sequences", async () => {
     const asked = Promise.withResolvers<unknown>();
-    await open({ answers: { "GET sequences": () => asked.promise } });
-
-    expect(rows()).toEqual([]);
-    expect(hasNewButton()).toBe(false);
-
-    asked.resolve({ status: "off" });
-    await wait(1);
+    await openKnown({ answers: { "GET sequences": () => asked.promise } });
 
     expect(rows()).toHaveLength(3);
     expect(pageText()).toContain("2 of 2 active");
+    expect(hasNewButton()).toBe(true);
+
+    asked.resolve(sequencesOn["GET sequences"]());
+    await wait(1);
+
+    expect(pageText()).not.toContain("2 of 2 active");
+    expect(rows()[0]?.textContent).toContain("Running");
+  });
+
+  it("asks for the sequences once the campaigns are there", async () => {
+    const list = Promise.withResolvers<unknown>();
+    const answer = vi.fn<Answer>(() => ({ status: "off" }));
+    await openKnown({ answers: { "GET campaigns": () => list.promise, "GET sequences": answer } });
+    expect(answer).not.toHaveBeenCalled();
+
+    list.resolve({ activeLimit: 2, campaigns: [FIRST] });
+    await wait(time.ONE_SECOND);
+
+    expect(answer).toHaveBeenCalledOnce();
+  });
+
+  it("keeps what is typed for a new campaign when the sequences come in", async () => {
+    const asked = Promise.withResolvers<unknown>();
+    await openKnown({
+      answers: {
+        "GET sequences": () => asked.promise,
+        "POST campaigns": () => ({ campaign: SECOND, suggested: true }),
+      },
+      campaigns: [FIRST],
+    });
+    click(buttonNamed("New campaign"));
+    await wait(1);
+    typeInto(labelledInput("Name"), "Clinics");
+    typeInto(idealCustomer(), "Small clinics");
+
+    asked.resolve(sequencesOn["GET sequences"]());
+    await wait(1);
+    expect(rows()[0]?.textContent).toContain("Running");
+    expect([labelledInput("Name").value, idealCustomer().value]).toEqual([
+      "Clinics",
+      "Small clinics",
+    ]);
+    click(buttonNamed("Create campaign"));
+    await wait(1);
+
+    expect(push).toHaveBeenCalledExactlyOnceWith(`/acme/settings/sequence?campaign=${SECOND.id}`);
   });
 
   it("keeps the page while the sequences are asked for again after a failure", async () => {
     const again = Promise.withResolvers<unknown>();
     const answer = vi.fn<Answer>(() => refusal(errors.NOT_FOUND, httpStatus.NOT_FOUND));
-    await open({ answers: { "GET sequences": answer } });
+    await openKnown({ answers: { "GET sequences": answer } });
     expect(rows()).toHaveLength(3);
     answer.mockReturnValue(again.promise);
 

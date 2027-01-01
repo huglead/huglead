@@ -109,6 +109,7 @@ test("an owner picks a sequence, starts it, edits it while it runs, follows a le
 
     await test.step("creates a campaign, and picks Warm intro", async () => {
       await page.goto(routes.organizationCampaigns(slug));
+      await expect(main.getByText("Draft", { exact: true })).toBeVisible();
       await press("New campaign");
       const dialog = page.getByRole("dialog", { exact: true, name: "New campaign" });
       await dialog.getByLabel("Name", { exact: true }).fill(CAMPAIGN);

@@ -132,9 +132,9 @@ const mailPaths: readonly MailPath[] = [
     arrive: (to, change) =>
       world.unipile.answer(lastEmailTo(world, to), { body_plain: SECRET, ...change }),
     prepare: async () => {
-      world = await reconnect(world, "email");
+      world = await reconnect(world, "email", false, { name: "ada@elsewhere.example" });
     },
-    what: "an answer in a mailbox that was connected again",
+    what: "an answer in another mailbox that the member connected since",
   },
 ];
 
@@ -342,6 +342,18 @@ describe("once a sequence is over for a lead, it lets nothing in (integration)",
     await replyInChat(world, to, "On LinkedIn");
 
     await expect(heardFrom(world, to)).resolves.toEqual(["By email", "On LinkedIn"]);
+  });
+
+  it("but still what answers an email in the same mailbox, connected again", async () => {
+    const to = await bringTextLead(world);
+    await runSteps(world, withDayToAnswer("email"));
+    await passDays(world, 4, 6 * time.ONE_HOUR);
+    await expect(placeOf(to)).resolves.toMatchObject({ stepId: null });
+    world = await reconnect(world, "email");
+    await replyByEmail(world, to, { body_plain: "Sorry, I was away" });
+
+    await expect(heardFrom(world, to)).resolves.toEqual(["Sorry, I was away"]);
+    await expect(leadState(to.lead.id)).resolves.toMatchObject({ status: "replied" });
   });
 }, 90_000);
 

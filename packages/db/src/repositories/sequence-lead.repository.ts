@@ -12,6 +12,7 @@ import * as z from "zod";
 import { D1DateSchema } from "../d1-columns.js";
 import { NEVER_SENT } from "./never-sent.js";
 import { campaignOfLeadSql } from "./of-campaign.js";
+import { isReachedElsewhere, type ReachableAddresses } from "./reached-elsewhere.js";
 import { IdRowSchema, parseRawRows } from "./row-page.js";
 import {
   goesOnSql,
@@ -22,6 +23,7 @@ import {
   runsWith,
   TYPES_WITH_REPLY,
 } from "./running-sequence.js";
+import { isTheirLead } from "./sequence-removal.repository.js";
 
 export type SequencePosition = Pick<SequenceLead, "endLine" | "outcome" | "stepId">;
 
@@ -87,6 +89,12 @@ interface OwnLead {
   organizationId: string;
 }
 
+interface LeadsOnStepPage {
+  afterId: string;
+  campaignId: string;
+  limit: number;
+}
+
 interface StopByPress {
   canUndoUntil: Date;
   stoppedAt: Date;
@@ -100,6 +108,21 @@ export interface SequenceLeadRepositoryParams {
 const movedLead = Prisma.sql`"sequence_lead"`;
 
 const reachingStep = Prisma.sql`t`;
+
+const hasAnsweredStep = Prisma.sql`EXISTS (
+  SELECT 1 FROM "lead_step" t
+  WHERE t."leadId" = q."leadId" AND t."answer" = ${LeadStepAnswer.replied}
+)`;
+
+function stopSql(stoppedAt: Date, canUndoUntil: Date | null = null): Prisma.Sql {
+  return Prisma.sql`
+    "stepId" = NULL,
+    "stoppedStepId" = "stepId",
+    "outcome" = ${SequenceOutcome.stopped},
+    "endedAt" = ${stoppedAt},
+    "canUndoUntil" = ${canUndoUntil}
+  `;
+}
 
 function hasFinished(lead: Prisma.Sql): Prisma.Sql {
   const { replied, stopped } = SequenceOutcome;
@@ -265,14 +288,35 @@ export class SequenceLeadRepository {
     tx: SequenceLeadRepositoryParams = this.prisma,
   ): Promise<void> {
     await tx.$executeRaw(Prisma.sql`
-      UPDATE "sequence_lead" SET
-        "stepId" = NULL,
-        "stoppedStepId" = "stepId",
-        "outcome" = ${SequenceOutcome.stopped},
-        "endedAt" = ${stoppedAt},
-        "canUndoUntil" = ${canUndoUntil}
+      UPDATE "sequence_lead" SET ${stopSql(stoppedAt, canUndoUntil)}
       WHERE "leadId" = ${leadId} AND "stepId" IS NOT NULL
     `);
+  }
+
+  public async stopLeads(
+    leadIds: readonly string[],
+    stoppedAt: Date,
+    tx: SequenceLeadRepositoryParams = this.prisma,
+  ): Promise<void> {
+    await tx.$executeRaw(Prisma.sql`
+      UPDATE "sequence_lead" SET ${stopSql(stoppedAt)}
+      WHERE "leadId" IN (SELECT "value" FROM json_each(${JSON.stringify(leadIds)}))
+        AND "stepId" IS NOT NULL
+    `);
+  }
+
+  public async stopReachedElsewhere(
+    { leadId, person }: { leadId: string; person: ReachableAddresses },
+    stoppedAt: Date,
+    tx: SequenceLeadRepositoryParams = this.prisma,
+  ): Promise<boolean> {
+    const stopped = await tx.$executeRaw(Prisma.sql`
+      UPDATE "sequence_lead" SET ${stopSql(stoppedAt)}
+      WHERE "leadId" = ${leadId} AND "stepId" IS NOT NULL
+        AND ${isReachedElsewhere(Prisma.sql`"sequence_lead"."leadId"`, person)}
+    `);
+
+    return stopped > 0;
   }
 
   public async undoPress(
@@ -314,6 +358,38 @@ export class SequenceLeadRepository {
     `);
 
     return parseRawRows("findByLead", PlaceRowSchema, rows)[0] ?? null;
+  }
+
+  public async listOfPerson(
+    { leadId, organizationId }: OwnLead,
+    person: Parameters<typeof isTheirLead>[0],
+    tx: SequenceLeadRepositoryParams = this.prisma,
+  ): Promise<string[]> {
+    const rows = await tx.$queryRaw(Prisma.sql`
+      SELECT q."leadId" AS "id" FROM "product" d
+      JOIN "campaign" g ON g."productId" = d."id"
+      JOIN "sequence_lead" q ON q."campaignId" = g."id" AND q."stepId" IS NOT NULL
+      JOIN "lead" l ON l."id" = q."leadId"
+      LEFT JOIN "person" p ON p."id" = l."personId"
+      LEFT JOIN "person" c ON c."id" = l."contactPersonId"
+      WHERE d."organizationId" = ${organizationId} AND q."leadId" <> ${leadId}
+        AND ${isTheirLead(person)} AND NOT ${hasAnsweredStep}
+    `);
+
+    return parseRawRows("listOfPerson", IdRowSchema, rows).map(({ id }) => id);
+  }
+
+  public async listOnStep(
+    { afterId, campaignId, limit }: LeadsOnStepPage,
+    tx: SequenceLeadRepositoryParams = this.prisma,
+  ): Promise<string[]> {
+    const rows = await tx.$queryRaw(Prisma.sql`
+      SELECT "leadId" AS "id" FROM "sequence_lead"
+      WHERE "campaignId" = ${campaignId} AND "stepId" IS NOT NULL AND "leadId" > ${afterId}
+      ORDER BY "leadId" LIMIT ${limit}
+    `);
+
+    return parseRawRows("listOnStep", IdRowSchema, rows).map(({ id }) => id);
   }
 
   public async isOnStep(

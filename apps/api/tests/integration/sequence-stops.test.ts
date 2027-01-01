@@ -4,11 +4,12 @@ import { ROOT_LINE } from "@huglead/shared/sequence";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { runSequences } from "../../src/engine/sequences/run-sequences.js";
 import { env } from "../../src/env.js";
+import { changeProduct } from "../helpers/campaign-product.js";
 import { sentJobs } from "../helpers/cloudflare-workers.js";
 import { routeFetch } from "../helpers/fetch-routes.js";
 import type { LinkedinLead } from "../helpers/lead-linkedin.js";
 import { endPlan } from "../helpers/organization-roster.js";
-import { idAt, stepsRightAway } from "../helpers/sequence-steps.js";
+import { addStep, idAt, stepsRightAway, waitOf } from "../helpers/sequence-steps.js";
 import {
   actsOn,
   bringLead,
@@ -285,6 +286,107 @@ describe("nothing goes out (integration)", () => {
       );
     },
   );
+}, 60_000);
+
+describe("whom the founder skips by now (integration)", () => {
+  const SKIPPED = "Orbit Labs";
+
+  async function employ({ address, lead }: LinkedinLead, company: string): Promise<void> {
+    const { id: personId } = await prisma.person.create({ data: { company, profileUrl: address } });
+    await prisma.lead.update({ where: { id: lead.id }, data: { personId } });
+  }
+
+  async function applyChange(): Promise<void> {
+    const { campaignId } = world.campaign;
+    await world.clock.deliver({
+      addedCompetitors: [],
+      addedKeywords: [],
+      campaignId,
+      changedAt: new Date().toISOString(),
+      haveTargetsChanged: false,
+      productId: campaignId,
+      removedCompetitors: [],
+      removedKeywords: [],
+      type: "targeting.apply",
+    });
+  }
+
+  async function statusOf({ lead: { id } }: LinkedinLead): Promise<string> {
+    return (await prisma.lead.findUniqueOrThrow({ where: { id } })).status;
+  }
+
+  it("leaves the sequence at once, and stays in the list", async () => {
+    const [ready, contacted, other] = [
+      await bringLead(world),
+      await bringLead(world),
+      await bringLead(world),
+    ];
+    await employ(ready, SKIPPED);
+    await employ(contacted, SKIPPED);
+    await employ(other, "Nova");
+    const { steps } = addStep(stepsRightAway("visit"), "follow", { wait: waitOf(2) });
+    await startSequence(world, steps);
+    await world.clock.deliverDue();
+    await world.clock.pass(time.THIRTY_MINUTES);
+    await prisma.lead.update({
+      where: { id: contacted.lead.id },
+      data: { status: "contacted" },
+    });
+    await applyChange();
+    await expect(placeOf(ready), "nothing is skipped yet").resolves.toMatchObject({
+      outcome: null,
+    });
+
+    await changeProduct(world.campaign.campaignId, { exclusions: [SKIPPED] });
+    await applyChange();
+
+    const stopped = { outcome: "stopped", stepId: null };
+    await expect(placeOf(ready)).resolves.toMatchObject(stopped);
+    await expect(placeOf(contacted)).resolves.toMatchObject(stopped);
+    await expect(placeOf(other)).resolves.toMatchObject({ outcome: null });
+    await expect(statusOf(ready)).resolves.toBe("ready");
+    await expect(statusOf(contacted)).resolves.toBe("contacted");
+
+    await world.clock.pass(3 * time.ONE_DAY, 6 * time.ONE_HOUR);
+    expect(actsOn(world, contacted.person)).toEqual(["visit"]);
+    expect(actsOn(world, other.person)).toEqual(["visit", "follow"]);
+  });
+
+  it("gets no further step when Huglead learns only later where they work", async () => {
+    await changeProduct(world.campaign.campaignId, { exclusions: [SKIPPED] });
+    const to = await bringLead(world);
+    const { steps } = addStep(stepsRightAway("visit"), "follow", { wait: waitOf(1) });
+    await startSequence(world, steps);
+    await world.clock.deliverDue();
+    await employ(to, SKIPPED);
+    await world.clock.pass(2 * time.ONE_DAY, 6 * time.ONE_HOUR);
+
+    expect(actsOn(world, to.person)).toEqual(["visit"]);
+    await expect(placeOf(to)).resolves.toMatchObject({ outcome: "stopped", stepId: null });
+    await expect(statusOf(to)).resolves.toBe("ready");
+  });
+
+  it("is looked for among every lead on a step, however many there are", async () => {
+    const leads: LinkedinLead[] = [];
+
+    for (let brought = 0; brought < 51; brought += 1) {
+      leads.push(await bringLead(world));
+    }
+
+    await startSequence(world, addStep([], "visit", { wait: waitOf(2) }).steps);
+    const last = leads.toSorted((one, other) => one.lead.id.localeCompare(other.lead.id)).at(-1);
+    const to = last ?? expect.fail("Nobody was brought");
+    await employ(to, SKIPPED);
+    await changeProduct(world.campaign.campaignId, { exclusions: [SKIPPED] });
+    await applyChange();
+
+    await expect(placeOf(to)).resolves.toMatchObject({ outcome: "stopped" });
+    await expect(
+      prisma.sequenceLead.count({
+        where: { outcome: null, leadId: { in: leads.map(({ lead }) => lead.id) } },
+      }),
+    ).resolves.toBe(50);
+  });
 }, 60_000);
 
 describe("a job that comes at the wrong time (integration)", () => {

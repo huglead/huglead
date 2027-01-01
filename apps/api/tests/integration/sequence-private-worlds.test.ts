@@ -136,6 +136,14 @@ const HAND_MAIL_BEFORE_NEW_ACCOUNT: World = {
   story: [],
 };
 
+const SEQUENCE_MAIL_BEFORE_NEW_ACCOUNT: World = {
+  end: "flag off",
+  isConnected: true,
+  last: [{ from: "lead", how: "answer", meanwhile: null, to: "ada" }],
+  steps: [{ isLater: false, type: "email" }],
+  story: ["account.email"],
+};
+
 function sequenceOf(seeds: readonly StepSeed[]): SequenceStep[] {
   const all = [...seeds, { isLater: true, type: "visit" as const }];
 
@@ -350,7 +358,10 @@ class PrivacyStory {
   }
 
   private isFromMailbox(mail: PrivacyStory["mails"][number] | undefined, to: Member): boolean {
-    return mail !== undefined && (mail.isByHand || mail.accountId === this.accounts[to].email);
+    return (
+      mail !== undefined &&
+      (mail.isByHand || this.sender === to || mail.accountId === this.accounts[to].email)
+    );
   }
 
   private async verdictOn({ from, how, to }: Arrival): Promise<"answer" | "private" | "reached"> {
@@ -570,7 +581,11 @@ describe("what people write to a member, whatever happens around it (integration
           }
         }
       }),
-      { endOnFailure: true, examples: [[HAND_MAIL_BEFORE_NEW_ACCOUNT]], numRuns: RUNS },
+      {
+        endOnFailure: true,
+        examples: [[HAND_MAIL_BEFORE_NEW_ACCOUNT], [SEQUENCE_MAIL_BEFORE_NEW_ACCOUNT]],
+        numRuns: RUNS,
+      },
     );
   }, 300_000);
 });

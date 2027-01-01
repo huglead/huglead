@@ -305,6 +305,7 @@ export {
   type UnpaidRunCost,
   type UnpaidRunKind,
 } from "./provider-usage.repository.js";
+export type { ReachableAddresses } from "./reached-elsewhere.js";
 export { RemovedPersonRepository } from "./removed-person.repository.js";
 export type { AccountOwner, RunningSteps, TypesOfAccounts } from "./running-sequence.js";
 export {

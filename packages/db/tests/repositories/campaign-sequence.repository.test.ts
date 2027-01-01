@@ -5,6 +5,7 @@ import {
   type SequenceChangeCreate,
 } from "../../src/repositories/sequence-change.repository.js";
 import { seedMember, seedOrganization, seedProduct, seedUser } from "../helpers/d1-fixtures.js";
+import { readPlans } from "../helpers/query-plan.js";
 import {
   minutesFromNow,
   NOW,
@@ -172,6 +173,18 @@ describe("CampaignSequenceRepository on D1", () => {
       { campaignId: "p_3", isEditing: true, senderId: null, status: "paused", stepTypes: [] },
       { campaignId: "p_4", isEditing: false, senderId: null, status: null, stepTypes: [] },
     ]);
+  });
+
+  it("knows whether the organization has one, without a look at all the others", async () => {
+    await seedOrganization(d1.client, "t_2");
+    await seedProduct(d1.client, "p_2", "t_2", { status: "ready" });
+    await sequences().create({ campaignId: "p_1", changeId: await writeChange() });
+
+    await expect(sequences().existsInOrganization("t_1")).resolves.toBe(true);
+    await expect(sequences().existsInOrganization("t_2")).resolves.toBe(false);
+
+    const [plan = []] = await readPlans(d1, async () => sequences().existsInOrganization("t_1"));
+    expect(plan.filter((step) => step.startsWith("SCAN"))).toEqual([]);
   });
 
   it("starts a draft once, from the version that was seen", async () => {

@@ -83,8 +83,7 @@ import { takeOver } from "../engine/sequences/take-over.js";
 import { setLeadStatus } from "../engine/set-status.js";
 import { shownSignalText } from "../engine/sources/engagement.js";
 import { cleanUntrustedField, cleanUntrustedText } from "../engine/untrusted-text.js";
-import { isSequenceOn } from "../lib/feature-flags.js";
-import { isOnSequenceStep, sequenceFieldOf } from "./lead-sequence.js";
+import { areSequencesShown, isWrittenBySequence, sequenceFieldOf } from "./lead-sequence.js";
 import { type LeadViewer, requestedLead } from "./requested-lead.js";
 
 const PAGE_SIZE = 25;
@@ -387,9 +386,9 @@ export class LeadService {
   }
 
   public async open(viewer: LeadViewer, { retry: isRetry }: OpenLeadBody): Promise<LeadDetailsDto> {
-    const { leadId, organizationId, userId } = viewer;
+    const { leadId, organizationId } = viewer;
     const lead = await requestedLead(organizationId, leadId);
-    const isWrittenTo = (await isSequenceOn(userId)) && (await isOnSequenceStep(leadId));
+    const isWrittenTo = await isWrittenBySequence(viewer);
     await Promise.all([
       isWrittenTo ? null : requestDraft(lead, { isRetry }),
       requestCompanyBrand(lead),
@@ -484,7 +483,8 @@ export class LeadService {
   }
 
   public async countWaiting(organizationId: string, userId: string): Promise<number> {
-    const counts = await countLeads(everyLeadOf(organizationId), await isSequenceOn(userId));
+    const hasSequences = await areSequencesShown({ organizationId, userId });
+    const counts = await countLeads(everyLeadOf(organizationId), hasSequences);
     return counts.new + counts.ready;
   }
 
@@ -500,7 +500,8 @@ export class LeadService {
     statuses,
     userId,
   }: LeadListInput): Promise<LeadListDto> {
-    const hasSequences = await isSequenceOn(userId);
+    const areShown = areSequencesShown({ organizationId, userId });
+    const countsOf = async (input: LeadMatchInput) => countLeads(input, await areShown);
     const match: LeadMatchInput = {
       campaignIds,
       organizationId,
@@ -510,10 +511,11 @@ export class LeadService {
     };
     const isNarrowed =
       match.search !== null || [campaignIds, scores, sources].some(({ length }) => length > 0);
-    const [products, everyLead, narrowed, searching] = await Promise.all([
+    const [products, hasSequences, everyLead, narrowed, searching] = await Promise.all([
       listCampaignsOfOrganization(organizationId),
-      countLeads(everyLeadOf(organizationId), hasSequences),
-      isNarrowed ? countLeads(match, hasSequences) : null,
+      areShown,
+      countsOf(everyLeadOf(organizationId)),
+      isNarrowed ? countsOf(match) : null,
       areFirstSearchesRunning(organizationId),
     ]);
     const product = firstCampaignOf(products)?.rows.product ?? null;

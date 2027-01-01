@@ -38,6 +38,7 @@ model LeadStep {
   @@index([campaignId, stepId])
   @@index([heldSince])
   @@index([emailAddress])
+  @@index([personAddress])
   @@index([personId])
   @@map("lead_step")
 }

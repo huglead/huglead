@@ -56,7 +56,10 @@ function isTheirMessage({ emails, links, memberIds }: PersonInSequences): Prisma
   )`;
 }
 
-function isTheirLead({ emails, links }: PersonInSequences): Prisma.Sql {
+export function isTheirLead({
+  emails,
+  links,
+}: Pick<PersonInSequences, "emails" | "links">): Prisma.Sql {
   const addresses = [
     Prisma.sql`l."personKey"`,
     Prisma.sql`l."editedLinkedinUrl"`,

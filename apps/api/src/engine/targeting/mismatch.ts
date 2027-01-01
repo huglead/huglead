@@ -69,12 +69,15 @@ function isOtherSize({ size }: CompanyFacts, { targetCompanySizes }: Targets): b
   );
 }
 
+export function isLeftOut(
+  facts: Pick<JudgedFacts, "account" | "employer" | "person">,
+  product: Omit<JudgingProduct, keyof Targets>,
+): boolean {
+  return isRuledOut(facts.employer, product) || isExcluded(facts, product.exclusions);
+}
+
 export function isFitting(facts: JudgedFacts, product: JudgingProduct): boolean {
-  return (
-    !isRuledOut(facts.employer, product) &&
-    !isExcluded(facts, product.exclusions) &&
-    !isMismatch(facts, product)
-  );
+  return !isLeftOut(facts, product) && !isMismatch(facts, product);
 }
 
 export function isMismatch(facts: LookedUpFacts, targets: Targets): boolean {

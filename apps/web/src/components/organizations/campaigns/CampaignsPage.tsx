@@ -1,7 +1,9 @@
 "use client";
 
 import { routes } from "@huglead/shared/constants";
-import { InfoHint, Text } from "@huglead/ui";
+import { InfoHint, Presence, Text } from "@huglead/ui";
+import { useState } from "react";
+import { useAfterPageData } from "../../../hooks/useAfterPageData";
 import { useOrganizationCampaigns } from "../../../hooks/useOrganizationCampaigns";
 import { useOrganizationProduct } from "../../../hooks/useOrganizationProduct";
 import { useSequences } from "../../../hooks/useSequences";
@@ -13,6 +15,7 @@ import { CampaignList } from "./CampaignList";
 import { CampaignsSkeleton } from "./CampaignsSkeleton";
 import { CampaignTablePage } from "./CampaignTablePage";
 import { NewCampaignButton } from "./NewCampaignButton";
+import { NewCampaignDialog } from "./NewCampaignDialog";
 
 const CAMPAIGNS_INFO = (
   <InfoHint about="Campaigns">
@@ -25,44 +28,65 @@ const CAMPAIGNS_INFO = (
 );
 
 export function CampaignsPage() {
-  const { id } = useActiveOrganization();
+  const { id, slug } = useActiveOrganization();
   const { data: product } = useOrganizationProduct(id);
   const {
-    data: loadedList,
+    data: list,
     isError,
     refetch,
   } = useOrganizationCampaigns(id, { enabled: product?.status !== "building" });
-  const { data: sequences, isFetched: isDecided } = useSequences(id, { enabled: true });
-  const list = isDecided ? loadedList : undefined;
+  const isAfterPageData = useAfterPageData();
+  const { data: sequences } = useSequences(id, { enabled: isAfterPageData });
+  const [isCreating, setIsCreating] = useState(false);
+  const hasSequences = sequences?.status === "on";
+  const newButton =
+    list === undefined ? null : <NewCampaignButton onClick={() => setIsCreating(true)} />;
   const failure = isError ? (
     <LoadErrorRetry message="We couldn't load this page." onRetry={() => void refetch()} />
   ) : null;
 
-  if (sequences?.status === "on") {
-    return <CampaignTablePage failure={failure} list={list} summaries={sequences.campaigns} />;
-  }
-
   return (
-    <ProductSettingsPage
-      skeleton={<CampaignsSkeleton />}
-      title="Campaigns"
-      titleInfo={CAMPAIGNS_INFO}
-      toolbar={
-        list === undefined ? null : (
-          <div className="flex min-h-9 items-center justify-between gap-4">
-            <Text className="text-fg-soft">{activeCampaignsText(list)}</Text>
-            <NewCampaignButton nextPage={routes.organizationTargeting} />
-          </div>
-        )
-      }
-    >
-      {({ canManage, isLapsed }) =>
-        list === undefined ? (
-          (failure ?? <CampaignsSkeleton />)
-        ) : (
-          <CampaignList canManage={canManage} isLapsed={isLapsed} list={list} />
-        )
-      }
-    </ProductSettingsPage>
+    <>
+      {hasSequences ? (
+        <CampaignTablePage
+          action={newButton}
+          failure={failure}
+          list={list}
+          summaries={sequences.campaigns}
+        />
+      ) : (
+        <ProductSettingsPage
+          skeleton={<CampaignsSkeleton />}
+          title="Campaigns"
+          titleInfo={CAMPAIGNS_INFO}
+          toolbar={
+            list === undefined ? null : (
+              <div className="flex min-h-9 items-center justify-between gap-4">
+                <Text className="text-fg-soft">{activeCampaignsText(list)}</Text>
+                {newButton}
+              </div>
+            )
+          }
+        >
+          {({ canManage, isLapsed }) =>
+            list === undefined ? (
+              (failure ?? <CampaignsSkeleton />)
+            ) : (
+              <CampaignList canManage={canManage} isLapsed={isLapsed} list={list} />
+            )
+          }
+        </ProductSettingsPage>
+      )}
+      <Presence>
+        {isCreating ? (
+          <NewCampaignDialog
+            nextPage={hasSequences ? routes.organizationSequence : routes.organizationTargeting}
+            onClose={() => setIsCreating(false)}
+            organizationId={id}
+            organizationSlug={slug}
+          />
+        ) : null}
+      </Presence>
+    </>
   );
 }

@@ -973,7 +973,14 @@ describe("the messages an email may answer", () => {
       },
     });
 
-    await expect(foundBy("a_1")).resolves.toEqual([["m_step", "a_1"]]);
+    await seedSequence("u_1");
+    await expect(foundBy("a_1")).resolves.toEqual([["m_step", null]]);
+    await expect(foundBy("a_0")).resolves.toEqual([]);
+
+    await d1.client.campaignSequence.updateMany({ data: { senderId: "u_2" } });
+    await expect(foundBy("a_1"), "somebody else sends by now").resolves.toEqual([
+      ["m_step", "a_1"],
+    ]);
     await expect(foundBy("a_0")).resolves.toEqual([]);
 
     await d1.client.sendingAccount.update({

@@ -236,9 +236,12 @@ const {
   unconfirmed,
 } = LeadMessageState;
 
+const isHandedOver = Prisma.sql`q."senderId" IS NOT a."userId"`;
+
 const isOwnStepFromBefore = Prisma.sql`(
   m."channel" = ${MessageChannel.email} AND m."sendingAccountId" IS NOT a."id"
   AND t."senderId" = a."userId"
+  AND ((m."providerUserId" = a."providerUserId") IS NOT TRUE OR ${isHandedOver})
 )`;
 
 const lastSender = Prisma.sql`(
@@ -861,7 +864,7 @@ export class LeadMessageRepository {
           m."sendingAccountId", m."sendTo", m."sentFrom", m."subject", m."threadId",
           a."id" AS "accountId", a."name" AS "accountName", a."providerUserId" AS "accountUserId",
           t."senderId", iif(${isOwnStepFromBefore}, a."id", NULL) AS "takenOverBy",
-          iif(${isOwnStepFromBefore}, q."senderId" IS NOT a."userId", FALSE) AS "isHandedOver"
+          iif(${isOwnStepFromBefore}, ${isHandedOver}, FALSE) AS "isHandedOver"
         FROM "sending_account" a
         JOIN "lead_message" m ON m."organizationId" = a."organizationId"
         LEFT JOIN "lead_step" t ON t."id" = m."leadStepId"

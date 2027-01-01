@@ -14,6 +14,7 @@ import { subscribeProduct } from "../subscriptions.js";
 import { dropOutdated } from "../targeting/drop-outdated.js";
 import { bringBackLeads, hideRuledOutLeads } from "../targeting/hidden-leads.js";
 import { findSettledProduct } from "../targeting/settle-targeting.js";
+import { stopLeftOutLeads } from "../targeting/stop-left-out.js";
 
 type TargetingMessage = EngineMessageOf<"targeting.apply">;
 
@@ -73,6 +74,7 @@ export async function applyTargetingJob(
   }
 
   await hideRuledOutLeads(message);
+  await stopLeftOutLeads(message);
   await dropOutdated(product, message);
   await subscribeAdded(product, message, sources);
   await dropTakenBack(product, message);

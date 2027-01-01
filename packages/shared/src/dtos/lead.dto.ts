@@ -66,7 +66,10 @@ export const LeadHeadSchema = z.object({
 export type LeadHeadDto = z.infer<typeof LeadHeadSchema>;
 
 const LeadSummarySchema = LeadHeadSchema.extend({
-  isInSequence: z.boolean().optional().describe("Left out while sequences are off"),
+  isInSequence: z
+    .boolean()
+    .optional()
+    .describe("Left out without a sequence, or while sequences are off"),
   lacksMessage: z.boolean(),
   signal: z.object({ kind: SignalKindSchema, source: SignalSourceSchema }).nullable(),
   signalCount: z.int().nonnegative(),
@@ -154,7 +157,9 @@ const LeadListSchema = z.object({
   inSequence: z
     .object({ count: LeadCountSchema, matching: LeadCountSchema })
     .optional()
-    .describe("The leads on a step, in no other count. Left out while sequences are off"),
+    .describe(
+      "The leads on a step, in no other count. Left out without a sequence, or while sequences are off",
+    ),
   campaigns: z.array(LeadCampaignSchema).describe("Every campaign, oldest first"),
   leads: z.array(LeadSummarySchema),
   page: z.int().positive(),
@@ -381,7 +386,9 @@ const LeadDetailsSchema = LeadHeadSchema.extend({
   profiles: LeadProfilesSchema,
   sequence: LeadSequenceSchema.nullable()
     .optional()
-    .describe("`null` for a lead who never came into one. Left out while sequences are off"),
+    .describe(
+      "`null` for a lead who never came into one. Left out for others while sequences are off",
+    ),
   signals: z.array(LeadSignalSchema),
   templateIssue: TemplateIssueSchema.nullable(),
 });
