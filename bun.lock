@@ -403,6 +403,7 @@
       "name": "@huglead/vitest-config",
       "version": "0.0.0",
       "dependencies": {
+        "fast-check": "^4.10.2",
         "zod": "^4.6.7",
       },
       "devDependencies": {

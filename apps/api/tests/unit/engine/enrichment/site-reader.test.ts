@@ -7,6 +7,7 @@ import {
   linkedInIn,
   personalEmailIn,
 } from "../../../../src/engine/enrichment/own-site.js";
+import { cpuTimeMs } from "../../../helpers/cpu-time.js";
 import { answerHtml, answerPage, clearPages } from "../../../helpers/pinned-pages.js";
 
 vi.mock("node:dns/promises", () => ({
@@ -218,7 +219,7 @@ describe("a page made to be slow", () => {
   async function readAndJudge(html: string): Promise<number> {
     clearPages();
     answerHtml(HOME, html);
-    const startedAt = performance.now();
+    const startedAt = cpuTimeMs();
     const site = await readSite("orbit.example", ["Robin Vega"]);
 
     if (site !== null) {
@@ -228,7 +229,7 @@ describe("a page made to be slow", () => {
       linkedInIn(site, ROBIN, () => false);
     }
 
-    return performance.now() - startedAt;
+    return cpuTimeMs() - startedAt;
   }
 
   it("is read and judged in a few seconds, whatever it repeats", async () => {

@@ -1,10 +1,11 @@
-import { testMaxWorkers, workerTestAliases } from "@huglead/vitest-config";
+import { PROPERTY_TESTS_SETUP, testMaxWorkers, workerTestAliases } from "@huglead/vitest-config";
 import { defineConfig } from "vitest/config";
 
 export default defineConfig({
   test: {
     environment: "node",
     maxWorkers: testMaxWorkers(),
+    setupFiles: [PROPERTY_TESTS_SETUP],
     include: ["tests/unit/**/*.test.ts"],
     coverage: {
       provider: "v8",

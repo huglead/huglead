@@ -2,10 +2,13 @@ import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { externalImageSrc, isSvgImage } from "../../src/utils/external-image.util.js";
 
+const paths = fc.webPath();
+const urls = fc.webUrl();
+
 describe("externalImageSrc", () => {
   it("takes any picture of a source that is allowed there, and of no other", () => {
     fc.assert(
-      fc.property(fc.webPath(), (path) => {
+      fc.property(paths, (path) => {
         const logo = `https://media.brand.dev${path}`;
 
         expect(externalImageSrc(logo, ["brand"])).toBe(new URL(logo).href);
@@ -18,11 +21,11 @@ describe("externalImageSrc", () => {
   it("answers nothing, or an https address on a known host, whatever it gets", () => {
     const hosts = ["media.brand.dev", "media.licdn.com", "pbs.twimg.com"];
     const known = fc
-      .tuple(fc.constantFrom("http", "https"), fc.constantFrom(...hosts), fc.webPath())
+      .tuple(fc.constantFrom("http", "https"), fc.constantFrom(...hosts), paths)
       .map(([scheme, host, path]) => `${scheme}://${host}${path}`);
 
     fc.assert(
-      fc.property(fc.oneof(fc.string(), fc.webUrl(), known), (image) => {
+      fc.property(fc.oneof(fc.string(), urls, known), (image) => {
         const src = externalImageSrc(image, ["brand", "linkedin", "x"]);
         const url = src === null ? null : new URL(src);
 

@@ -32,16 +32,16 @@ Huglead now runs at http://localhost:26440. The sign-up form doesn't work withou
 The first command prints a login link to open and the slug of your organization. The second fills that organization with invented leads.
 
 - **Real leads need real keys.** The app starts with the example files as they are. Their comments say what each key turns on.
-- **Scheduled jobs don't run locally**, even with keys.
+- **Scheduled jobs don't run on their own locally**, even with keys. To run the ones due every 5 minutes: `curl 'http://localhost:27440/cdn-cgi/local/scheduled?cron=*/5+*+*+*+*'`
 - **The container asks for 8 CPUs** and doesn't start on a machine with fewer. Lower the limit in `docker-compose.yml` if you need to.
 
 ## Host it yourself
 
-Huglead runs on your own Cloudflare account, under your own domain and with your own API keys. Each vendor bills you directly.
+Huglead runs on your own Cloudflare account, under your own domain and with your own API keys. Each vendor bills you directly. In Cloudflare, add a domain that you use for nothing else, because the setup changes HTTPS, header and email rules for all of it. Then open **Workers & Pages** once, or the first deploy fails, and switch to the Workers Paid plan: the free one allows too little computing time to sign in.
 
 1. Fork this repository and turn on GitHub Actions in the fork. In its settings, create an environment named `production` that only `main` can deploy to.
-2. Replace huglead.com with your domain in the [production Terraform](packages/iac/environments/prod) and the [shared constants](packages/shared/src/constants), and remove the DNS records for docs.huglead.com. Keep the license address, which is where you ask for a key. Use your own name, logo and [legal pages](apps/web/src/content/legal). Some tests name the old values, and they run before every deploy.
-3. Create an R2 bucket for the Terraform state and enter it, with your account ID, in `backend.hcl`. Save its S3 keys as the default profile in `~/.aws/credentials`.
+2. Replace huglead.com with your domain in the [production Terraform](packages/iac/environments/prod) and the [shared constants](packages/shared/src/constants), and huglead/huglead with your fork. Remove the DNS records for docs.huglead.com. Keep the addresses of the docs and of the license, which is where you ask for a key. Use your own name, logo and [legal pages](apps/web/src/content/legal). Some tests name the old values, and they run before every deploy.
+3. Create an R2 bucket for the Terraform state and an R2 API token that can write to it. Enter the bucket and your account ID in `backend.hcl`, and save the token's S3 keys as the default profile in `~/.aws/credentials`.
 4. Copy `terraform.tfvars.example` to `terraform.tfvars` and fill it in. The descriptions in `variables.tf` say where each value comes from and which ones are optional. Leave the Paddle values as they are.
 5. Run `./dx.sh bun run --cwd packages/iac apply:prod`, then push to `main` to deploy. The first time, do both twice: your domain can only be attached to an app that is already deployed, so the first round ends with errors. The second time there is nothing to push, so run the **Deploy** workflow by hand on the fork's Actions page.
 
