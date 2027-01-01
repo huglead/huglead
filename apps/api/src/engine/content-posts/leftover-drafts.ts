@@ -7,7 +7,12 @@ import {
 import { engineConstants } from "../constants.js";
 import { forEachRow } from "../each-row.js";
 import { reportFailure } from "../report-failure.js";
-import { type AdaptlyPostProgress, deletePost, readPost } from "../vendors/adaptlypost.js";
+import {
+  type AdaptlyPostProgress,
+  deletePost,
+  isMovedAway,
+  readPost,
+} from "../vendors/adaptlypost.js";
 
 type LeavingPost = Extract<AdaptlyPostProgress, { state: "published" }> | { state: "waiting" };
 
@@ -16,14 +21,32 @@ const {
   contentWriting: { discardedForMs },
 } = engineConstants;
 
+async function isLetGo(post: AdaptlyPostProgress | null, versionId: string): Promise<boolean> {
+  if (!isMovedAway(post)) {
+    return false;
+  }
+
+  const version = await repositories.contentVersion.findWithPost({ id: versionId });
+
+  return (
+    version !== null &&
+    (await repositories.organization.findById(version.post.organizationId)) !== null
+  );
+}
+
 async function deleteUnlessLeaving({
   adaptlyPostId,
+  id,
   network,
-}: Pick<HeldContentVersion, "adaptlyPostId" | "network">): Promise<LeavingPost | null> {
+}: HeldContentVersion): Promise<LeavingPost | null> {
   const post = await readPost(adaptlyPostId, network);
 
   if (post?.state === "published") {
     return post;
+  }
+
+  if (await isLetGo(post, id)) {
+    return null;
   }
 
   const isWaiting =
@@ -60,10 +83,15 @@ async function deleteLeftover(
 async function deleteOldPost({
   id,
   version: { network },
+  versionId,
 }: ContentOldPostWithNetwork): Promise<void> {
-  const isPublished = (await readPost(id, network))?.state === "published";
+  const post = await readPost(id, network);
 
-  if (isPublished || (await deletePost(id)) === "deleted") {
+  if (
+    post?.state === "published" ||
+    (await isLetGo(post, versionId)) ||
+    (await deletePost(id)) === "deleted"
+  ) {
     await repositories.contentOldPost.deleteById(id);
   }
 }

@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { WindowSize } from "../../src/components/living-range/frame";
 import {
   LivingRange,
   type LivingRangeOptions,
@@ -184,6 +185,32 @@ describe("StillLayer", () => {
 
     expect(painted(layer)).toEqual(["/light-night-landscape.avif"]);
     expect(fades()).toEqual([[false, false]]);
+  });
+
+  it("holds the top colour until a tall picture that starts low in the window is solid", () => {
+    const layer = new StillLayer({
+      onChange: vi.fn(),
+      onError: vi.fn(),
+      ready: ["light-night-landscape", "light-night-portrait"],
+      urls: stills,
+    });
+    const topOf = (size: WindowSize) => {
+      layer.resize(size);
+      layer.show(light("night"));
+      const sheet = sheets(layer)[0];
+      const { height = "", top = "" } = (sheet && pictureOn(sheet)?.style) ?? {};
+
+      return {
+        heldTo: Number(/#213377 ([\d.]+)px/.exec(sheet?.style.backgroundImage ?? "")?.[1]),
+        solidFrom: Number.parseFloat(top) + Number.parseFloat(height) / 10,
+      };
+    };
+    const { heldTo, solidFrom } = topOf({ height: 1400, width: 700 });
+
+    expect(heldTo).toBeGreaterThan(300);
+    expect(heldTo).toBeCloseTo(solidFrom);
+    expect(topOf(PHONE).heldTo).toBe(0);
+    expect(topOf(DESKTOP).heldTo).toBe(0);
   });
 
   it("leaves no picture on the bare colours", () => {

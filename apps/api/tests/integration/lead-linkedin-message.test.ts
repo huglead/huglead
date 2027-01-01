@@ -663,6 +663,19 @@ describe("messages that belong to no lead leave no trace (integration)", () => {
     await expect(leadState(lead.id)).resolves.toMatchObject({ status: "contacted" });
   });
 
+  it("after the member disconnected the account, also when they connect it again", async () => {
+    const { person } = await writtenTo();
+    const { accountId: again } = await accounts.connectAgain(
+      unipile,
+      member,
+      organization,
+      accountId,
+    );
+    vi.setSystemTime(Date.now() + time.ONE_MINUTE);
+
+    await expectNoTrace(say([person], {}, again));
+  });
+
   it("from someone who was asked, and isn't the lead any more", async () => {
     const { lead, person } = await requested();
     await prisma.lead.update({
