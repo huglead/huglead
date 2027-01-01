@@ -11,7 +11,7 @@ variable "environment" {
 
 variable "variables" {
   type        = map(string)
-  description = "GitHub Actions repository variables (non-secret), name => value."
+  description = "GitHub Actions repository variables (non-secret), name => value. Leave out an empty one: GitHub refuses it, and a workflow reads a missing variable as empty."
   default     = {}
 }
 
