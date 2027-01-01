@@ -49,6 +49,9 @@ describe("isSeniorTitle", () => {
     "President, Board Member",
     "Student Success Director",
     "Partner & Managing Director",
+    "Partner & Head of Sales",
+    "Partner and Director of Sales",
+    "Managing Partner & Portfolio Manager",
     "Head of Partner & Channel Sales",
     "Owner / Manager",
   ])("takes %s for senior", (title) => {
@@ -101,6 +104,7 @@ describe("isSeniorTitle", () => {
     "Student Body President",
     "Partner & Channel Manager",
     "Partner/Channel Manager",
+    "Partner and Alliances Lead",
     "Owner Representative",
     "Owner Relations Manager",
     "",

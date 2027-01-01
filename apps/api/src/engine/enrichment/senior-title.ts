@@ -6,7 +6,7 @@ const OTHER_MEANING = new RegExp(
   [
     "\\bhead\\s(?:&|and)\\sneck\\b",
     "\\b(?:director|president)[\\s,–-]+(?:(?:advisory|executive)\\s)?board\\b(?!\\s(?:member|relations)\\b)",
-    "\\bpartner\\s?(?:&|/|\\band\\b)\\s?(?:\\w+\\s){0,2}(?:lead|manager|sales)\\b",
+    "(?<!\\b(?:equity|founding|general|managing|senior)\\s)\\bpartner\\s?(?:&|/|\\band\\b)\\s?(?:alliances?|channel|customer|sales)\\b",
   ].join("|"),
   "gi",
 );
