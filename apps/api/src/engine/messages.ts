@@ -155,6 +155,14 @@ export const EngineMessageSchema = z.discriminatedUnion("type", [
   }),
   z.object({
     type: z.literal("message.received"),
+    answered: z
+      .object({
+        accountId: IdSchema,
+        leadId: IdSchema,
+        organizationId: IdSchema,
+        sendTo: z.string(),
+      })
+      .optional(),
     leadMessageId: IdSchema,
     folderIds: z.array(z.string()),
     message: z.object({

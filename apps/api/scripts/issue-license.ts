@@ -2,7 +2,7 @@ import { type KeyObject, sign } from "node:crypto";
 import * as z from "zod";
 import { LICENSE_PUBLIC_KEY } from "../src/constants/license.constant.js";
 import { type License, openLicenseKey } from "../src/lib/license-key.js";
-import { ask } from "./ask.js";
+import { ask, forgetTypedAhead } from "./ask.js";
 import { PUBLIC_KEY_FILE, publicHalfOf, readPrivateKey } from "./license-pair.js";
 
 const HOW_TO_PASS_THE_KEY =
@@ -63,6 +63,7 @@ async function askLastDay(today: string): Promise<string> {
   const inOneYear = oneYearAfter(today);
 
   while (true) {
+    forgetTypedAhead();
     const lastDay = (await ask(`Last day, as YYYY-MM-DD [${inOneYear}]: `)) || inOneYear;
 
     if (LastDaySchema.safeParse(lastDay).success && lastDay >= today) {
@@ -97,4 +98,6 @@ try {
 } catch (err) {
   console.error(err instanceof Error ? err.message : err);
   process.exitCode = 1;
+} finally {
+  forgetTypedAhead();
 }

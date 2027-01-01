@@ -588,12 +588,14 @@ describe("what a search by LinkedIn address stores (integration)", () => {
     await search(lead, TYPED);
     await expect(personAt(LINKEDIN_URL)).resolves.toMatchObject({ email: EMAIL, name: null });
 
-    await expect(findStoredPerson(X_URL, "")).resolves.toMatchObject({
-      addedProfiles: [LINKEDIN_URL],
+    await expect(findStoredPerson({ emails: [], links: [X_URL] }, "")).resolves.toMatchObject({
+      beside: [LINKEDIN_URL, EMAIL],
       linkedProfiles: [],
       sameNameProfiles: [],
     });
-    await expect(findStoredPerson(LINKEDIN_URL, "")).resolves.toMatchObject({ addedProfiles: [] });
+    await expect(
+      findStoredPerson({ emails: [], links: [LINKEDIN_URL] }, ""),
+    ).resolves.toMatchObject({ beside: [X_URL, EMAIL] });
   });
 
   it("shows a typed profile's email to that organization alone, until they are taken off", async () => {

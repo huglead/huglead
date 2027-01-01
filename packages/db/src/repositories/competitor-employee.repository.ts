@@ -11,6 +11,7 @@ export type CompetitorEmployeeData = Pick<
 export type StoredEmployee = z.infer<typeof StoredEmployeeRowSchema>;
 
 const StoredEmployeeRowSchema = z.object({
+  id: z.string(),
   memberUrl: z.string().nullable(),
   name: z.string(),
   profileUrl: z.string(),
@@ -89,7 +90,7 @@ export class CompetitorEmployeeRepository {
     tx: CompetitorEmployeeRepositoryParams = this.prisma,
   ): Promise<StoredEmployee[]> {
     const rows = await tx.$queryRaw(Prisma.sql`
-      SELECT "memberUrl", "name", "profileUrl", "searchUrl" FROM "competitor_employee"
+      SELECT "id", "memberUrl", "name", "profileUrl", "searchUrl" FROM "competitor_employee"
       WHERE ${hasAddressSql(profileUrls)}
     `);
 
@@ -102,6 +103,16 @@ export class CompetitorEmployeeRepository {
   ): Promise<number> {
     return tx.$executeRaw(Prisma.sql`
       DELETE FROM "competitor_employee" WHERE ${hasAddressSql(profileUrls)}
+    `);
+  }
+
+  public async deleteByIds(
+    ids: readonly string[],
+    tx: CompetitorEmployeeRepositoryParams = this.prisma,
+  ): Promise<number> {
+    return tx.$executeRaw(Prisma.sql`
+      DELETE FROM "competitor_employee"
+      WHERE "id" IN (SELECT "value" FROM json_each(${JSON.stringify(ids)}))
     `);
   }
 

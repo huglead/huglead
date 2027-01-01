@@ -256,9 +256,16 @@ It prints both keys and saves neither. Commit the public key as `LICENSE_PUBLIC_
 
 ## Removing a person
 
-The privacy page promises to delete what Huglead stored about someone who writes to privacy@huglead.com with a link to their profile. `person:remove` does that for one LinkedIn, X or Reddit profile. It deletes their leads in every organization, with messages and history, also where a member typed the link or a contact search found the person. It deletes their posts, their person record, their stored profile picture and their place on the lists of people who work for a competitor. It also puts a one-way fingerprint of the link on the removed list, so nothing is stored under that link again.
+The privacy page promises to delete what Huglead stored about someone who writes to privacy@huglead.com with a link to their profile. `person:remove` looks for what is stored under the links and email addresses that are known to be theirs, and deletes it in every organization:
 
-LinkedIn gives one person several links: their public name, their member ID and, in its people search, a second member ID. When a stored post, a profile lookup or the list of a competitor's employees shows more than one, the script removes them together, and it finds the person by any of them. The same goes for the X profile stored with a person. If a second link of a removed person turns up later beside the first, it is removed too. Every morning a job repeats the removals of the last 7 days, in case one was cut short.
+- their leads, with messages and history, also where a member typed the link or a contact search found the person
+- their posts, their person record, their stored profile picture and their place on the lists of people who work for a competitor
+- messages to and from them that are stored with somebody else's lead, for example a colleague's answer or the messages to a contact who was replaced later, with the LinkedIn connection and the stored text and draft
+- their email address where it was typed or found on somebody else's lead, or where somebody else's answer asks for replies at it
+
+A lead of somebody else stays, with its history and its other messages. The script also puts a one-way fingerprint of each link on the removed list, so no new lead or post is stored under it.
+
+LinkedIn gives one person several links: their public name, their member ID and, in its people search, a second member ID. When a stored post, a profile lookup or the list of a competitor's employees shows more than one, the script deletes the leads and posts under all of them, and it finds the person by any of them. The same goes for the X profile stored with a person. If a second link of a removed person turns up later beside the first, it is removed too. Every morning a job repeats the removals of the last 7 days, in case one was cut short.
 
 Build the database package first, and again after pulling changes:
 
@@ -295,17 +302,20 @@ DX_FORWARD=CLOUDFLARE_ACCOUNT_ID,CLOUDFLARE_DATABASE_ID,CLOUDFLARE_D1_TOKEN,CDN_
 unset CLOUDFLARE_ACCOUNT_ID CLOUDFLARE_DATABASE_ID CLOUDFLARE_D1_TOKEN CDN_URL R2_ACCOUNT_ID R2_PUBLIC_BUCKET R2_PUBLIC_ACCESS_KEY_ID R2_PUBLIC_SECRET_ACCESS_KEY
 ```
 
-The script first says which database it uses, `production` with its ID or `local`, and which address, bucket and R2 account it deletes pictures from. It then asks for the profile link and the person's name, and shows what is stored. Nothing changes until you answer `y`.
+The script first says which database it uses, `production` with its ID or `local`, and which address, bucket and R2 account it deletes pictures from. It then asks for links and email addresses, one per line, and for the person's name. An empty line ends the list, and at least one line must be a profile link. It shows what it searched for and what it found, and asks. Nothing changes until you type `delete`, and Ctrl+C stops it at any point.
 
-- Paste the link when the script asks for it. It refuses a link given as an argument, because arguments stay in your shell history.
+- Type every link and address the person gave, also the ones they used with a customer. Messages are found only by these, and only when the whole link, member ID or address is the same. It refuses anything given as an argument, because arguments stay in your shell history.
 - It asks you to confirm a LinkedIn link that has unusual characters and nothing stored under it. Answer `y` only if it is exactly the link the person sent.
-- It shows the other links it knows to be the same person's and removes them too. It also lists links that were typed or found on the person's leads and links that only share the name, and never deletes those itself. Check each one, and run the script again for each that is the same person.
-- It doesn't find messages that are stored with someone else's lead: a colleague's answer, or messages to a contact who was replaced later. The privacy page promises to delete those too. If the person says that a customer wrote to them, look for their link and email address in `sendTo` and `sentFrom` of `lead_message` and in `address` of `lead_connection`, and delete those rows by hand.
-- If a run fails, run it again for the same link. Repeating a removal is safe.
+- Read its lists before you answer: after the deletion nothing leads to those links and addresses any more. When Huglead knows other links of the same person, one list has them: leads and posts under them are deleted too, but messages are not. Another has every other link and address stored beside the person, which can be theirs or somebody else's, and the last has links that share the name. If one is theirs, answer `no` and start again with it added.
+- The name, position, company and place typed beside an address that is taken off somebody else's lead have their own list. They stay.
+- It prints every line it accepted, ready to paste, and names the ones it refused. Run it again the next day with the same lines, for messages that were being sent or received during the first run. The morning job repeats only what is stored under links, never messages.
+- If a run stops, run it again with the same lines. It goes on where the first one stopped.
 - Never paste the output into a pull request, an issue or a log. It names a person.
 - After restoring the database to an earlier point, run every removal made since that point again. A restore brings the deleted data back and drops the newer fingerprints.
 
-The script doesn't find mentions of the person inside other people's posts, and it can't recall emails that were already sent.
+The new contact of a lead that stays can be written to where a draft is left. On the other channels, and in a campaign with its own template, first set the lead back to "Ready".
+
+What stays, because the script doesn't look for it: mentions of the person in other people's posts, notes and answers, a name, position, company or place typed on somebody else's lead, the text of a message sent outside Huglead, what is stored under a link or address you didn't type, leads on websites other than LinkedIn, X and Reddit, and everything in the customer's own mailbox or LinkedIn account. An email that was sent can't be recalled. The fingerprints cover profile links, not email addresses: a new email from the person in somebody else's thread is stored again until the next run.
 
 ## Working with agents
 

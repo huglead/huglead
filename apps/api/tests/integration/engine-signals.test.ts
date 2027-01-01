@@ -2,7 +2,10 @@ import { type Prisma, prisma, repositories, type SignalQuery } from "@huglead/db
 import { time } from "@huglead/shared/constants";
 import fc from "fast-check";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { findStoredPerson, removableProfileUrl } from "../../src/engine/person-lookup.js";
+import {
+  findStoredPerson as findStored,
+  removableProfileUrl,
+} from "../../src/engine/person-lookup.js";
 import { profileHash, removePerson } from "../../src/engine/person.js";
 import { storeSignals } from "../../src/engine/signals.js";
 import type { NewSignal } from "../../src/engine/sources/adapter.js";
@@ -28,6 +31,24 @@ const ROBIN = "https://x.com/robin_orbit";
 const ROBIN_LINKEDIN = "https://linkedin.com/in/robin-example";
 const ROBIN_MEMBER = "https://linkedin.com/in/ACoAAExampleRobin";
 const NOTHING = { leads: 0, people: 0, signals: 0 };
+
+async function findStoredPerson(profileUrl: string, typedName: string) {
+  const { beside, isRemoved, linkedProfiles, names, records, sameNameProfiles } = await findStored(
+    { emails: [], links: [profileUrl] },
+    typedName,
+  );
+  const { leads, people, signals, ...onOtherLeads } = records;
+  expect(Object.values(onOtherLeads)).toEqual([0, 0, 0, 0, 0]);
+
+  return {
+    addedProfiles: beside,
+    isRemoved,
+    linkedProfiles,
+    names,
+    records: { leads, people, signals },
+    sameNameProfiles,
+  };
+}
 
 async function seedLeadOf(
   { id: productId, organizationId }: Subscriber,
