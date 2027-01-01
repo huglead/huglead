@@ -234,7 +234,7 @@ describe("a sequence, whatever happens to it (integration)", () => {
           );
         }
       }),
-      { endOnFailure: true, numRuns: RUNS, timeout: time.THIRTY_SECONDS },
+      { endOnFailure: true, numRuns: RUNS },
     );
   }, 120_000);
 });

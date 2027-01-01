@@ -64,10 +64,8 @@ export HUGLEAD_UID HUGLEAD_GID
 HUGLEAD_DEV_IMAGE="huglead-dev:$(sha256_hex < "$CHECKOUT_ROOT/Dockerfile.dev" | cut -c1-12)"
 export HUGLEAD_DEV_IMAGE
 
-HUGLEAD_AWS_DIR="$HOME/.aws"
-EMPTY_MOUNT_DIR="$HOME/.cache/huglead/empty-mount"
-[ -d "$HUGLEAD_AWS_DIR" ] || { mkdir -p "$EMPTY_MOUNT_DIR"; HUGLEAD_AWS_DIR="$EMPTY_MOUNT_DIR"; }
-export HUGLEAD_AWS_DIR
+export HUGLEAD_AWS_DIR="$HOME/.aws"
+mkdir -p "$HUGLEAD_AWS_DIR"
 
 DEV_RUNNING=0
 TAB=$(printf '\t')

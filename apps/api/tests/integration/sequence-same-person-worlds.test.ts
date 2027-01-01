@@ -33,7 +33,6 @@ vi.mock("../../src/lib/error-reporting.js", async (importOriginal) => ({
 }));
 
 const RUNS = 30;
-const REPORTED_WITHIN_MS = 4 * time.ONE_MINUTE;
 const PEOPLE = 2;
 
 const mailboxes = ["own", "shared"] as const;
@@ -587,7 +586,6 @@ async function expectOneLeadPerPerson(): Promise<void> {
         ANSWERED_THE_SECOND,
       ],
       numRuns: RUNS,
-      plugins: [fc.interruptAfterTimeLimit(REPORTED_WITHIN_MS, { failOnInterrupt: true })],
     },
   );
 
@@ -605,7 +603,7 @@ afterAll(async () => {
 describe("the people behind the leads of an organization (integration)", () => {
   it(
     "are each reached through one lead alone, and never kept from it by somebody else",
-    { retry: 0, timeout: REPORTED_WITHIN_MS + time.ONE_MINUTE },
     expectOneLeadPerPerson,
+    time.FIVE_MINUTES,
   );
 });

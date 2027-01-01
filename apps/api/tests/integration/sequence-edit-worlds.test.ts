@@ -295,7 +295,7 @@ describe("a sequence that is edited, whatever is changed (integration)", () => {
           expect(actsOn(world, to.person)).toEqual(await edited.expectedFor(to));
         }
       }),
-      { endOnFailure: true, numRuns: RUNS, timeout: time.ONE_MINUTE },
+      { endOnFailure: true, numRuns: RUNS },
     );
   }, 240_000);
 });

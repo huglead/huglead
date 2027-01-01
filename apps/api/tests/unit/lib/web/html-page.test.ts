@@ -1,6 +1,7 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { parseHtml, plainTextOf } from "../../../../src/lib/web/html-page.js";
+import { cpuTimeMs } from "../../../helpers/cpu-time.js";
 
 function hiddenByCloudflare(address: string, key = 42): string {
   const bytes = [key, ...Array.from(Buffer.from(address), (byte) => byte ^ key)];
@@ -88,9 +89,9 @@ describe("parseHtml", () => {
 
     fc.assert(
       fc.property(fc.array(piece, { maxLength: 6, minLength: 1 }), (pieces) => {
-        const startedAt = performance.now();
+        const startedAt = cpuTimeMs();
         parseHtml(pieces.join("").repeat(20_000));
-        expect(performance.now() - startedAt).toBeLessThan(2_000);
+        expect(cpuTimeMs() - startedAt).toBeLessThan(2_000);
       }),
       { numRuns: 30 },
     );

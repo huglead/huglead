@@ -8,6 +8,7 @@ import {
   isWholeName,
   siteNameOf,
 } from "../../../../src/engine/enrichment/proof.js";
+import { cpuTimeMs } from "../../../helpers/cpu-time.js";
 
 describe("siteNameOf", () => {
   it.each([
@@ -143,10 +144,10 @@ it("judges a text in a moment, whatever it repeats", () => {
       fc.array(fc.constantFrom(...pieces), { maxLength: 3, minLength: 1 }),
       (repeated) => {
         const text = `Orbit${repeated.join("").repeat(10_000)}Nova`;
-        const startedAt = performance.now();
+        const startedAt = cpuTimeMs();
         claims(text, ["Acme"]);
         isTitledAfter(text, ["Acme"]);
-        expect(performance.now() - startedAt).toBeLessThan(1_000);
+        expect(cpuTimeMs() - startedAt).toBeLessThan(1_000);
       },
     ),
     { examples: pieces.map((piece): [string[]] => [[piece]]), numRuns: 40 },

@@ -25,6 +25,14 @@ const choices = [
   { field: "targetCompanySizes", known: companySizes, limit: companySizes.length },
 ];
 
+const images = fc.oneof(
+  fc.string(),
+  fc.webUrl(),
+  fc.webPath().map((path) => `https://media.brand.dev${path}`),
+  fc.webPath().map((path) => `https://media.licdn.com${path}`),
+  fc.webPath().map((path) => `https://pbs.twimg.com${path}`),
+);
+
 function isAccepted(body: object): boolean {
   return UpdateProductBodySchema.safeParse(body).success;
 }
@@ -143,16 +151,8 @@ describe("the competitors of a product", () => {
   });
 
   it("keeps a logo only from the brand host, and never refuses the competitor for it", () => {
-    const image = fc.oneof(
-      fc.string(),
-      fc.webUrl(),
-      fc.webPath().map((path) => `https://media.brand.dev${path}`),
-      fc.webPath().map((path) => `https://media.licdn.com${path}`),
-      fc.webPath().map((path) => `https://pbs.twimg.com${path}`),
-    );
-
     fc.assert(
-      fc.property(image, (logoUrl) => {
+      fc.property(images, (logoUrl) => {
         const { competitors } = UpdateProductBodySchema.parse({
           competitors: [{ ...RIVAL, logoUrl }],
         });

@@ -19,7 +19,7 @@ variable "cloudflare_zone_id" {
 }
 
 variable "cloudflare_api_token" {
-  description = "Cloudflare API token used by the Cloudflare provider. Set in terraform.tfvars (or via TF_VAR_cloudflare_api_token)."
+  description = "Cloudflare API token used by the Cloudflare provider. It has to manage everything in this environment, other API tokens included. Create it as a user token, under User settings > API credentials: Cloudflare's docs say that Turnstile doesn't support account API tokens. Set in terraform.tfvars (or via TF_VAR_cloudflare_api_token)."
   type        = string
   sensitive   = true
 }
@@ -94,7 +94,7 @@ variable "google_oauth_client_id" {
 
   validation {
     condition     = trimspace(var.google_oauth_client_id) != ""
-    error_message = "google_oauth_client_id must be set: the api Worker refuses to start without it."
+    error_message = "google_oauth_client_id must be set: the sign-in and sign-up pages always offer Google."
   }
 }
 
@@ -105,13 +105,13 @@ variable "google_oauth_client_secret" {
 
   validation {
     condition     = trimspace(var.google_oauth_client_secret) != ""
-    error_message = "google_oauth_client_secret must be set: the api Worker refuses to start without it."
+    error_message = "google_oauth_client_secret must be set: the sign-in and sign-up pages always offer Google."
   }
 }
 
 variable "paddle_api_key" {
   type        = string
-  description = "Optional Paddle server API key deployed as a Worker secret. Nobody pays, so Paddle isn't needed, while launchStage in packages/storage-values/src/index.ts is \"beta\"."
+  description = "Optional Paddle server API key deployed as a Worker secret. Nobody pays, so Paddle isn't needed, while launchStage in packages/storage-values/src/index.ts is \"beta\". In the change that sets it to \"paid\", also correct what no code switches: the free beta in README.md and apps/docs, and the date of the paid texts in apps/web/src/content/legal."
   sensitive   = true
   default     = ""
 }

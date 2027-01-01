@@ -9,6 +9,8 @@ import {
 const ADA = "https://linkedin.com/in/ada-lovelace";
 const ADA_ON_X = "https://x.com/ada_lovelace";
 
+const typedTexts = fc.oneof(fc.string(), fc.webUrl(), fc.domain());
+
 describe("a person's profile", () => {
   it.each([
     ["linkedin.com/in/ada-lovelace", ADA],
@@ -59,7 +61,7 @@ describe("a person's profile", () => {
 
   it("only ever answers an address on the network itself, which reads the same again", () => {
     fc.assert(
-      fc.property(fc.oneof(fc.string(), fc.webUrl(), fc.domain()), (text) => {
+      fc.property(typedTexts, (text) => {
         for (const read of [linkedinPersonUrl, xPersonUrl]) {
           const url = read(text);
 

@@ -29,21 +29,25 @@ locals {
   }
 
   api_worker_vars = merge({
-    APP_URL                             = local.app_url
-    BASE_URL                            = local.api_url
-    BETTER_AUTH_URL                     = local.api_url
-    CDN_URL                             = local.cdn_url
-    COOKIE_DOMAIN                       = var.web_hostname
-    CORS_ORIGIN                         = local.cors_origin
-    E2E                                 = "false"
-    GOOGLE_OAUTH_CLIENT_ID              = var.google_oauth_client_id
-    MCP_BASE_URL                        = local.mcp_url
-    NODE_ENV                            = "production"
-    PADDLE_ENVIRONMENT                  = var.paddle_environment
-    PADDLE_ORGANIZATION_PLAN_PRODUCT_ID = var.paddle_organization_plan_product_id
-    R2_ACCOUNT_ID                       = var.cloudflare_account_id
-    R2_PUBLIC_BUCKET                    = module.static_assets.bucket
-  }, var.posthog_key == "" ? {} : { POSTHOG_KEY = var.posthog_key })
+    APP_URL                = local.app_url
+    BASE_URL               = local.api_url
+    BETTER_AUTH_URL        = local.api_url
+    CDN_URL                = local.cdn_url
+    COOKIE_DOMAIN          = var.web_hostname
+    CORS_ORIGIN            = local.cors_origin
+    E2E                    = "false"
+    GOOGLE_OAUTH_CLIENT_ID = var.google_oauth_client_id
+    MCP_BASE_URL           = local.mcp_url
+    NODE_ENV               = "production"
+    PADDLE_ENVIRONMENT     = var.paddle_environment
+    R2_ACCOUNT_ID          = var.cloudflare_account_id
+    R2_PUBLIC_BUCKET       = module.static_assets.bucket
+    }, {
+    for name, value in {
+      PADDLE_ORGANIZATION_PLAN_PRODUCT_ID = var.paddle_organization_plan_product_id
+      POSTHOG_KEY                         = var.posthog_key
+    } : name => value if value != ""
+  })
 
   api_worker_secrets = {
     ADAPTLYPOST_API_KEY         = var.adaptlypost_api_key
@@ -209,18 +213,21 @@ module "github_actions" {
   repository = local.github_repo
 
   variables = merge({
-    CLOUDFLARE_ACCOUNT_ID           = var.cloudflare_account_id
-    CLOUDFLARE_D1_DATABASE_ID       = module.database.database_id
-    CLOUDFLARE_KV_CACHE_ID          = module.kv.namespace_ids["CACHE"]
-    NEXT_PUBLIC_API_URL             = local.api_url
-    NEXT_PUBLIC_APP_URL             = local.app_url
-    NEXT_PUBLIC_CDN_URL             = local.cdn_url
-    NEXT_PUBLIC_PADDLE_CLIENT_TOKEN = var.paddle_client_token
-    NEXT_PUBLIC_PADDLE_ENVIRONMENT  = var.paddle_environment
-    NEXT_PUBLIC_POSTHOG_KEY         = var.posthog_key
-    NEXT_PUBLIC_R2_ACCOUNT_ID       = var.cloudflare_account_id
-    NEXT_PUBLIC_R2_BUCKETS          = module.static_assets.bucket
-    NEXT_PUBLIC_TURNSTILE_SITE_KEY  = module.turnstile.site_key
+    CLOUDFLARE_ACCOUNT_ID          = var.cloudflare_account_id
+    CLOUDFLARE_D1_DATABASE_ID      = module.database.database_id
+    CLOUDFLARE_KV_CACHE_ID         = module.kv.namespace_ids["CACHE"]
+    NEXT_PUBLIC_API_URL            = local.api_url
+    NEXT_PUBLIC_APP_URL            = local.app_url
+    NEXT_PUBLIC_CDN_URL            = local.cdn_url
+    NEXT_PUBLIC_PADDLE_ENVIRONMENT = var.paddle_environment
+    NEXT_PUBLIC_R2_ACCOUNT_ID      = var.cloudflare_account_id
+    NEXT_PUBLIC_R2_BUCKETS         = module.static_assets.bucket
+    NEXT_PUBLIC_TURNSTILE_SITE_KEY = module.turnstile.site_key
+    }, {
+    for name, value in {
+      NEXT_PUBLIC_PADDLE_CLIENT_TOKEN = var.paddle_client_token
+      NEXT_PUBLIC_POSTHOG_KEY         = var.posthog_key
+    } : name => value if value != ""
     }, {
     for name, value in local.api_worker_vars : "WORKER_VAR_${name}" => value
   })

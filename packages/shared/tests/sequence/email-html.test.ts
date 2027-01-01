@@ -15,6 +15,8 @@ import { templateToken } from "../../src/utils/index.js";
 const REFERENCE = /&#(\d+);/g;
 const MARKUP = /[<>"'`=\s]|&(?!#\d+;)/;
 
+const values = fc.string({ unit: "binary" });
+
 function decoded(html: string): string {
   return html.replace(REFERENCE, (_, code) => String.fromCodePoint(Number(code)));
 }
@@ -57,7 +59,7 @@ describe("the HTML of an email", () => {
 describe("filling HTML", () => {
   it("never lets a value become markup, in a text or in an attribute", () => {
     fc.assert(
-      fc.property(fc.string({ unit: "binary" }), (value) => {
+      fc.property(values, (value) => {
         const token = templateToken("company");
         const [before, title, between, name, after] = fillHtml(
           `<a title="|${token}|" name=|${token}|>`,

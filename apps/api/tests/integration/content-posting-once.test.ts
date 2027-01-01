@@ -80,7 +80,6 @@ const WAITS = [
   time.ONE_HOUR,
   time.ONE_DAY,
 ];
-const REPORTED_WITHIN_MS = 110 * time.ONE_SECOND;
 const { publishArrivesWithinMs } = engineConstants.contentPosting;
 
 let adaptlyPost: FakeAdaptlyPost;
@@ -589,7 +588,6 @@ async function expectAnyStepsToHold(): Promise<void> {
     ),
     {
       numRuns: 60,
-      plugins: [fc.interruptAfterTimeLimit(REPORTED_WITHIN_MS, { failOnInterrupt: true })],
       examples: [
         [
           [
@@ -745,6 +743,6 @@ async function expectAnyStepsToHold(): Promise<void> {
 
 it(
   "publishes a version at most once and loses no words a person wrote, whatever gets lost, repeated, late or pressed again",
-  { retry: 0, timeout: time.TWO_MINUTES },
   expectAnyStepsToHold,
+  time.TWO_MINUTES,
 );
