@@ -21,6 +21,7 @@ import { type LeadStep as LeadStepRow, Prisma } from "@prisma/client";
 import * as z from "zod";
 import { D1DateSchema, decodeJsonColumn, toD1Date } from "../d1-columns.js";
 import { NEVER_SENT } from "./never-sent.js";
+import { campaignOfLeadSql } from "./of-campaign.js";
 import { IdRowSchema, parseRawRows } from "./row-page.js";
 import {
   type AccountOwner,
@@ -736,6 +737,7 @@ export class LeadStepRepository {
             ON m."organizationId" = a."organizationId" AND m."userId" = a."userId"
           WHERE q."leadId" = "lead_step"."leadId" AND q."stepId" = "lead_step"."stepId"
             AND l."status" IN (${Prisma.join(leadStatuses)})
+            AND ${campaignOfLeadSql} = q."campaignId"
             AND s."status" = 'running' AND s."editingSince" IS NULL
             AND s."changeId" = ${changeId}
             AND a."id" = ${sendingAccountId} AND a."connectedAt" IS NOT NULL

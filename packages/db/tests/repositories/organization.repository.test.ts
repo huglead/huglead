@@ -648,7 +648,7 @@ describe("OrganizationRepository.listWithAccessAndLastOrganizationForUser on D1"
   it("reads the viewer's organizations with their plan access and the viewer's last organization in one statement", async () => {
     await seedUser(d1.client, "u_1");
     await seedOrganization(d1.client, "t_1", { createdAt: new Date("2026-01-01T00:00:00.000Z") });
-    await seedOrganization(d1.client, "t_2", { createdAt: new Date("2026-02-01T00:00:00.000Z") });
+    await seedOrganization(d1.client, "t_2", { createdAt: new Date("2026-01-02T00:00:00.000Z") });
     await seedMember(d1.client, "t_1", "u_1", "owner");
     await seedMember(d1.client, "t_2", "u_1", "member");
     await d1.client.user.update({ where: { id: "u_1" }, data: { lastOrganizationId: "t_1" } });

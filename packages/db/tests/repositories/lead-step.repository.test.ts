@@ -11,6 +11,7 @@ import type { RunningSteps } from "../../src/repositories/running-sequence.js";
 import { seedLead, seedUser } from "../helpers/d1-fixtures.js";
 import {
   minutesFromNow,
+  moveToSecondCampaign,
   NOW,
   seedAccount,
   seedAtStep,
@@ -910,6 +911,7 @@ describe("claiming a step", () => {
     ],
     ["the lead was hidden", async () => d1.client.lead.updateMany({ data: { status: "hidden" } })],
     ["the lead replied", async () => d1.client.lead.updateMany({ data: { status: "replied" } })],
+    ["the lead moved to another campaign", async () => moveToSecondCampaign(d1.client, "l_1")],
     [
       "the account signed out",
       async () => d1.client.sendingAccount.updateMany({ data: { status: "disconnected" } }),

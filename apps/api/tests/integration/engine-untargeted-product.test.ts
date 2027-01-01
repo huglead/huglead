@@ -454,9 +454,9 @@ describe("a product without targeting on D1 (integration)", () => {
     answerFetch(COMPANY_URL, () =>
       Response.json({
         output: {
-          name: "Orbit Recruiting Agency",
-          domain: "excluded.example",
-          website: "https://excluded.example",
+          name: "Orbit",
+          domain: "orbit.example",
+          website: "https://orbit.example",
           linkedin_url: "https://www.linkedin.com/company/orbit",
           industry: "Mining",
           company_type: "Government Agency",

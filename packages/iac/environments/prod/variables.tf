@@ -25,7 +25,7 @@ variable "cloudflare_api_token" {
 }
 
 variable "github_token" {
-  description = "GitHub token used by the GitHub provider. Set in terraform.tfvars (or via TF_VAR_github_token)."
+  description = "GitHub token used by the GitHub provider. It has to manage the repository's Actions variables and the secrets of its production environment. Set in terraform.tfvars (or via TF_VAR_github_token)."
   type        = string
   sensitive   = true
 }
@@ -43,7 +43,7 @@ variable "web_hostname" {
 
 variable "api_hostname" {
   type        = string
-  description = "Public hostname for the API and its WebSocket upgrades. A worker custom domain binds it straight to the api worker."
+  description = "Public hostname for the API and its WebSocket upgrades. A worker custom domain binds it straight to the api worker. Keep it under web_hostname: the session cookie is set for that domain."
   default     = "api.huglead.com"
 }
 
@@ -90,7 +90,7 @@ variable "d1_primary_location_hint" {
 
 variable "google_oauth_client_id" {
   type        = string
-  description = "Google OAuth client identifier for Better Auth login, deployed as a Worker var."
+  description = "Google OAuth client identifier for Better Auth login, deployed as a Worker var. Create a web client with the redirect URI https://<api_hostname>/api/auth/callback/google."
 
   validation {
     condition     = trimspace(var.google_oauth_client_id) != ""
@@ -111,21 +111,21 @@ variable "google_oauth_client_secret" {
 
 variable "paddle_api_key" {
   type        = string
-  description = "Optional Paddle server API key deployed as a Worker secret."
+  description = "Optional Paddle server API key deployed as a Worker secret. Nobody pays, so Paddle isn't needed, while launchStage in packages/storage-values/src/index.ts is \"beta\"."
   sensitive   = true
   default     = ""
 }
 
 variable "paddle_webhook_secret" {
   type        = string
-  description = "Optional Paddle webhook signing secret deployed as a Worker secret."
+  description = "Optional Paddle webhook signing secret deployed as a Worker secret. It belongs to a notification destination for https://<api_hostname>/api/webhooks/paddle."
   sensitive   = true
   default     = ""
 }
 
 variable "resend_api_key" {
   type        = string
-  description = "Optional Resend API key deployed as a Worker secret."
+  description = "Optional Resend API key deployed as a Worker secret. Empty sends no email. Verify the domain of helloSender in packages/shared/src/constants/email.constant.ts at Resend first: the dmarc module makes other servers reject mail that fails its checks."
   sensitive   = true
   default     = ""
 }
@@ -153,28 +153,28 @@ variable "treg_token" {
 
 variable "unipile_api_key" {
   type        = string
-  description = "Optional Unipile Service Key (API v2) deployed as a Worker secret. Empty turns sending from Huglead off."
+  description = "Optional Unipile Service Key (API v2) deployed as a Worker secret. Empty turns sending from Huglead off. Create it in a Production application, and replace it before it expires."
   sensitive   = true
   default     = ""
 }
 
 variable "unipile_webhook_secret" {
   type        = string
-  description = "Optional signing secret of the Unipile webhook endpoint, deployed as a Worker secret. Empty turns sending from Huglead off."
+  description = "Optional signing secret of the Unipile webhook endpoint, deployed as a Worker secret. Empty turns sending from Huglead off. The endpoint is https://<api_hostname>/api/webhooks/unipile, for all accounts, with the events email.new, email.new.bounce, message.new, relation.new and every one that starts with account."
   sensitive   = true
   default     = ""
 }
 
 variable "adaptlypost_api_key" {
   type        = string
-  description = "Optional AdaptlyPost API key with the Admin role, deployed as a Worker secret. Empty keeps free content from connecting accounts."
+  description = "Optional AdaptlyPost API key with the Admin role, deployed as a Worker secret. Empty keeps Social posts from connecting accounts. It reaches every account in its workspace, so create it in one that holds only this installation's accounts and doesn't require approval of posts. Drafts of earlier tries stay there until the post is discarded. One that a person publishes by hand before Huglead's post goes out counts as the post; a later one is a second post."
   sensitive   = true
   default     = ""
 }
 
 variable "adaptlypost_webhook_secret" {
   type        = string
-  description = "Optional signing secret of the AdaptlyPost webhook, deployed as a Worker secret. Empty keeps free content from connecting accounts."
+  description = "Optional signing secret of the AdaptlyPost webhook, deployed as a Worker secret. Empty keeps Social posts from connecting accounts. Register the webhook with POST https://post.adaptlypost.com/post/api/v1/webhooks, the url https://<api_hostname>/api/webhooks/adaptlypost and the events post.published, post.partially_failed, post.failed and account.unauthorized. Only the answer to that request shows the secret."
   sensitive   = true
   default     = ""
 }
@@ -195,7 +195,7 @@ variable "apify_token" {
 
 variable "posthog_key" {
   type        = string
-  description = "PostHog project token (phc_...) for product analytics and error tracking in the browser and the api. Not a secret (it ships in the client bundle); published as the NEXT_PUBLIC_POSTHOG_KEY GitHub Actions variable for the OpenNext build and, when set, as WORKER_VAR_POSTHOG_KEY, which the deploy passes to the api Worker as POSTHOG_KEY. Empty keeps PostHog off everywhere."
+  description = "PostHog project token (phc_...) for product analytics and error tracking in the browser and the api. Not a secret (it ships in the client bundle); published as the NEXT_PUBLIC_POSTHOG_KEY GitHub Actions variable for the OpenNext build and, when set, as WORKER_VAR_POSTHOG_KEY, which the deploy passes to the api Worker as POSTHOG_KEY. Empty keeps PostHog off everywhere. For readable stack traces, put your project in posthog.json and, under Trusted workloads in the PostHog project settings, add a GitHub Actions workload for this repository with the environment production and the scope error_tracking:write."
   default     = ""
 
   validation {
@@ -206,7 +206,7 @@ variable "posthog_key" {
 
 variable "paddle_environment" {
   type        = string
-  description = "Paddle environment for both api and web (sandbox | production). Published in the api_worker_vars output and as the NEXT_PUBLIC_PADDLE_ENVIRONMENT GitHub Actions variable."
+  description = "Paddle environment for both api and web (sandbox | production). Published in the api_worker_vars output and as the NEXT_PUBLIC_PADDLE_ENVIRONMENT GitHub Actions variable. In sandbox anybody can pay with a test card. After a change from sandbox to production, deploy, and before anybody has paid run `DELETE FROM organization_subscription; DELETE FROM paddle_address;` once in the D1 console: sandbox subscriptions would keep their access and block a real checkout."
   default     = "production"
 
   validation {
@@ -223,6 +223,6 @@ variable "paddle_client_token" {
 
 variable "paddle_organization_plan_product_id" {
   type        = string
-  description = "Paddle product id (pro_...) holding the one recurring price: 99 USD every 1 month, no trial, quantity 1-1, no country overrides, with lookup_key organization_month in its custom data. The former 100 USD price is still recognized but never sold; the api reports any other price. Not a secret (a product identifier); published in the api_worker_vars output. Empty or without that price, checkout returns 502."
+  description = "Paddle product id (pro_...) holding the one recurring price: 99 USD every 1 month, no trial, quantity 1-1, no country overrides, with lookup_key organization_month in its custom data. The former 100 USD price is still recognized but never sold, so keep it active while a subscription uses it; the api reports any other price. Not a secret (a product identifier); published in the api_worker_vars output. Empty or without that price, checkout returns 502."
   default     = ""
 }

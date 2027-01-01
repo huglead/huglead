@@ -44,8 +44,12 @@ const ROLE_NOT_HELD = new RegExp(
   "gi",
 );
 
+export function heldPartOf(title: string): string {
+  return title.replace(ROLE_NOT_HELD, ", ");
+}
+
 export function seatOf(title: string | null): Seat {
-  const held = (title ?? "").replace(ROLE_NOT_HELD, " ");
+  const held = heldPartOf(title ?? "");
 
   if (FOUNDER.test(held)) {
     return "founder";

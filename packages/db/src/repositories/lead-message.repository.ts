@@ -126,6 +126,7 @@ export type ReceivedMessage = ProviderIds &
   > & { sendingAccountId: string; sentFrom: string };
 
 const AnswerableRowSchema = z.object({
+  accountId: z.string(),
   accountName: z.string().nullable(),
   accountUserId: z.string().nullable(),
   id: z.string(),
@@ -134,6 +135,7 @@ const AnswerableRowSchema = z.object({
   leadId: z.string(),
   messageId: z.string().nullable(),
   occurredAt: D1DateSchema,
+  organizationId: z.string(),
   sendTo: z.string(),
   sentFrom: z.string().nullable(),
   subject: z.string().nullable(),
@@ -174,8 +176,9 @@ interface ChatWriter {
 }
 
 interface ListBounceableInput {
+  account: AccountIdentity;
   messageIds: readonly string[];
-  unipileAccountId: string;
+  organizationId: string;
   withoutIdSince: Date;
 }
 
@@ -232,6 +235,40 @@ const {
   unchecked,
   unconfirmed,
 } = LeadMessageState;
+
+const isOwnStepFromBefore = Prisma.sql`(
+  m."channel" = ${MessageChannel.email} AND m."sendingAccountId" IS NOT a."id"
+  AND t."senderId" = a."userId"
+)`;
+
+const lastSender = Prisma.sql`(
+  SELECT o."id" FROM "sent" n
+  JOIN "sending_account" o ON o."organizationId" = n."organizationId" AND (
+    o."id" = n."sendingAccountId"
+    OR (o."userId" = n."senderId" AND o."providerUserId" = n."accountUserId")
+  )
+  WHERE n."leadId" = s."leadId"
+    AND o."connectedAt" IS NOT NULL
+    AND (o."id" = s."accountId" OR o."status" = 'running')
+  ORDER BY n."occurredAt" DESC, n."id" DESC
+  LIMIT 1
+)`;
+
+const firstOfMailbox = Prisma.sql`(
+  SELECT min(o."id") FROM "sending_account" o
+  WHERE o."organizationId" = s."organizationId"
+    AND o."connectedAt" IS NOT NULL
+    AND (
+      o."id" = s."accountId" OR (o."providerUserId" = s."accountUserId" AND o."status" = 'running')
+    )
+)`;
+
+function isFromMailboxOf({
+  id: sendingAccountId,
+  providerUserId,
+}: AccountIdentity): Prisma.LeadMessageWhereInput {
+  return { OR: [{ sendingAccountId }, ...(providerUserId === null ? [] : [{ providerUserId }])] };
+}
 
 function mayUseAccount({ organizationId, sendingAccountId, userId }: ClaimedMessage) {
   return Prisma.sql`
@@ -689,13 +726,12 @@ export class LeadMessageRepository {
     { account, messageIds, unipileMessageId }: HeldIds,
     tx: LeadMessageRepositoryParams = this.prisma,
   ): Promise<boolean> {
-    const { id: sendingAccountId, providerUserId } = account;
     const holders = await tx.leadMessage.count({
       where: {
         id: { not: id },
         organizationId,
         AND: [
-          { OR: [{ sendingAccountId }, ...(providerUserId === null ? [] : [{ providerUserId }])] },
+          isFromMailboxOf(account),
           {
             OR: [
               { messageId: { in: [...messageIds] } },
@@ -819,58 +855,59 @@ export class LeadMessageRepository {
     { messageIds, sendTo, threadId, unipileAccountId }: AnswerSearch,
     tx: LeadMessageRepositoryParams = this.prisma,
   ): Promise<AnswerableMessage[]> {
-    const message = Prisma.sql`
-      m."id", m."kind", m."leadId", m."messageId", m."occurredAt", m."sendTo", m."sentFrom",
-      m."subject", m."threadId", a."name" AS "accountName", a."providerUserId" AS "accountUserId"
-    `;
-    const isSentFromHere = Prisma.sql`
-      a."unipileAccountId" = ${unipileAccountId}
-      AND a."connectedAt" IS NOT NULL
-      AND a."removedAt" IS NULL
-      AND m."direction" = 'outgoing'
-      AND m."state" <> ${failed}
-    `;
     const rows = await tx.$queryRaw(Prisma.sql`
-      WITH "ours" AS NOT MATERIALIZED (
-        SELECT ${message}, NULL AS "takenOverBy", 0 AS "isHandedOver"
+      WITH "sent" AS NOT MATERIALIZED (
+        SELECT m."id", m."kind", m."leadId", m."messageId", m."occurredAt", m."organizationId",
+          m."sendingAccountId", m."sendTo", m."sentFrom", m."subject", m."threadId",
+          a."id" AS "accountId", a."name" AS "accountName", a."providerUserId" AS "accountUserId",
+          t."senderId", iif(${isOwnStepFromBefore}, a."id", NULL) AS "takenOverBy",
+          iif(${isOwnStepFromBefore}, q."senderId" IS NOT a."userId", FALSE) AS "isHandedOver"
         FROM "sending_account" a
-        JOIN "lead_message" m ON m."sendingAccountId" = a."id"
-        WHERE ${isSentFromHere}
-        UNION ALL
-        SELECT ${message}, a."id", s."senderId" IS NOT a."userId"
-        FROM "sending_account" a
-        JOIN "lead_message" m
-          ON m."organizationId" = a."organizationId" AND m."sendingAccountId" IS NOT a."id"
-        JOIN "lead_step" t ON t."id" = m."leadStepId" AND t."senderId" = a."userId"
-        LEFT JOIN "campaign_sequence" s ON s."campaignId" = t."campaignId"
-        WHERE ${isSentFromHere} AND m."channel" = ${MessageChannel.email}
+        JOIN "lead_message" m ON m."organizationId" = a."organizationId"
+        LEFT JOIN "lead_step" t ON t."id" = m."leadStepId"
+        LEFT JOIN "campaign_sequence" q ON q."campaignId" = t."campaignId"
+        WHERE a."unipileAccountId" = ${unipileAccountId}
+          AND a."connectedAt" IS NOT NULL
+          AND a."removedAt" IS NULL
+          AND m."direction" = 'outgoing'
+          AND m."state" <> ${failed}
+          AND (
+            m."sendingAccountId" = a."id" OR m."providerUserId" = a."providerUserId"
+            OR ${isOwnStepFromBefore}
+          )
       )
-      SELECT * FROM "ours"
-      WHERE "leadId" IN (
-        SELECT "leadId" FROM "ours"
+      SELECT s.* FROM (
+        SELECT DISTINCT "leadId" FROM "sent"
         WHERE "threadId" = ${threadId}
           OR "messageId" IN (SELECT "value" FROM json_each(${JSON.stringify(messageIds)}))
           OR ("messageId" IS NULL AND "threadId" IS NULL AND lower("sendTo") = ${sendTo})
-      )
-      ORDER BY "occurredAt" DESC, "id" DESC
+      ) l
+      JOIN "sent" s ON s."leadId" = l."leadId"
+      WHERE s."accountId" = COALESCE(${lastSender}, ${firstOfMailbox})
+      ORDER BY s."occurredAt" DESC, s."id" DESC
     `);
 
     return parseRawRows("listAnswerable", AnswerableRowSchema, rows);
   }
 
   public async listBounceable(
-    { messageIds, unipileAccountId, withoutIdSince }: ListBounceableInput,
+    { account, messageIds, organizationId, withoutIdSince }: ListBounceableInput,
     tx: LeadMessageRepositoryParams = this.prisma,
   ): Promise<LeadMessage[]> {
     const messages = await tx.leadMessage.findMany({
       where: {
-        sendingAccount: { unipileAccountId },
-        OR: [
-          { messageId: { in: [...messageIds] }, state: { in: [bounced, ...MAY_BOUNCE] } },
+        organizationId,
+        AND: [
+          isFromMailboxOf(account),
           {
-            messageId: null,
-            occurredAt: { gte: withoutIdSince },
-            state: { in: MAY_BOUNCE },
+            OR: [
+              { messageId: { in: [...messageIds] }, state: { in: [bounced, ...MAY_BOUNCE] } },
+              {
+                messageId: null,
+                occurredAt: { gte: withoutIdSince },
+                state: { in: MAY_BOUNCE },
+              },
+            ],
           },
         ],
       },

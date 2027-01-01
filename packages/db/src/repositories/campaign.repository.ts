@@ -341,6 +341,17 @@ export class CampaignRepository {
     `);
   }
 
+  public async saveFirstTrackedEvents(
+    id: string,
+    trackedEvents: readonly BuyingEvent[],
+    tx: CampaignRepositoryParams = this.prisma,
+  ): Promise<void> {
+    await tx.$executeRaw(Prisma.sql`
+      UPDATE "campaign" SET "trackedEvents" = ${JSON.stringify(trackedEvents)}
+      WHERE "id" = ${id} AND "trackedEvents" IS NULL
+    `);
+  }
+
   public async updateIfUnchanged(
     campaign: Campaign,
     data: CampaignUpdate,

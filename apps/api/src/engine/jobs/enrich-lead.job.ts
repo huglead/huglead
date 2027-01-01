@@ -4,7 +4,11 @@ import { time } from "@huglead/shared/constants";
 import { claimOnce, readClaim, releaseClaim } from "../../lib/claims.js";
 import { reportError } from "../../lib/error-reporting.js";
 import { enqueue } from "../enqueue.js";
-import { COMPANY_CLAIM_MS, type CompanyLookup, lookUpCompany } from "../enrichment/company.js";
+import {
+  COMPANY_CLAIM_MS,
+  type CompanyLookup,
+  lookUpCompany,
+} from "../enrichment/company-lookup.js";
 import { findEmployee } from "../enrichment/find-employee.js";
 import { linkPerson, type LookupOutcome, storePerson } from "../enrichment/lead-person.js";
 import { employerToAsk } from "../enrichment/lead-profile.js";
@@ -28,7 +32,7 @@ import {
   reportBudgetRefusal,
 } from "../preview/unpaid-run.js";
 import { refreshLeadKeys } from "../refresh-lead-keys.js";
-import { findProductAfterWait } from "../targeting/after-wait.js";
+import { findLeadProductAfterWait } from "../targeting/after-wait.js";
 import { hideIfRuledOut } from "../targeting/hidden-leads.js";
 import { candidatesOf, placeLead, type Placement } from "../targeting/place-lead.js";
 import { hasTargets } from "../targeting/targets.js";
@@ -114,8 +118,11 @@ async function findProfile(lead: LeadWithContext): Promise<string | null> {
 async function linkOrKeep(
   lead: LeadWithContext,
   profileUrl: string,
+  keepsProfile?: boolean,
 ): Promise<LookupOutcome | null> {
-  const outcome = await skipOnVendorFailure(lead.id, () => linkPerson(lead, profileUrl));
+  const outcome = await skipOnVendorFailure(lead.id, () =>
+    linkPerson(lead, profileUrl, { keepsProfile }),
+  );
 
   if (outcome === null && currentUnpaidRun() === undefined) {
     await storePerson(lead, profileUrl, { answer: "not_asked" });
@@ -124,8 +131,12 @@ async function linkOrKeep(
   return outcome;
 }
 
-async function addPerson(lead: LeadWithContext, profileUrl: string): Promise<LookupOutcome | null> {
-  const [lookup] = await Promise.allSettled([linkOrKeep(lead, profileUrl)]);
+async function addPerson(
+  lead: LeadWithContext,
+  profileUrl: string,
+  keepsProfile?: boolean,
+): Promise<LookupOutcome | null> {
+  const [lookup] = await Promise.allSettled([linkOrKeep(lead, profileUrl, keepsProfile)]);
   const isRemoved = await deleteIfRemoved(profileUrl);
   const outcome = settledValue(lookup);
 
@@ -156,7 +167,8 @@ async function mustWaitFor(lookup: CompanyLookup, lead: LeadWithContext): Promis
   }
 
   return (await candidatesOf(lead)).some(
-    ({ product }) => hasTargets(product) || product.competitors.length > 0,
+    ({ product }) =>
+      hasTargets(product) || product.competitors.length > 0 || product.exclusions.length > 0,
   );
 }
 
@@ -227,7 +239,7 @@ async function enrichNewLead(
   lead: LeadWithContext,
   message: EngineMessageOf<"lead.enrich">,
 ): Promise<void> {
-  const { leadId } = message;
+  const { keepsProfile, leadId } = message;
   const knownUrl = lead.person?.profileUrl ?? canonicalProfileUrl(lead.personKey);
 
   if (knownUrl !== null && (await deleteIfRemoved(knownUrl))) {
@@ -235,7 +247,7 @@ async function enrichNewLead(
   }
 
   const profileUrl = await skipOnVendorFailure(leadId, () => findProfile(lead));
-  const outcome = profileUrl === null ? null : await addPerson(lead, profileUrl);
+  const outcome = profileUrl === null ? null : await addPerson(lead, profileUrl, keepsProfile);
 
   if (outcome === "removed") {
     return;
@@ -273,7 +285,7 @@ async function enrichLead(
 
   if (lead !== null && factsOnly) {
     const outcome = await addMissingFacts(lead);
-    await hideIfRuledOut(leadId, { isProfileRead: outcome === "linked" });
+    await hideIfRuledOut(leadId, outcome === "linked" ? { before: lead } : null);
     return undefined;
   }
 
@@ -287,7 +299,7 @@ async function enrichLead(
   }
 
   const product =
-    lead?.status === LeadStatus.new ? await findProductAfterWait(lead, message) : null;
+    lead?.status === LeadStatus.new ? await findLeadProductAfterWait(lead, message) : null;
 
   if (product === "waiting") {
     return product;

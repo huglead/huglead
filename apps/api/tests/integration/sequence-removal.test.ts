@@ -4,6 +4,8 @@ import type { SequenceStep, SequenceStepType } from "@huglead/shared/dtos";
 import { updateStep } from "@huglead/shared/sequence";
 import { randomInt, randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { findStoredPerson } from "../../src/engine/person-lookup.js";
+import { removeStoredPerson } from "../../src/engine/person-removal.js";
 import { profileHash, removePerson } from "../../src/engine/person.js";
 import { forgetInSequences } from "../../src/engine/sequences/forget-person.js";
 import { addStep, stepsRightAway, waitOf } from "../helpers/sequence-steps.js";
@@ -139,6 +141,27 @@ describe("removing a person whom a sequence wrote to on the lead of somebody els
 
     const after = await storedBySequences();
     expect(known.filter((word) => after.includes(word))).toEqual([]);
+    await expect(prisma.lead.count({ where: { id: sam.lead.id } })).resolves.toBe(1);
+  });
+
+  it("clears a typed email address from the steps, too, without a link that leads to them", async () => {
+    const sam = await bringTextLead(world);
+    const robin = await typeRobinOn(sam);
+    await runSteps(world, stepsRightAway("email"));
+    await replyByEmail(world, robin);
+    await typeBack(sam);
+    const ofLead = { where: { leadId: sam.lead.id } };
+    await expect(prisma.leadStep.findMany(ofLead)).resolves.toMatchObject([
+      { answer: "replied", emailAddress: robin.email },
+    ]);
+
+    const typed = { emails: [robin.email], links: [`https://linkedin.com/in/${randomUUID()}`] };
+    await removeStoredPerson(await findStoredPerson(typed, ""));
+
+    await expect(prisma.leadStep.findMany(ofLead)).resolves.toMatchObject([
+      { answer: null, answeredAt: null, emailAddress: null, state: "done", words: null },
+    ]);
+    await expect(storedBySequences()).resolves.not.toContain(robin.email);
     await expect(prisma.lead.count({ where: { id: sam.lead.id } })).resolves.toBe(1);
   });
 

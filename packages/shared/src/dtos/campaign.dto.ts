@@ -1,7 +1,7 @@
 import type { Campaign } from "@huglead/db";
 import { CampaignStatus } from "@huglead/storage-values";
 import * as z from "zod";
-import { defaultTrackedEvents } from "../constants/product.constant.js";
+import { unchosenTrackedEvents } from "../constants/product.constant.js";
 import { ProductSchema } from "./product.dto.js";
 
 const CampaignStateSchema = z.enum(["active", "paused", "starting"]);
@@ -111,7 +111,7 @@ export function toCampaignDto(
     exclusions: campaign.exclusions,
     keywords: campaign.keywords,
     keywordSuggestions: campaign.keywordSuggestions,
-    trackedEvents: campaign.trackedEvents ?? [...defaultTrackedEvents],
+    trackedEvents: campaign.trackedEvents ?? [...unchosenTrackedEvents],
     campaignGoal: StoredCampaignGoalSchema.parse(campaign.campaignGoal),
     tone: StoredToneSchema.parse(campaign.tone),
     painPoints: campaign.painPoints,

@@ -7,6 +7,7 @@ import { consumeEngineBatch } from "../../src/engine/consumer.js";
 import { env } from "../../src/env.js";
 import { leadService } from "../../src/services/index.js";
 import { storageService } from "../../src/services/storage.service.js";
+import { changeProduct } from "../helpers/campaign-product.js";
 import { failNextSend, sentJobs } from "../helpers/cloudflare-workers.js";
 import { captureConsoleLines, loggedLines } from "../helpers/console-lines.js";
 import { batchOf, delivery, outcomes } from "../helpers/engine-batch.js";
@@ -198,6 +199,116 @@ describe("looking up the company of an opened lead on D1 (integration)", () => {
       timeoutOpts: { milliseconds: time.ONE_MINUTE, behavior: "return-partial" },
     });
     await expect(costs()).resolves.toEqual([{ costMicros: PRICE, leadId: first.id, units: 10 }]);
+  });
+
+  it("has a ready lead judged again whose post hires for the page that it finds", async () => {
+    await changeProduct(product.id, { exclusions: ["Orbit"] });
+    answerBrand();
+    const colleague = await seedColleague(await seedCompany());
+    const { id } = await seedLead(product, {
+      lead: { status: "ready" },
+      signal: { kind: "hiring", parentUrl: ORBIT_FACTS.linkedinUrl, source: "linkedin" },
+    });
+
+    await openAndLookUp(colleague);
+    expect(sentJobs).toEqual([{ type: "lead.recheck", leadId: id, news: ["Orbit"] }]);
+    await runJobs();
+
+    await expect(prisma.lead.findUniqueOrThrow({ where: { id } })).resolves.toMatchObject({
+      status: "hidden",
+    });
+  });
+
+  it("pays once for two rows of one website, and shows its brand for both", async () => {
+    const lookups = answerBrand();
+    answerImage(LOGO, "image/png");
+    const first = await seedCompany();
+    const second = await seedCompany({ linkedinUrl: "https://linkedin.com/company/orbit-pt" });
+
+    await openAndLookUp(await seedColleague(first));
+    await openAndLookUp(await seedColleague(second));
+
+    const { brandCheckedAt, linkedinUrl, logoUrl, ...brand } = await stored(first);
+    expect(logoUrl).not.toBeNull();
+    expect(linkedinUrl).toBe(ORBIT_FACTS.linkedinUrl);
+    await expect(stored(second)).resolves.toMatchObject({
+      brandCheckedAt,
+      description: brand.description,
+      linkedinUrl: "https://linkedin.com/company/orbit-pt",
+      logoUrl,
+      xUrl: brand.xUrl,
+    });
+    expect(lookups).toHaveLength(1);
+  });
+
+  it("pays once for two rows of one website that are looked up at the same moment", async () => {
+    const lookups = answerBrand();
+    const leads = [
+      await seedColleague(await seedCompany()),
+      await seedColleague(await seedCompany({ logoUrl: "https://cdn.example/1.png" })),
+    ];
+
+    await Promise.all(leads.map(open));
+    await Promise.all(
+      sentJobs
+        .splice(0)
+        .map(async (job) => consumeEngineBatch(batchOf(delivery(randomUUID(), job)))),
+    );
+    expect(lookups).toHaveLength(1);
+
+    for (const lead of leads) {
+      await openAndLookUp(lead);
+    }
+
+    const described = { description: ORBIT_FACTS.description };
+    await expect(prisma.company.findMany()).resolves.toMatchObject([described, described]);
+    expect(lookups).toHaveLength(1);
+  });
+
+  it.each([["Orbit", "Tern"] as const, ["Tern", "Orbit"] as const])(
+    "gives the brand of a website to the company it names, when the lead at %s is opened before the one at %s",
+    async (...names) => {
+      const lookups = answerBrand();
+      const leads = [];
+
+      for (const name of names) {
+        const lead = await seedOwnerOf(await seedCompany({ name }));
+        leads.push(lead);
+        await openAndLookUp(lead);
+      }
+
+      await expect(prisma.company.findMany({ orderBy: { name: "asc" } })).resolves.toMatchObject([
+        { description: ORBIT_FACTS.description, name: "Orbit" },
+        { description: null, logoUrl: null, name: "Tern" },
+      ]);
+      expect(lookups).toHaveLength(2);
+
+      for (const lead of leads) {
+        await expect(open(lead)).resolves.toMatchObject({ companyLookup: null });
+      }
+
+      expect(sentJobs).toEqual([]);
+    },
+  );
+
+  it.each([
+    { checked: null, name: "Tern", what: "the row that has it" },
+    { checked: "Orbit", name: null, what: "the one that asks" },
+  ])("takes no brand over when $what has no name", async ({ checked, name }) => {
+    const description = "Invented boats";
+    const lookups = answerBrand({ description, name: "Tern" });
+    await seedCompany({
+      brandCheckedAt: new Date(),
+      description: ORBIT_FACTS.description,
+      logoUrl: "https://cdn.example/1.png",
+      name: checked,
+    });
+    const company = await seedCompany({ name });
+
+    await openAndLookUp(await seedOwnerOf(company));
+
+    await expect(stored(company)).resolves.toMatchObject({ description, logoUrl: null });
+    expect(lookups).toHaveLength(1);
   });
 
   it.each<LeadStatus>(["ready", "contacted", "replied", "meeting", "won"])(

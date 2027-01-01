@@ -46,7 +46,6 @@ const product: FilterProfile = {
     peopleNames: new Set(["ash example"]),
     profileUrls: new Set(["https://linkedin.com/in/ACoAAExampleAsh", "https://x.com/nova_desk"]),
   },
-  ...NO_TARGETS,
 };
 
 function reasonFor(
@@ -227,20 +226,19 @@ describe("findFilterReason", () => {
     expect(reasonFor(data)).toBe("excluded_word");
   });
 
-  it("filters an excluded company website, once the product has targets", () => {
-    const exclusions = ["https://www.tern.example/"];
-    const targetIndustries = ["Software"];
+  it.each([
+    { targets: { ...NO_TARGETS, targetIndustries: ["Software"] }, what: "with targets" },
+    { targets: NO_TARGETS, what: "without targets" },
+  ])("filters an excluded company website, $what", ({ targets }) => {
+    const profile = { ...targets, exclusions: ["https://www.tern.example/"] };
     const data = { companyDomain: "tern.example" };
 
-    expect(reasonFor(data, { exclusions, targetIndustries })).toBe("excluded_word");
-    expect(reasonFor(data, { exclusions })).toBeNull();
-    expect(
-      reasonFor({ companyDomain: "tern-labs.example" }, { exclusions, targetIndustries }),
-    ).toBeNull();
+    expect(reasonFor(data, profile)).toBe("excluded_word");
+    expect(reasonFor({ companyDomain: "tern-labs.example" }, profile)).toBeNull();
 
     const page = "https://linkedin.com/company/tern-dental";
     const namesake = { ...data, companyName: "Tern", kind: "hiring", parentUrl: page } as const;
-    expect(reasonFor(namesake, { exclusions, targetIndustries })).toBeNull();
+    expect(reasonFor(namesake, profile)).toBeNull();
   });
 
   it.each<[string, Partial<FilterableSignal>]>([

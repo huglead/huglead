@@ -23,6 +23,7 @@ const h = vi.hoisted(() => ({
   mockFindCampaignProduct: vi.fn<(productId: string) => Promise<{ id: string } | null>>(),
   mockUpdateProduct: vi.fn<(product: { id: string }, data: unknown) => Promise<unknown>>(),
   mockUpsertCampaign: vi.fn<(args: unknown) => Promise<unknown>>(),
+  mockSaveFirstTrackedEvents: vi.fn<(id: string, events: unknown) => Promise<void>>(),
   mockRequestNews: vi.fn<(request: unknown) => Promise<boolean>>(),
   mockFindCampaign: vi.fn<(organizationId: string, campaignId: string) => Promise<null>>(),
   mockFindLead: vi.fn<(leadId: string, organizationId: string) => Promise<null>>(),
@@ -34,6 +35,7 @@ vi.mock("../../../src/env.js", () => ({ env: h.mockEnv }));
 vi.mock("@huglead/db", () => ({
   prisma: { campaign: { upsert: h.mockUpsertCampaign } },
   repositories: {
+    campaign: { saveFirstTrackedEvents: h.mockSaveFirstTrackedEvents },
     contentSettings: { requestNews: h.mockRequestNews },
     lead: { findByIdAndOrganizationId: h.mockFindLead },
     organizationSubscription: {

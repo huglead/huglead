@@ -113,11 +113,19 @@ export const EngineMessageSchema = z.discriminatedUnion("type", [
     leadId: IdSchema,
     companyWaits: z.int().nonnegative().optional(),
     factsOnly: z.boolean().optional(),
+    keepsProfile: z.boolean().optional(),
     waitedFor: WaitedForSchema,
   }),
   z.object({ type: z.literal("lead.draft"), leadId: IdSchema }),
   z.object({ type: z.literal("lead.contact"), leadId: IdSchema }),
   z.object({ type: z.literal("lead.links"), leadId: IdSchema }),
+  z.object({
+    type: z.literal("lead.recheck"),
+    leadId: IdSchema,
+    news: z.array(z.string()),
+    words: z.array(z.string()).optional(),
+    waitedFor: WaitedForSchema,
+  }),
   z.object({ type: z.literal("company.brand"), companyId: IdSchema, leadId: IdSchema }),
   z.object({
     type: z.literal("rejection.changed"),
@@ -168,6 +176,14 @@ export const EngineMessageSchema = z.discriminatedUnion("type", [
   }),
   z.object({
     type: z.literal("message.received"),
+    answered: z
+      .object({
+        accountId: IdSchema,
+        leadId: IdSchema,
+        organizationId: IdSchema,
+        sendTo: z.string(),
+      })
+      .optional(),
     leadMessageId: IdSchema.nullable(),
     reached: z
       .object({

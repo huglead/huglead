@@ -5,6 +5,7 @@ import {
   foundLeadStatuses,
   type LeadGrade,
   type LeadMatchInput,
+  LeadMessageDirection,
   LeadStatus as leadStatuses,
   type LeadUpdate,
   type LeadWithContext,
@@ -229,25 +230,46 @@ function signalsOf({ topSignal }: LeadWithContext, grades: readonly LeadGrade[])
     : signals.toSorted((left, right) => right.postedAt.localeCompare(left.postedAt));
 }
 
+async function sentSubjectOf({
+  id: leadId,
+  organizationId,
+  sentChannel,
+  sentText,
+}: LeadWithContext): Promise<string | null> {
+  if (sentText === null) {
+    return null;
+  }
+
+  const conversation = await repositories.leadMessage.listByLead({ leadId, organizationId });
+  const sent = conversation.find(
+    ({ channel, direction, text }) =>
+      direction === LeadMessageDirection.outgoing && channel === sentChannel && text === sentText,
+  );
+
+  return sent?.subject ?? null;
+}
+
 export function toLeadMessages(
   { sentChannel, sentText }: Pick<LeadWithContext, "sentChannel" | "sentText">,
   inUse: MessagesInUse,
+  sentSubject: string | null = null,
 ): LeadMessageDto[] {
   const messages = inUse.messages.flatMap((message) => {
     const { channel, subject, text } = message;
     const sent = sentText !== null && channel === sentChannel;
     const sendTo = shownAddressOf(message);
     const shownText = sent ? sentText : text;
+    const shownSubject = (sent ? sentSubject : null) ?? (shownText === text ? subject : null);
 
     return sent || sendTo !== null || channel === messageChannels.direct
-      ? [{ channel, sendTo, sent, subject: shownText === text ? subject : null, text: shownText }]
+      ? [{ channel, sendTo, sent, subject: shownSubject, text: shownText }]
       : [];
   });
 
   return sentChannel === null || sentText === null || messages.some(({ sent }) => sent)
     ? messages
     : [
-        { channel: sentChannel, sendTo: null, sent: true, subject: null, text: sentText },
+        { channel: sentChannel, sendTo: null, sent: true, subject: sentSubject, text: sentText },
         ...messages,
       ];
 }
@@ -256,6 +278,7 @@ interface LeadExtras {
   campaigns: readonly Campaign[];
   contact: Pick<LeadDetailsDto, "contact" | "contactSearch">;
   draft: DueDraft;
+  sentSubject: string | null;
   sequence: Pick<LeadDetailsDto, "sequence">;
   template: OwnTemplate | null;
 }
@@ -272,10 +295,17 @@ function toLeadDetails(
   lead: LeadWithContext,
   grades: readonly LeadGrade[],
   company: Company | undefined,
-  { campaigns, contact, draft: { state: draft, tasks }, sequence, template }: LeadExtras,
+  {
+    campaigns,
+    contact,
+    draft: { state: draft, tasks },
+    sentSubject,
+    sequence,
+    template,
+  }: LeadExtras,
 ): LeadDetailsDto {
   const inUse = messagesInUse(lead, company, template);
-  const messages = toLeadMessages(lead, inUse);
+  const messages = toLeadMessages(lead, inUse, sentSubject);
   const isBeingReplaced = draft === null || draft === "drafting";
 
   return {
@@ -335,11 +365,12 @@ export class LeadService {
       listCampaignsOfOrganization(organizationId),
       sequenceFieldOf(viewer),
     ]);
-    const [grades, companies, templates, draft] = await Promise.all([
+    const [grades, companies, templates, draft, sentSubject] = await Promise.all([
       repositories.signalGrade.listShownByLeads([lead]),
       shownCompaniesOf([lead]),
       ownTemplatesOf(products),
       dueDraftOf(lead, campaignWithId(products, lead.campaignId)),
+      sentSubjectOf(lead),
     ]);
 
     const company = companies.get(lead.id);
@@ -349,6 +380,7 @@ export class LeadService {
       campaigns: products.map(({ rows }) => rows.campaign),
       contact,
       draft,
+      sentSubject,
       sequence,
       template: templates.get(lead.campaignId) ?? null,
     });

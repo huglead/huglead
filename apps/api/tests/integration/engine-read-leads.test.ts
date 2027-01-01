@@ -396,7 +396,7 @@ describe("list_leads on D1 (integration)", () => {
       next_step: expect.stringContaining("nobody else was found"),
     });
     expect(idsOf(hidden)).toEqual([id]);
-    expect(hidden.next_step).toContain("do not match who they look for");
+    expect(hidden.next_step).toMatch(/at a company they exclude.*do not match who they look for/);
   });
 
   it("offers a paused product no more to search for", async () => {
@@ -847,7 +847,11 @@ describe("get_lead on D1 (integration)", () => {
       step: /yourself.*no link.*get_templates.*founder's own/,
     },
     { lead: { ...READY, status: "won" }, status: "found", step: /nothing left to do/ },
-    { lead: { status: "hidden" }, status: "found", step: /does not match who they look for/ },
+    {
+      lead: { status: "hidden" },
+      status: "found",
+      step: /at a company they exclude.*does not match who they look for/,
+    },
   ] as const)("answers $status with the next step $step", async ({ lead, status, step }) => {
     const product = await seedSubscriber("acme");
     const { id } = await seedLead(product, { lead });

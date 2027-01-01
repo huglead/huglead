@@ -5,7 +5,7 @@ const stageTexts = {
     billing: "",
     freeUse:
       "- **What limits free use:** the beta is limited, so that nobody can use it without end. For that we count the people Huglead has checked for your account. We also keep a one-way fingerprint of your email address for up to a year, also after your account is deleted, the website you asked us to read for up to 30 days, and your IP address for up to a day.",
-    lastUpdated: "December 31, 2026",
+    lastUpdated: "January 1, 2027",
     processor: "",
     purpose: "",
   },
@@ -13,7 +13,7 @@ const stageTexts = {
     billing: "- **Billing:** your billing address and transaction ids. Paddle holds your card.\n",
     freeUse:
       "- **What limits free use:** what you can do before you pay is limited, so that nobody can use it without end. For that we keep a one-way fingerprint of your email address for up to a year, also after your account is deleted. We also keep the website you asked us to read for up to 30 days, and your IP address for up to a day.",
-    lastUpdated: "December 31, 2026",
+    lastUpdated: "January 1, 2027",
     processor: "- **Paddle:** payments.\n",
     purpose: "take payments, ",
   },
@@ -82,7 +82,7 @@ The customer whose search found you, and that customer's AI assistant. Others in
 
 Email ${emails.privacy} with a link to your profile. If a customer wrote to you or you answered one, tell us that too, with the email address you used. You do not need an account.
 
-We delete the data we find under your profile, with the messages between you and a customer. Messages can also be stored with someone else, for example when you answered for a colleague, or when the customer has since chosen another contact. We look for those by your profile link and email address, and delete them too. What is in the customer's own mailbox or LinkedIn account stays there. We keep only a one-way fingerprint of each profile address we know for you, so that you are never stored again.
+We delete the data we find under your profile, with the messages between you and a customer. Messages can also be stored with someone else, for example when you answered for a colleague, or when the customer has since chosen another contact. We look for those by your profile link and email address, and delete them too. What others wrote about you stays, for example a quote in someone else's answer or a customer's note. What is in the customer's own mailbox or LinkedIn account stays there too. We keep only a one-way fingerprint of each profile address we know for you, so that nothing is stored under your profile again.
 
 ## How long we keep data
 

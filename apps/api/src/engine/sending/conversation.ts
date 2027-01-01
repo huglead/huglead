@@ -1,4 +1,4 @@
-import type { LeadMessage, SendingAccount } from "@huglead/db";
+import { type LeadMessage, type SendingAccount, SendingAccountKind } from "@huglead/db";
 import { cleanUntrustedText } from "@huglead/shared/utils";
 import { derivedUuid } from "../../lib/idempotency.js";
 
@@ -14,8 +14,21 @@ const SEPARATOR = /^\s*(?:_{10,}|-{2,}\s*Original Message\s*-{2,})\s*$/iu;
 const REPLY_PREFIX = /^re\s*:/iu;
 const TIME = /(?<![\d.])\d{1,2}[.:]\d{2}(?!\.?\d)/u;
 
-export function receivedIdOf({ id }: Pick<SendingAccount, "id">, providerId: string): string {
-  return derivedUuid(`received:${id}`, providerId);
+export function receivedIdOf(
+  {
+    id,
+    kind,
+    organizationId,
+    providerUserId,
+  }: Pick<SendingAccount, "id" | "kind" | "organizationId" | "providerUserId">,
+  providerId: string,
+): string {
+  const receiver =
+    kind === SendingAccountKind.email && providerUserId !== null
+      ? JSON.stringify([organizationId, providerUserId])
+      : id;
+
+  return derivedUuid(`received:${receiver}`, providerId);
 }
 
 export function momentAfter(

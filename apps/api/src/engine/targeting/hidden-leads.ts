@@ -6,24 +6,23 @@ import {
   repositories,
 } from "@huglead/db";
 import { enqueueAll } from "../enqueue.js";
-import {
-  companiesOf,
-  employerOf,
-  judgedFactsOf,
-  withoutGuessedPerson,
-} from "../enrichment/company.js";
+import { companiesOf, employerOf, judgedFactsOf } from "../enrichment/company.js";
 import { isRuledOut, withLinkedInNames } from "./employer.js";
-import { isExcludedPerson } from "./exclusions.js";
+import { isExcluded, isExcludedEmployer, isSameExclusion } from "./exclusions.js";
 import { isFitting } from "./mismatch.js";
-import { candidatesOf, leadIn } from "./place-lead.js";
+import { candidatesOf, leadIn, placeLead } from "./place-lead.js";
+import { unnamedExclusionsOf } from "./recheck.js";
 import { findSettledProduct } from "./settle-targeting.js";
 
 const LEADS_PER_CHECK = 50;
 const NOT_CONTACTED: readonly LeadStatus[] = [LeadStatus.new, LeadStatus.ready];
 
-interface LateFacts {
-  isProfileRead: boolean;
+interface LateNews {
+  news: readonly string[];
+  words?: readonly string[];
 }
+
+type LateRead = LateNews | { before: LeadWithContext };
 
 async function fittingOf(
   leads: readonly LeadWithContext[],
@@ -63,7 +62,7 @@ async function moveBack(leads: readonly LeadWithContext[]): Promise<void> {
   const moved = await repositories.lead.moveStatus(leadIds, { from: hidden, to: waiting });
 
   try {
-    await enqueueAll(moved.map((leadId) => ({ type: "lead.enrich", leadId })));
+    await enqueueAll(moved.map((leadId) => ({ type: "lead.enrich", leadId, keepsProfile: true })));
   } catch (err) {
     await hideAgain(leads.filter(({ id }) => moved.includes(id)));
     throw err;
@@ -130,24 +129,60 @@ export async function hideRuledOutLeads(ids: CampaignIds): Promise<void> {
   }
 }
 
-export async function hideIfRuledOut(leadId: string, { isProfileRead }: LateFacts): Promise<void> {
+async function newsOf(late: LateRead, exclusions: readonly string[]): Promise<Required<LateNews>> {
+  if ("news" in late) {
+    const { news, words = [] } = late;
+    const stillIn = (listed: readonly string[]): string[] =>
+      exclusions.filter((exclusion) => listed.some((other) => isSameExclusion(exclusion, other)));
+
+    return { news: stillIn(news), words: stillIn(words) };
+  }
+
+  const { before } = late;
+  const companies = await companiesOf([before]);
+
+  return { news: unnamedExclusionsOf(before, companies.get(before.id), exclusions), words: [] };
+}
+
+async function isOutByNews(
+  lead: LeadWithContext,
+  exclusions: readonly string[],
+  late: LateRead,
+): Promise<boolean> {
+  const { news, words } = await newsOf(late, exclusions);
+  const companies = await companiesOf([lead]);
+  const facts = judgedFactsOf(lead, companies.get(lead.id));
+
+  return isExcluded(facts, news) || isExcludedEmployer(facts.employer, words);
+}
+
+export async function hideIfRuledOut(leadId: string, late: LateRead | null): Promise<void> {
   const lead = await repositories.lead.findById(leadId);
 
   if (lead === null || !NOT_CONTACTED.includes(lead.status)) {
     return;
   }
 
-  const { person } = withoutGuessedPerson(lead);
+  const { ready } = LeadStatus;
+  const candidates = await candidatesOf(lead);
 
-  for (const { place, product } of await candidatesOf(lead)) {
+  for (const { product } of candidates) {
     await hideRuledOut([lead], product, lead.status);
+  }
 
-    if (
-      isProfileRead &&
-      place.campaignId === lead.campaignId &&
-      isExcludedPerson(person, product.exclusions)
-    ) {
-      await repositories.lead.hideUnlessApproached([leadId], LeadStatus.ready);
-    }
+  const shown = candidates.find(({ place }) => place.campaignId === lead.campaignId);
+
+  if (
+    late === null ||
+    shown === undefined ||
+    !(await isOutByNews(lead, shown.product.exclusions, late))
+  ) {
+    return;
+  }
+
+  if (candidates.length === 1) {
+    await repositories.lead.hideUnlessApproached([leadId], ready);
+  } else if (await repositories.lead.takeBackUnlessApproached(leadId)) {
+    await placeLead(leadId, { status: ready });
   }
 }

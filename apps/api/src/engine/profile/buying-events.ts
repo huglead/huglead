@@ -1,5 +1,5 @@
 import { BuyingEvent, type CampaignProduct, type ProductQueryWithQuery } from "@huglead/db";
-import { defaultTrackedEvents } from "@huglead/shared/constants";
+import { unchosenTrackedEvents } from "@huglead/shared/constants";
 import type { QueryDescription } from "../fingerprint.js";
 
 type EventChoice = Pick<CampaignProduct, "trackedEvents">;
@@ -10,7 +10,7 @@ export const OPENING_EVENTS: readonly BuyingEvent[] = [
 ];
 
 export function isEventOn({ trackedEvents }: EventChoice, event: BuyingEvent): boolean {
-  return (trackedEvents ?? defaultTrackedEvents).includes(event);
+  return (trackedEvents ?? unchosenTrackedEvents).includes(event);
 }
 
 export function eventsOf({ kind, source, spec }: QueryDescription): readonly BuyingEvent[] {

@@ -11,6 +11,7 @@ const {
   mockCheckContentAccounts,
   mockCheckMonitors,
   mockCheckUnconfirmedPosts,
+  mockCheckUnsurePosts,
   mockDeletedOrganizationService,
   mockDeleteDiscardedPosts,
   mockDeleteOldNews,
@@ -43,6 +44,7 @@ const {
   mockCheckContentAccounts: vi.fn(async () => undefined),
   mockCheckMonitors: vi.fn(async () => undefined),
   mockCheckUnconfirmedPosts: vi.fn(async () => undefined),
+  mockCheckUnsurePosts: vi.fn(async () => undefined),
   mockDeletedOrganizationService: { finishAll: vi.fn(async () => undefined) },
   mockDeleteDiscardedPosts: vi.fn(async () => undefined),
   mockDeleteOldNews: vi.fn(async () => undefined),
@@ -89,6 +91,7 @@ vi.mock("../../src/engine/content-posts/due-posts.js", () => ({
 }));
 vi.mock("../../src/engine/content-posts/unconfirmed-posts.js", () => ({
   checkUnconfirmedPosts: mockCheckUnconfirmedPosts,
+  checkUnsurePosts: mockCheckUnsurePosts,
 }));
 vi.mock("../../src/engine/digest.js", () => ({ enqueueDigests: mockEnqueueDigests }));
 vi.mock("../../src/engine/dispatcher.js", () => ({
@@ -192,6 +195,7 @@ describe("runCron", () => {
     expect(mockFinishRemovedContentAccounts).toHaveBeenCalledExactlyOnceWith();
     expect(mockSendDuePosts).toHaveBeenCalledExactlyOnceWith();
     expect(mockCheckUnconfirmedPosts).toHaveBeenCalledExactlyOnceWith();
+    expect(mockCheckUnsurePosts).not.toHaveBeenCalled();
     expect(mockCheckContentAccounts).not.toHaveBeenCalled();
     expect(mockFinishRemovedAccounts).not.toHaveBeenCalled();
     expect(mockDeleteOldSignals).not.toHaveBeenCalled();
@@ -210,6 +214,7 @@ describe("runCron", () => {
     expect(mockDeleteDiscardedPosts).toHaveBeenCalledExactlyOnceWith();
     expect(mockDeleteOldNews).toHaveBeenCalledExactlyOnceWith();
     expect(mockCheckContentAccounts).toHaveBeenCalledExactlyOnceWith();
+    expect(mockCheckUnsurePosts).toHaveBeenCalledExactlyOnceWith();
     expect(mockFinishRemovals).toHaveBeenCalledExactlyOnceWith();
     expect(mockRestartClocks).toHaveBeenCalledExactlyOnceWith();
     expect(mockReleaseOverdueGrades).toHaveBeenCalledExactlyOnceWith();

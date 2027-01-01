@@ -10,6 +10,7 @@ import {
 import { seedOrganization, seedPerson, seedUser } from "../helpers/d1-fixtures.js";
 import {
   minutesFromNow,
+  moveToSecondCampaign,
   NOW,
   seedAccount,
   seedAtStep,
@@ -180,6 +181,21 @@ describe("moving on", () => {
       { leadId: "replied", ...replied },
       { leadId: "thanked", ...on, stepId: EMAIL_WITH_MESSAGE.id },
       { leadId: "won", ...stopped },
+    ]);
+  });
+
+  it("stops who moved to another campaign, and nobody from before there were campaigns", async () => {
+    await seedAtStep(d1.client, "moved");
+    await seedAtStep(d1.client, "old");
+    await moveToSecondCampaign(d1.client, "moved");
+    await d1.client.lead.update({ where: { id: "old" }, data: { campaignId: null } });
+
+    await leads().stop(sequence, { behindReply: [], ...LAST });
+
+    const rows = await d1.client.sequenceLead.findMany({ orderBy: { leadId: "asc" } });
+    expect(rows).toMatchObject([
+      { leadId: "moved", outcome: "stopped", stepId: null, stoppedStepId: VISIT.id },
+      { leadId: "old", outcome: null, stepId: VISIT.id, stoppedStepId: null },
     ]);
   });
 

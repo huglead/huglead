@@ -88,6 +88,7 @@ describe("consumeEngineBatch", () => {
         "lead.draft": load,
         "lead.contact": load,
         "lead.links": load,
+        "lead.recheck": load,
         "company.brand": load,
         "rejection.changed": load,
         "targeting.apply": load,

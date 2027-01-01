@@ -1,11 +1,11 @@
 import { LeadMessageFailure } from "@huglead/db";
 import { errors, httpStatus, time } from "@huglead/shared/constants";
-import { ErrorResponseSchema } from "@huglead/shared/dtos";
+import { ErrorResponseSchema, LeadResponseSchema } from "@huglead/shared/dtos";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { addCampaign, changeProduct } from "../helpers/campaign-product.js";
 import { failNextSend, sentJobs, settleBackgroundWork } from "../helpers/cloudflare-workers.js";
 import { failNextObjectCall, serveDurableObjects } from "../helpers/durable-objects.js";
-import { seedLead, seedTemplates, storedLead } from "../helpers/engine-leads.js";
+import { seedLead, seedTemplates, storedLead, written } from "../helpers/engine-leads.js";
 import type { FakeUnipile } from "../helpers/fake-unipile.js";
 import {
   ADDRESS,
@@ -149,6 +149,27 @@ describe("one press on Send email (integration)", () => {
       threadId: email?.thread_id,
       unipileMessageId: email?.id,
     });
+  });
+
+  it("shows the sent email with its subject after the lead's message was written anew", async () => {
+    await mailbox();
+    const lead = await seedEmailLead(organization);
+    await send(member, lead);
+    await prisma.lead.update({
+      data: { messages: { email: written("Hi again", "Another subject") } },
+      where: { id: lead.id },
+    });
+
+    const response = await web(
+      member,
+      "GET",
+      `/organizations/${lead.organizationId}/leads/${lead.id}`,
+    );
+    const { data } = LeadResponseSchema.parse(await response.json());
+
+    expect(data.messages).toMatchObject([
+      { channel: "email", sent: true, subject: SUBJECT, text: TEXT },
+    ]);
   });
 
   it.each([

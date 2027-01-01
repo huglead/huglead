@@ -319,6 +319,7 @@ describe("POST /api/organizations/{organizationId}/product/analysis (integration
       },
       onboardingStep: "website",
       status: "ready",
+      trackedEvents: ["job_change", "funding"],
     });
     await expect(prisma.productQuery.count()).resolves.toBe(0);
     await expect(storedOrganization()).resolves.toMatchObject({ name: "Roster Organization" });
@@ -1238,6 +1239,7 @@ describe("POST /api/organizations/{organizationId}/product/manual (integration)"
       name: "",
       onboardingStep: "profile",
       status: "needs_description",
+      trackedEvents: ["job_change", "funding"],
       website: null,
     });
     expect(sentJobs).toEqual([]);

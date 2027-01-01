@@ -295,7 +295,7 @@ function answerOf(
   text: string,
 ): OutgoingMessage {
   const { channel, leadId, organizationId, sendTo } = answered;
-  const first = conversation.find(({ kind }) => kind === LeadMessageKind.first);
+  const { subject } = conversation.find(({ kind }) => kind === LeadMessageKind.first) ?? answered;
 
   return {
     channel,
@@ -305,7 +305,7 @@ function answerOf(
     organizationId,
     pressId: crypto.randomUUID(),
     sendTo,
-    subject: answerSubject(first === undefined ? answered.subject : first.subject),
+    subject: answerSubject(subject),
     text,
   };
 }

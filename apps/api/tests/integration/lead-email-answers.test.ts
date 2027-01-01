@@ -9,6 +9,7 @@ import type { ArrivedEmail, FakeEmail } from "../helpers/fake-mailboxes.js";
 import type { FakeUnipile, UnipileEvent } from "../helpers/fake-unipile.js";
 import {
   ADDRESS,
+  answerSeen,
   leadMessageClient,
   leadState,
   lookAfter,
@@ -52,7 +53,7 @@ const { env } = await import("../../src/env.js");
 
 const web = sessionClient(app, mockGetSession);
 const accounts = sendingClient(app, web);
-const { conversation, send, thread } = leadMessageClient(web);
+const { answer, conversation, send, thread } = leadMessageClient(web);
 
 const SECRET = "a-private-word";
 const SOMEONE = { email: "someone@example.com" };
@@ -77,6 +78,10 @@ function lastSent(): FakeEmail {
 
 function replyHeaders(change: Partial<ArrivedEmail> = {}): ArrivedEmail["headers"] {
   return [{ name: "In-Reply-To", value: lastSent().message_id }, ...(change.headers ?? [])];
+}
+
+function toMessageId({ message_id: messageId }: FakeEmail): string {
+  return messageId;
 }
 
 async function writtenTo(status: "meeting" | "ready" = "ready") {
@@ -293,6 +298,106 @@ describe("an answer to an email from Huglead (integration)", () => {
 
     const { messages } = await thread(member, lead);
     expect(messages.slice(1).map(({ text }) => text)).toEqual(["é".repeat(10_000), "> Hi Tobin,"]);
+  });
+});
+
+describe("an answer after the mailbox was connected again (integration)", () => {
+  async function connectAgain(): Promise<void> {
+    await accounts.connectAgain(unipile, member, organization, accountId);
+  }
+
+  it.each([
+    ["is kept", async () => undefined],
+    [
+      "is deleted",
+      async () => prisma.sendingAccount.deleteMany({ where: { removedAt: { not: null } } }),
+    ],
+  ])("shows once and can be answered while the earlier account %s", async (_, change) => {
+    const lead = await writtenTo();
+    await connectAgain();
+    await change();
+    vi.setSystemTime(Date.now() + time.ONE_MINUTE);
+    const event = unipile.answer(lastSent(), { body_plain: "Tell me more" });
+
+    await arrive(event);
+    await arrive(event);
+
+    const { answering, messages } = await thread(member, lead);
+    expect(messages.map(({ text }) => text)).toEqual([expect.any(String), "Tell me more"]);
+    expect(answering).toMatchObject([{ by: "caller", channel: "email" }]);
+    await expect(leadState(lead.id)).resolves.toMatchObject({ status: "replied" });
+    await expect(timesReplied(lead.id)).resolves.toBe(1);
+
+    await answer(member, lead, answerSeen(messages, "Gladly"));
+    expect(unipile.mailboxes.sent).toHaveLength(2);
+  });
+
+  it("is stored once, for who wrote last, when two members connected the same mailbox", async () => {
+    const lead = await writtenTo();
+    const [first] = unipile.mailboxes.sent;
+    const { name, user_id } = unipile.accountOf(accountId);
+    const mailbox = (await accounts.accounts(member, organization)).find(
+      ({ kind }) => kind === "email",
+    );
+    await accounts.disconnect(member, organization, mailbox?.id ?? "");
+    await settleBackgroundWork();
+    const shared = { name, user_id };
+    const { owner } = organization;
+    const { accountId: theirs } = await accounts.connect(
+      unipile,
+      owner,
+      organization,
+      "email",
+      shared,
+    );
+    const reply = (text: string) => ({
+      body_plain: text,
+      from: [{ email: ADDRESS }],
+      headers: [{ name: "References", value: unipile.mailboxes.sent.map(toMessageId).join(" ") }],
+      message_id: `<${text}@mail.example>`,
+      thread_id: first?.thread_id ?? "",
+    });
+    await arrive(unipile.arrive(theirs, reply("one")));
+    const { messages } = await thread(owner, lead);
+    await answer(owner, lead, answerSeen(messages, "Gladly"));
+    const { accountId: ours } = await accounts.connect(
+      unipile,
+      member,
+      organization,
+      "email",
+      shared,
+    );
+    await prisma.sendingAccount.update({
+      data: { id: "00000000-0000-4000-8000-000000000000" },
+      where: { unipileAccountId: ours },
+    });
+
+    for (const text of ["one", "two"]) {
+      for (const at of [ours, theirs]) {
+        await arrive(unipile.arrive(at, reply(text)));
+      }
+    }
+
+    const stored = await received(lead.id);
+    expect(stored.map(({ text }) => text).toSorted()).toEqual(["one", "two"]);
+    await expect(thread(owner, lead)).resolves.toMatchObject({
+      answering: [{ by: "caller", channel: "email" }],
+      messages: [{}, { text: "one" }, { text: "Gladly" }, { text: "two" }],
+    });
+  });
+
+  it("isn't stored again when it was before, and is moved to another folder now", async () => {
+    const lead = await writtenTo();
+    const reply = { message_id: "<answer@mail.example>" };
+    await arrive(unipile.answer(lastSent(), reply));
+    await prisma.lead.update({ data: { status: "meeting" }, where: { id: lead.id } });
+    await connectAgain();
+
+    await arrive(unipile.answer(lastSent(), { ...reply, folders: ["folder_plain"], id: "moved" }));
+
+    await expect(received(lead.id)).resolves.toHaveLength(1);
+    await expect(timesReplied(lead.id)).resolves.toBe(1);
+    await expect(leadState(lead.id)).resolves.toMatchObject({ status: "meeting" });
   });
 });
 

@@ -5,6 +5,7 @@ import {
   LeadStepAnswer,
   MessageChannel,
   repositories,
+  type SendingAccount,
 } from "@huglead/db";
 import type { EngineMessageOf } from "../messages.js";
 import { type Outcome, recordOutcome } from "../outcomes.js";
@@ -123,30 +124,37 @@ function sentBefore({
   return { channel, ...(kind !== LeadMessageKind.answer && { sentText: text }) };
 }
 
-type Receiver = NonNullable<LeadMessage["sendingAccount"]> & { unipileAccountId: string };
+type LeadOfMessage = Pick<LeadMessage, "channel" | "leadId" | "organizationId">;
 
 interface Receipt {
-  account: Receiver;
-  answered: LeadMessage | null;
+  account: SendingAccount & { unipileAccountId: string };
+  answered: (LeadOfMessage & Pick<LeadMessage, "sendTo">) | null;
+  stored: LeadMessage | null;
 }
 
-async function receiptOf({ leadMessageId, reached }: ReceivedJob): Promise<Receipt | null> {
-  const answered =
+async function receiptOf({
+  answered,
+  leadMessageId,
+  reached,
+}: ReceivedJob): Promise<Receipt | null> {
+  const stored =
     leadMessageId === null ? null : await repositories.leadMessage.findById(leadMessageId);
-  const account = reached
-    ? await repositories.sendingAccount.findById(reached.sendingAccountId)
-    : (answered?.sendingAccount ?? null);
+  const accountId = reached?.sendingAccountId ?? answered?.accountId ?? stored?.sendingAccountId;
+  const account = accountId == null ? null : await repositories.sendingAccount.findById(accountId);
 
-  return account?.unipileAccountId == null || account.removedAt !== null
-    ? null
-    : { account: { ...account, unipileAccountId: account.unipileAccountId }, answered };
+  if (account?.unipileAccountId == null || account.removedAt !== null) {
+    return null;
+  }
+
+  const { unipileAccountId } = account;
+  const deleted = answered === undefined ? null : { ...answered, channel: MessageChannel.email };
+
+  return { account: { ...account, unipileAccountId }, answered: stored ?? deleted, stored };
 }
 
-async function settledOf({ answered }: Receipt): Promise<LeadMessage | null> {
-  return answered === null ? null : repositories.leadMessage.findById(answered.id);
+async function settledOf({ stored }: Receipt): Promise<LeadMessage | null> {
+  return stored === null ? null : repositories.leadMessage.findById(stored.id);
 }
-
-type LeadOfMessage = Pick<LeadMessage, "channel" | "leadId" | "organizationId">;
 
 async function leadOf(
   { reached }: ReceivedJob,
@@ -182,13 +190,15 @@ async function store(
   writtenAt: Date,
 ): Promise<LeadMessage | null> {
   const { leadMessage } = repositories;
-  const { account, answered } = receipt;
+  const { account, answered, stored } = receipt;
   const { message, reached } = job;
   const lead = await leadOf(job, receipt, writtenAt);
   const isFromLead = answered === null || isSameAddress(message.sentFrom, answered.sendTo);
+  const isFromRemoved = answered !== null && stored === null && isFromLead;
 
   if (
     lead === null ||
+    isFromRemoved ||
     (await isOwnMail(account.unipileAccountId, job, isFromLead)) ||
     (reached && (await hasArrivedBefore(lead, message)))
   ) {
@@ -197,8 +207,8 @@ async function store(
 
   const { channel, leadId, organizationId } = lead;
 
-  if (answered !== null && channel !== MessageChannel.direct) {
-    await settleAnswered(answered);
+  if (stored !== null && channel !== MessageChannel.direct) {
+    await settleAnswered(stored);
   }
 
   await leadMessage.saveReceived({
@@ -223,10 +233,11 @@ export async function messageReceivedJob(job: ReceivedJob): Promise<void> {
     return;
   }
 
-  const id = receivedIdOf(receipt.account, providerIdOf(job.message));
+  const { account } = receipt;
+  const id = receivedIdOf(account, providerIdOf(job.message));
   const known = await leadMessage.findById(id);
 
-  if (known !== null && unipileMessageId !== null) {
+  if (known?.sendingAccountId === account.id && unipileMessageId !== null) {
     await leadMessage.saveMovedId(id, unipileMessageId);
   }
 
@@ -238,11 +249,11 @@ export async function messageReceivedJob(job: ReceivedJob): Promise<void> {
   }
 
   if (!isAutomatic) {
-    const answered = await settledOf(receipt);
+    const settled = await settledOf(receipt);
     const { channel, leadId, organizationId } = received;
-    await takeReply({ channel, leadId, leadStepId: answered?.leadStepId ?? null }, writtenAt);
+    await takeReply({ channel, leadId, leadStepId: settled?.leadStepId ?? null }, writtenAt);
     await recordOutcome(organizationId, {
-      ...(answered === null ? { isSentUnknown: true } : sentBefore(answered)),
+      ...(settled === null ? { isSentUnknown: true } : sentBefore(settled)),
       leadId,
       outcome: "replied",
     });

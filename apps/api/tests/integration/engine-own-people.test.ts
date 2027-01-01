@@ -165,10 +165,8 @@ describe("people who are no new leads though they engaged, on D1 (integration)",
   });
 
   it("are the people whose looked-up employer is the organization itself", async () => {
-    const { id: companyId } = await prisma.company.upsert({
-      where: { domain: "novadesk.example" },
-      create: { domain: "novadesk.example", enrichedAt: new Date(), name: "Nova Desk" },
-      update: { enrichedAt: new Date() },
+    const { id: companyId } = await prisma.company.create({
+      data: { domain: "novadesk.example", enrichedAt: new Date(), name: "Nova Desk" },
     });
     const { id: leadId } = await seedLead(product, {
       person: { company: "Nova Desk", companyId, enrichedAt: new Date() },

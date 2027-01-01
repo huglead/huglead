@@ -6,7 +6,7 @@ import {
   type ProductQueryWithQuery,
   repositories,
 } from "@huglead/db";
-import { defaultTrackedEvents } from "@huglead/shared/constants";
+import { unchosenTrackedEvents } from "@huglead/shared/constants";
 import type { OwnAccountName, SetupIssue } from "@huglead/shared/dtos";
 import * as z from "zod";
 import {
@@ -107,7 +107,7 @@ export function targetingOf(product: CampaignProduct) {
     target_company_types: product.targetCompanyTypes,
     target_company_sizes: product.targetCompanySizes,
     exclusions: product.exclusions,
-    tracked_events: product.trackedEvents ?? defaultTrackedEvents,
+    tracked_events: product.trackedEvents ?? unchosenTrackedEvents,
     keywords: product.keywords,
     competitors: product.competitors.map(({ domain, linkedinUrl, name, xHandle }) => ({
       name,

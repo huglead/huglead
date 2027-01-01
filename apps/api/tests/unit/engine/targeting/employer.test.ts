@@ -16,6 +16,7 @@ const UNKNOWN: Employer = {
   linkedinUrl: null,
   name: null,
   profileUrl: "https://linkedin.com/in/robin",
+  recordedName: null,
 };
 
 const FRONT: Competitor = {

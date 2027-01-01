@@ -1,6 +1,7 @@
 import { repositories, type Signal } from "@huglead/db";
 import { textTerms } from "../fingerprint.js";
 import { hasSameWords, lookUpCompanyDomain } from "../profile/competitors.js";
+import { queueRechecks } from "../targeting/recheck.js";
 import { isStatedFact } from "./lead-score.js";
 
 type FindDomain = (name: string) => Promise<string | null>;
@@ -37,6 +38,7 @@ export async function nameCompany(
   }
 
   const company = { companyDomain: await findDomain(companyName), companyName };
+  await queueRechecks({ signalId: signal.id });
   await repositories.signal.nameCompany(signal.id, company);
 
   return { ...signal, ...company };

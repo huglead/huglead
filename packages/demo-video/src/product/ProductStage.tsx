@@ -1,5 +1,6 @@
 import { cn, UiScopeProvider } from "@huglead/ui";
 import { QueryClientProvider } from "@tanstack/react-query";
+import { SessionViewerContext, type SessionViewer } from "@web/hooks/useSessionUser";
 import { ActiveOrganizationProvider } from "@web/providers/ActiveOrganizationProvider";
 import { ApiClientProvider } from "@web/providers/ApiClientProvider";
 import { useEffectEvent, useLayoutEffect, useState, type ReactNode } from "react";
@@ -8,9 +9,12 @@ import { organization } from "../fixtures";
 import { pressAt, pressStyle } from "../kit/math/motion";
 import { useSeconds } from "../kit/useSeconds";
 import { createDemoQueryClient } from "./demo-query-client";
+import { refuseInteraction } from "./refuse-interaction";
 
 const SCORE_NAME = /^AI score(?: \d of 3, .+)?$/u;
 const OPENED_LEAD = /\/leads\/[^/]+\/opened$/u;
+
+const visitor: SessionViewer = { signOut: refuseInteraction, user: null };
 
 async function answerRequest(input: RequestInfo | URL): Promise<Response> {
   const url = input instanceof Request ? input.url : String(input);
@@ -100,16 +104,18 @@ export function ProductStage({
     <QueryClientProvider client={queryClient}>
       <ApiClientProvider fetch={answerRequest}>
         <ActiveOrganizationProvider organization={organization}>
-          <UiScopeProvider linkPrefetch={false} portalContainer={stage}>
-            <div
-              className={cn("relative origin-top-left font-sans text-fg", className)}
-              data-demo-phone={phone ? "" : undefined}
-              ref={setStage}
-              style={{ height, transform: `scale(${scale})`, width }}
-            >
-              {stage === null ? null : children}
-            </div>
-          </UiScopeProvider>
+          <SessionViewerContext value={visitor}>
+            <UiScopeProvider linkPrefetch={false} portalContainer={stage}>
+              <div
+                className={cn("relative origin-top-left font-sans text-fg", className)}
+                data-demo-phone={phone ? "" : undefined}
+                ref={setStage}
+                style={{ height, transform: `scale(${scale})`, width }}
+              >
+                {stage === null ? null : children}
+              </div>
+            </UiScopeProvider>
+          </SessionViewerContext>
         </ActiveOrganizationProvider>
       </ApiClientProvider>
     </QueryClientProvider>

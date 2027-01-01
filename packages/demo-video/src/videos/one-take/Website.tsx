@@ -4,7 +4,6 @@ import { stepProgressClassName } from "@web/components/organizations/onboarding-
 import { OnboardingProgress } from "@web/components/organizations/OnboardingProgress";
 import { OnboardingWebsiteForm } from "@web/components/organizations/OnboardingWebsiteForm";
 import type { OnboardingStart } from "@web/hooks/useOnboardingStart";
-import { SessionViewerContext, type SessionViewer } from "@web/hooks/useSessionUser";
 import { onboardingProgress } from "@web/lib/onboarding-progress";
 import { onboardingStepsOf } from "@web/lib/onboarding-steps";
 import { useSeconds } from "../../kit/useSeconds";
@@ -32,8 +31,6 @@ const start: OnboardingStart = {
   setTypedWebsite: refuseInteraction,
   website: null,
 };
-
-const visitor: SessionViewer = { signOut: refuseInteraction, user: null };
 
 interface StepHeadProps {
   opacity: number;
@@ -87,15 +84,13 @@ export function WebsiteForm() {
       presses={[{ at: clicked.analyze, label: "Analyze" }]}
       width={card.formWidth}
     >
-      <SessionViewerContext value={visitor}>
-        <OnboardingWebsiteForm
-          onTextChange={refuseInteraction}
-          organizationId={null}
-          product={null}
-          start={start}
-          text={seconds > at.paste && seconds < at.home ? WEBSITE : ""}
-        />
-      </SessionViewerContext>
+      <OnboardingWebsiteForm
+        onTextChange={refuseInteraction}
+        organizationId={null}
+        product={null}
+        start={start}
+        text={seconds > at.paste && seconds < at.home ? WEBSITE : ""}
+      />
     </ProductStage>
   );
 }

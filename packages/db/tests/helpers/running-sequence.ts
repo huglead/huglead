@@ -104,6 +104,13 @@ export async function seedAtStep(
   return id;
 }
 
+export async function moveToSecondCampaign(client: PrismaClient, leadId: string): Promise<void> {
+  const { id: campaignId } = await client.campaign.create({
+    data: { id: "c_2", name: "Second", organizationId: "o_1", productId: "p_1" },
+  });
+  await client.lead.update({ where: { id: leadId }, data: { campaignId } });
+}
+
 export async function seedMessageTo(
   client: PrismaClient,
   leadId: string,

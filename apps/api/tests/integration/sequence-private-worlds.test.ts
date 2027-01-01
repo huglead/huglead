@@ -123,6 +123,19 @@ const worldArbitrary = fc.record({
   ),
 });
 
+type World = typeof worldArbitrary extends fc.Arbitrary<infer T> ? T : never;
+
+const HAND_MAIL_BEFORE_NEW_ACCOUNT: World = {
+  end: "hand.email",
+  isConnected: true,
+  last: [
+    { from: "lead", how: "chat", meanwhile: "account.email", to: "ada" },
+    { from: "lead", how: "answer", meanwhile: null, to: "ada" },
+  ],
+  steps: [{ isLater: false, type: "visit" }],
+  story: [],
+};
+
 function sequenceOf(seeds: readonly StepSeed[]): SequenceStep[] {
   const all = [...seeds, { isLater: true, type: "visit" as const }];
 
@@ -156,7 +169,7 @@ class PrivacyStory {
 
   private isOn = true;
 
-  private readonly mails: Array<Contact & { sent: FakeEmail }> = [];
+  private readonly mails: Array<Contact & { isByHand: boolean; sent: FakeEmail }> = [];
 
   private readonly owners = new Map<string, Member>();
 
@@ -336,6 +349,10 @@ class PrivacyStory {
     );
   }
 
+  private isFromMailbox(mail: PrivacyStory["mails"][number] | undefined, to: Member): boolean {
+    return mail !== undefined && (mail.isByHand || mail.accountId === this.accounts[to].email);
+  }
+
   private async verdictOn({ from, how, to }: Arrival): Promise<"answer" | "private" | "reached"> {
     const { email, person } = this.personOf(from);
     const lead = await prisma.lead.findUnique({ where: { id: this.to.lead.id } });
@@ -346,7 +363,7 @@ class PrivacyStory {
 
     const isAnswer =
       how === "answer"
-        ? this.mailToAnswer({ from, to })?.accountId === this.accounts[to].email
+        ? this.isFromMailbox(this.mailToAnswer({ from, to }), to)
         : how === "chat" &&
           this.texts.some(
             ({ accountId, to: reader, what }) =>
@@ -480,7 +497,7 @@ class PrivacyStory {
 
       if (what === "email") {
         const sent = this.world.unipile.mailboxes.sent.find((one) => one === item);
-        this.mails.push(...(sent === undefined ? [] : [{ ...contact, sent }]));
+        this.mails.push(...(sent === undefined ? [] : [{ ...contact, isByHand, sent }]));
       } else if (what !== "act") {
         this.texts.push(contact);
       }
@@ -553,7 +570,7 @@ describe("what people write to a member, whatever happens around it (integration
           }
         }
       }),
-      { endOnFailure: true, numRuns: RUNS },
+      { endOnFailure: true, examples: [[HAND_MAIL_BEFORE_NEW_ACCOUNT]], numRuns: RUNS },
     );
   }, 300_000);
 });

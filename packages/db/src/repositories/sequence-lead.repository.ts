@@ -11,6 +11,7 @@ import { Prisma, type SequenceLead } from "@prisma/client";
 import * as z from "zod";
 import { D1DateSchema } from "../d1-columns.js";
 import { NEVER_SENT } from "./never-sent.js";
+import { campaignOfLeadSql } from "./of-campaign.js";
 import { IdRowSchema, parseRawRows } from "./row-page.js";
 import {
   goesOnSql,
@@ -220,6 +221,7 @@ export class SequenceLeadRepository {
         AND ${runsWith(sequence)}
         AND (
           l."status" IN (${hidden}, ${rejected}, ${won})
+          OR ${campaignOfLeadSql} <> ${sequence.campaignId}
           OR ${isTakenOver(movedLead)}
           OR (
             ${hasReplied} AND NOT ${hasOpenReply(movedLead)}

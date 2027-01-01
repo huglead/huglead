@@ -12,6 +12,7 @@ import {
   findCampaignProduct,
   updateCampaignProduct,
 } from "../engine/campaign-product.js";
+import { createProductIfNone } from "../engine/create-product.js";
 import { organizationWebsite } from "../engine/profile/website.js";
 import { env } from "../env.js";
 import {
@@ -111,7 +112,12 @@ export function registerOrganizationProductE2eRoute(app: OpenAPIHono<AppEnv>): v
     const { name, productId, url } = organizationWebsite(organizationId, website);
     const existing = await repositories.product.findByOrganizationId(organizationId);
     const id = existing?.id ?? productId;
-    await repositories.product.createIfOrganizationHasNone({ id, name, organizationId, url });
+    await createProductIfNone({
+      id,
+      name,
+      organizationId,
+      url,
+    });
     const product = await findCampaignProduct(id);
 
     if (product === null || (await updateCampaignProduct(product, changesFor(state))) === null) {

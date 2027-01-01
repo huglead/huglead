@@ -247,7 +247,7 @@ export async function connectedProfilesOf(canonicalUrl: string): Promise<string[
   return [...new Set([...known, ...further.flat()])];
 }
 
-async function deletePerson(profileUrl: string): Promise<number> {
+export async function deletePerson(profileUrl: string): Promise<number> {
   const stored = await repositories.person.listByProfileUrls([profileUrl]);
   await Promise.all(stored.map(deleteEveryPhoto));
   const deleted = await repositories.person.deleteByProfileUrl(profileUrl);
@@ -256,7 +256,7 @@ async function deletePerson(profileUrl: string): Promise<number> {
   return deleted.length;
 }
 
-async function addToRemovedList(canonicalUrl: string): Promise<void> {
+export async function addToRemovedList(canonicalUrl: string): Promise<void> {
   await repositories.removedPerson.add(profileHash(canonicalUrl));
   const memberId = linkedInMemberIdOf(canonicalUrl);
   await forgetInSequences({

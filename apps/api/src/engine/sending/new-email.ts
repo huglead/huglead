@@ -281,13 +281,14 @@ export function receivedJobOf(
   }
 
   const { answered, ownAddresses, sentFrom } = answer;
-  const { id: leadMessageId, leadId, takenOverBy: sendingAccountId } = answered;
+  const { accountId, id: leadMessageId, leadId, organizationId, sendTo, takenOverBy } = answered;
 
   return {
     ...jobOf(arrived, sentFrom, ownAddresses),
+    answered: { accountId, leadId, organizationId, sendTo },
     leadMessageId,
-    ...(sendingAccountId !== null && {
-      reached: { channel: MessageChannel.email, from: { leadId }, sendingAccountId },
+    ...(takenOverBy !== null && {
+      reached: { channel: MessageChannel.email, from: { leadId }, sendingAccountId: takenOverBy },
     }),
   };
 }
@@ -400,8 +401,16 @@ async function saveMoved(
 
   const account = await repositories.sendingAccount.findByUnipileAccountId(unipileAccountId);
 
-  if (account !== null) {
-    await repositories.leadMessage.saveMovedId(receivedIdOf(account, bareMessageId(messageId)), id);
+  if (account === null) {
+    return;
+  }
+
+  const known = await repositories.leadMessage.findById(
+    receivedIdOf(account, bareMessageId(messageId)),
+  );
+
+  if (known?.sendingAccountId === account.id) {
+    await repositories.leadMessage.saveMovedId(known.id, id);
   }
 }
 

@@ -26,6 +26,7 @@ export const jobHandlers: JobHandlers = {
   "lead.draft": async () => (await import("./jobs/draft-lead.job.js")).draftLeadJob,
   "lead.contact": async () => (await import("./jobs/lead-contact.job.js")).leadContactJob,
   "lead.links": async () => (await import("./jobs/lead-links.job.js")).leadLinksJob,
+  "lead.recheck": async () => (await import("./jobs/recheck-lead.job.js")).recheckLeadJob,
   "company.brand": async () => (await import("./jobs/company-brand.job.js")).companyBrandJob,
   "rejection.changed": async () =>
     (await import("./jobs/rejection-changed.job.js")).rejectionChangedJob,

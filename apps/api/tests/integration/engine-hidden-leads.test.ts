@@ -11,17 +11,24 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as z from "zod";
+import { findCampaignProduct } from "../../src/engine/campaign-product.js";
+import { engineConstants } from "../../src/engine/constants.js";
 import { consumeEngineBatch } from "../../src/engine/consumer.js";
+import { ensurePerson } from "../../src/engine/enrichment/lead-person.js";
+import { nameCompany } from "../../src/engine/grading/name-company.js";
 import { applyTargetingJob } from "../../src/engine/jobs/apply-targeting.job.js";
 import { buildProfileJob } from "../../src/engine/jobs/build-profile.job.js";
 import type { EngineMessage, EngineMessageOf } from "../../src/engine/messages.js";
+import { recordOutcome, undoOutcome } from "../../src/engine/outcomes.js";
 import { profileHash } from "../../src/engine/person.js";
 import { previewConstants } from "../../src/engine/preview/constants.js";
 import { endOldAttempts } from "../../src/engine/sending/attempts.js";
+import { setLeadStatus } from "../../src/engine/set-status.js";
 import { storeSignals } from "../../src/engine/signals.js";
 import { subscribeProduct } from "../../src/engine/subscriptions.js";
+import { settleWaitingChanges, startWaiting } from "../../src/engine/targeting/settle-targeting.js";
 import { env } from "../../src/env.js";
-import { claimOnce } from "../../src/lib/claims.js";
+import { claimOnce, releaseClaim } from "../../src/lib/claims.js";
 import { addCampaign, changeProduct, type ProductData } from "../helpers/campaign-product.js";
 import {
   failNextSend,
@@ -30,7 +37,7 @@ import {
   env as workerEnv,
 } from "../helpers/cloudflare-workers.js";
 import { batchOf, delivery, outcomes } from "../helpers/engine-batch.js";
-import { type LeadSeed, seedLead, storedLead } from "../helpers/engine-leads.js";
+import { type LeadSeed, seedLead, storedLead, written } from "../helpers/engine-leads.js";
 import { RETRIED } from "../helpers/engine-poll.js";
 import { answerModel, deliverJobs } from "../helpers/engine-profile.js";
 import {
@@ -285,15 +292,8 @@ describe("hiding a lead that does not match the targeting on D1 (integration)", 
     expect(sentJobs).toEqual([]);
   });
 
-  it("hides nothing for a product without targets, not even an excluded company", async () => {
-    await change({
-      exclusions: ["orbit labs", DOMAIN],
-      targetCompanySizes: [],
-      targetCompanyTypes: [],
-      targetIndustries: [],
-      targetLocations: [],
-      targetTitles: [],
-    });
+  it("hides nothing for a product without targets that excludes another company", async () => {
+    await change({ ...NO_TARGETS, exclusions: ["Tern", "tern.example"] });
     const { id } = await seedAtOrbit({ person: { location: "Lyon, France" } });
     answerCompany({ country: "FR", industry: "Restaurants", employees: "1-10" });
 
@@ -642,6 +642,881 @@ describe("hiding a person whose profile has an excluded word on D1 (integration)
       await expect(statusOf(id)).resolves.toBe(row.expected);
     },
   );
+});
+
+describe("hiding who works at an excluded company on D1 (integration)", () => {
+  const PAGE = "https://linkedin.com/company/orbit-labs";
+  const AT_ORBIT = { companyName: "Orbit Labs", position: "VP Sales" };
+  const AT_PAGE = { ...AT_ORBIT, companyLinkedinUrl: PAGE };
+  const HEADLINE = "VP Sales at Orbit Labs";
+  const PAST_JOB = "VP Sales at Tern, ex-Orbit Labs";
+  const LONG_AGO = new Date(Date.now() - 4 * time.THIRTY_DAYS);
+
+  function profileAt(...currentPosition: object[]) {
+    return { currentPosition, firstName: "Robin" };
+  }
+
+  async function storeOrbit(): Promise<string> {
+    const { id } = await prisma.company.create({
+      data: { domain: DOMAIN, enrichedAt: new Date(), linkedinUrl: PAGE, name: "Orbit Labs" },
+    });
+    return id;
+  }
+
+  async function readLater(leadId: string): Promise<void> {
+    await expect(deliver({ type: "lead.enrich", leadId, factsOnly: true })).resolves.toBe(
+      "acknowledged",
+    );
+  }
+
+  async function deliverQueued(): Promise<void> {
+    await deliverJobs(sentJobs.splice(0));
+  }
+
+  beforeEach(async () => {
+    await change({ ...NO_TARGETS, exclusions: ["Orbit Labs"] });
+    routeAddress(COMPANY_SEARCH_URL, async () => Response.json({ elements: [] }));
+  });
+
+  it.each<{ company?: object; exclusion: string; person?: LeadSeed["person"]; what: string }>([
+    { what: "company name", exclusion: "orbit labs" },
+    { what: "company website", exclusion: `https://${DOMAIN}` },
+    {
+      what: "stated name, not the company's",
+      company: { name: "Orbit" },
+      exclusion: "Orbit Germany",
+      person: { company: "Orbit Germany" },
+    },
+    {
+      what: "stated name, as the company has none",
+      company: { domain: "other.example" },
+      exclusion: "Orbit",
+    },
+    {
+      what: "stated name, with no company stored",
+      exclusion: "Orbit",
+      person: { companyId: null },
+    },
+  ])("hides a lead without any targets by its $what", async ({ company, exclusion, person }) => {
+    await change({ exclusions: [exclusion] });
+    answerCompany(company);
+    const { id } = await seedAtOrbit({ person });
+
+    await expect(enrich(id)).resolves.toBe("acknowledged");
+
+    await expect(storedLead(id)).resolves.toMatchObject({ messages: {}, status: "hidden" });
+    await expect(repositories.leadEvent.listByLeadId(id)).resolves.toEqual([]);
+  });
+
+  it.each<{ other: Partial<Prisma.CompanyUncheckedCreateInput>; what: string }>([
+    { other: {}, what: "a stored company nobody looked up" },
+    {
+      other: { enrichedAt: LONG_AGO, linkedinUrl: `${PAGE}-hq`, name: "Orbit" },
+      what: "a stored company with another LinkedIn page",
+    },
+  ])("hides a lead by the website its lookup finds, also when $what has it", async ({ other }) => {
+    await change({ exclusions: [DOMAIN] });
+    answerCompany({ linkedin_url: PAGE });
+    await prisma.company.create({ data: { domain: DOMAIN, ...other } });
+    const { id: companyId } = await repositories.company.findOrCreate({ linkedinUrl: PAGE });
+    const { id } = await seedAtOrbit({ person: { companyId } });
+
+    await enrich(id);
+
+    await expect(statusOf(id)).resolves.toBe("hidden");
+  });
+
+  it.each<{ exclusions: string[]; expected: LeadStatus }>([
+    { exclusions: [], expected: "ready" },
+    { exclusions: ["Orbit Labs"], expected: "hidden" },
+  ])("pays for one profile and one company with the exclusions $exclusions", async (row) => {
+    await change({ exclusions: row.exclusions });
+    const profiles = answerLinkedIn(profileAt({ ...AT_ORBIT, companyLinkedinUrl: PAGE }));
+    const companies = answerCompany({ domain: null, linkedin_url: PAGE });
+    const { id } = await seedLead(product, onLinkedIn);
+
+    await enrich(id);
+
+    await expect(statusOf(id)).resolves.toBe(row.expected);
+    expect([profiles.length, companies.length]).toEqual([1, 1]);
+  });
+
+  it.each<{ changed: ProductChange; expected: LeadStatus; lead: LeadSeed["lead"]; what: string }>([
+    { changed: {}, expected: "hidden", lead: { status: "ready" }, what: "without targets" },
+    { changed: TARGETS, expected: "hidden", lead: { status: "ready" }, what: "with targets" },
+    {
+      changed: { exclusions: [`https://${DOMAIN}`] },
+      expected: "hidden",
+      lead: { status: "ready" },
+      what: "by the website of its company",
+    },
+    {
+      changed: {},
+      expected: "ready",
+      lead: { approachedAt: new Date(), status: "ready" },
+      what: "whom somebody approached",
+    },
+    {
+      changed: {},
+      expected: "contacted",
+      lead: { status: "contacted" },
+      what: "who was contacted",
+    },
+  ])("leaves a lead $expected $what when the profile names it only later", async (row) => {
+    await change(row.changed);
+    await storeOrbit();
+    answerLinkedIn(profileAt(AT_PAGE));
+    const { id } = await seedLead(product, {
+      ...onLinkedIn,
+      lead: { ...onLinkedIn.lead, ...row.lead },
+    });
+
+    await readLater(id);
+
+    await expect(storedLead(id)).resolves.toMatchObject({
+      person: { company: "Orbit Labs" },
+      status: row.expected,
+    });
+  });
+
+  it("hides a ready lead also when its own late read fails right after the profile is stored", async () => {
+    await storeOrbit();
+    const profiles = answerLinkedIn(profileAt(AT_PAGE));
+    const { id } = await seedLead(product, {
+      ...onLinkedIn,
+      lead: { ...onLinkedIn.lead, status: "ready" },
+    });
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    vi.spyOn(repositories.lead, "hideUnlessApproached").mockRejectedValueOnce(
+      new Error("Database is down"),
+    );
+
+    await expect(
+      deliver({ type: "lead.enrich", leadId: id, factsOnly: true }),
+    ).resolves.toMatchObject({ retryAfterSeconds: expect.any(Number) });
+    await readLater(id);
+    await deliverQueued();
+
+    await expect(statusOf(id)).resolves.toBe("hidden");
+    expect(profiles).toHaveLength(1);
+  });
+
+  const READS_WITHOUT_A_PROFILE: Array<{
+    read: (leadId: string) => Promise<unknown>;
+    what: string;
+  }> = [
+    {
+      read: async (id) => {
+        answerFetch(
+          linkedInProfileCall(),
+          () => new Response(null, { status: httpStatus.PAYMENT_REQUIRED }),
+        );
+        await readLater(id);
+      },
+      what: "its late read fails",
+    },
+    {
+      read: async (id) => {
+        answerLinkedIn(null);
+        await readLater(id);
+      },
+      what: "its late read finds nobody",
+    },
+  ];
+
+  it.each(
+    READS_WITHOUT_A_PROFILE.flatMap((row) => [
+      { ...row, storedAgoMs: engineConstants.personRefreshMs + time.ONE_DAY, when: "long ago" },
+      { ...row, storedAgoMs: time.ONE_DAY, when: "lately" },
+    ]),
+  )(
+    "hides a ready lead whose profile somebody stored $when at an excluded company, also when $what",
+    async ({ read, storedAgoMs }) => {
+      const createdAt = new Date(Date.now() - storedAgoMs);
+      await prisma.person.create({
+        data: { company: "Orbit Labs", createdAt, profileUrl: LINKEDIN_URL },
+      });
+      vi.spyOn(console, "error").mockImplementation(() => undefined);
+      const { id } = await seedLead(product, {
+        ...onLinkedIn,
+        lead: { ...onLinkedIn.lead, status: "ready" },
+      });
+
+      await read(id);
+      await deliverQueued();
+
+      await expect(storedLead(id)).resolves.toMatchObject({
+        person: { company: "Orbit Labs" },
+        status: "hidden",
+      });
+    },
+  );
+
+  it.each([
+    ...READS_WITHOUT_A_PROFILE,
+    {
+      read: async (id: string) => ensurePerson(await storedLead(id), LINKEDIN_URL),
+      what: "the person is stored for a search of their email",
+    },
+  ])("leaves a ready lead alone for words of its own post when $what", async ({ read }) => {
+    const headline = `${RECRUITER}, ex-Orbit Labs`;
+    await change({ exclusions: [] });
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const { id } = await seedLead(product, {
+      lead: { ...onLinkedIn.lead, status: "ready" },
+      signal: { ...onLinkedIn.signal, authorHeadline: headline },
+    });
+    await change({ exclusions: ["Orbit Labs", "recruiter", "Tern"] });
+
+    await read(id);
+    await deliverQueued();
+
+    await expect(storedLead(id)).resolves.toMatchObject({ person: { headline }, status: "ready" });
+  });
+
+  it("hides a ready lead once the grading of another customer names the company of its post", async () => {
+    const { id, topSignal } = await seedLead(product, { lead: { status: "ready" } });
+    assert(topSignal !== null);
+
+    await nameCompany(topSignal, "Orbit Labs", async () => null);
+    await expect(statusOf(id)).resolves.toBe("ready");
+    await deliverQueued();
+
+    await expect(statusOf(id)).resolves.toBe("hidden");
+  });
+
+  it.each<{
+    expected: LeadStatus;
+    person?: LeadSeed["person"];
+    profile: object;
+    signal?: LeadSeed["signal"];
+    what: string;
+  }>([
+    {
+      expected: "ready",
+      person: { company: "Orbit Labs", enrichedAt: null, profileUrl: LINKEDIN_URL },
+      profile: { ...profileAt(AT_PAGE), headline: HEADLINE },
+      what: "says what it said at an earlier read",
+    },
+    {
+      expected: "ready",
+      profile: profileAt(),
+      signal: { companyName: "Orbit Labs" },
+      what: "names no employer",
+    },
+    {
+      expected: "ready",
+      profile: profileAt(),
+      signal: { companyDomain: DOMAIN },
+      what: "names no employer, and the post only a website",
+    },
+    {
+      expected: "ready",
+      profile: profileAt(AT_ORBIT),
+      signal: { companyName: "Orbit Labs" },
+      what: "only repeats the name in the post",
+    },
+    {
+      expected: "ready",
+      profile: profileAt(AT_PAGE),
+      signal: { companyName: "Orbit Labs" },
+      what: "finds the page of the company",
+    },
+    {
+      expected: "ready",
+      profile: { ...profileAt(AT_PAGE), headline: HEADLINE },
+      signal: { authorHeadline: HEADLINE },
+      what: "only repeats the headline of the post",
+    },
+    {
+      expected: "ready",
+      profile: profileAt(),
+      signal: { authorHeadline: `${HEADLINE} | Speaker` },
+      what: "has no headline, and the post one that names it",
+    },
+  ])(
+    "leaves a ready lead $expected whose company is excluded later, when its profile $what",
+    async ({ expected, person, profile, signal }) => {
+      await change({ exclusions: [] });
+      await storeOrbit();
+      answerLinkedIn(profile);
+      const { id } = await seedLead(product, {
+        lead: { ...onLinkedIn.lead, status: "ready" },
+        person,
+        signal: { ...onLinkedIn.signal, ...signal },
+      });
+      await change({ exclusions: ["Orbit Labs"] });
+      await applyChange();
+      await expect(statusOf(id)).resolves.toBe("ready");
+
+      await readLater(id);
+
+      await expect(storedLead(id)).resolves.toMatchObject({
+        person: { name: "Robin" },
+        status: expected,
+      });
+    },
+  );
+
+  it.each([
+    { paid: 0, readAt: new Date(), when: "a moment ago" },
+    { paid: 0, readAt: LONG_AGO, when: "months ago" },
+    { paid: 1, readAt: null, when: "never" },
+  ])(
+    "brings a lead back for $paid profile lookups once the company is off the list, when its person was read $when",
+    async ({ paid, readAt }) => {
+      const profiles = answerLinkedIn(profileAt(AT_ORBIT));
+      answerCompany();
+      const { id, person } = await seedAtOrbit({
+        ...onLinkedIn,
+        lead: { ...onLinkedIn.lead, status: "hidden" },
+        person: { company: "Orbit Labs", enrichedAt: readAt, profileUrl: LINKEDIN_URL },
+      });
+      const claimKey = `engine:company:${String(person?.companyId)}`;
+      await claimOnce(claimKey, time.ONE_DAY);
+
+      await change({ exclusions: ["Tern"] });
+      await applyChange();
+      expect(lookedUpAgain()).toEqual([id]);
+      await deliverQueued();
+      await expect(statusOf(id)).resolves.toBe("new");
+      await releaseClaim(claimKey);
+      await deliverQueued();
+
+      await expect(statusOf(id)).resolves.toBe("ready");
+      expect(profiles).toHaveLength(paid);
+    },
+  );
+
+  it.each([
+    { found: [], through: "a check of their own links", contactFromSite: "robin.example" },
+    { found: ["id"], through: "a search of the founder", contactFromSite: null },
+  ])(
+    "looks a hidden lead up again when other exclusions change, unless $through found an account at the company",
+    async ({ contactFromSite, found }) => {
+      const { id: contactPersonId } = await prisma.person.create({
+        data: { headline: HEADLINE, profileUrl: "https://x.com/robin_orbit" },
+      });
+      const { id } = await seedLead(product, {
+        lead: { contactFromSite, contactPersonId, status: "hidden" },
+      });
+
+      await change({ exclusions: ["Orbit Labs", "Tern"] });
+      await applyChange();
+
+      expect(lookedUpAgain()).toEqual(found.map(() => id));
+    },
+  );
+
+  describe("when another lead's job looks its company up", () => {
+    async function lookUpOrbit(answer: object = {}): Promise<void> {
+      const lookups = answerCompany({ linkedin_url: PAGE, ...answer });
+      const { id } = await seedAtOrbit();
+      await enrich(id);
+      expect(lookups).toHaveLength(1);
+      await expect(statusOf(id)).resolves.toBe("hidden");
+    }
+
+    async function seedKnownBy({ lead, ...seed }: LeadSeed): Promise<string> {
+      const { id } = await seedLead(product, { ...seed, lead: { ...lead, status: "ready" } });
+      return id;
+    }
+
+    async function seedStaff(company: Prisma.CompanyUncheckedCreateInput, person = {}) {
+      const { id: companyId } = await prisma.company.create({ data: company });
+      return seedKnownBy({
+        person: { company: "Orbit", companyId, enrichedAt: new Date(), ...person },
+      });
+    }
+
+    it.each<{ exclusion?: string; seed: () => Promise<string>; what: string }>([
+      { seed: async () => seedStaff({ domain: DOMAIN }), what: "its person works at, by name" },
+      {
+        exclusion: `https://${DOMAIN}`,
+        seed: async () => seedStaff({ linkedinUrl: PAGE }),
+        what: "its person works at, by the website, found by the page",
+      },
+      {
+        seed: async () =>
+          seedKnownBy({
+            signal: {
+              companyDomain: `https://www.${DOMAIN}/`,
+              companyName: "Orbit",
+              kind: "job_change",
+            },
+          }),
+        what: "its person just joined",
+      },
+      {
+        exclusion: DOMAIN,
+        seed: async () =>
+          seedKnownBy({
+            signal: {
+              kind: "hiring",
+              parentUrl: "https://www.linkedin.com/company/Orbit-Labs/",
+              source: "linkedin",
+            },
+          }),
+        what: "its post hires for",
+      },
+      {
+        seed: async () => seedKnownBy({ lead: { personKey: PAGE }, signal: null }),
+        what: "it is itself",
+      },
+    ])("hides a ready lead at the company that $what", async ({ exclusion, seed }) => {
+      await change({ exclusions: [exclusion ?? "Orbit Labs"] });
+      const waitingId = await seed();
+
+      await lookUpOrbit();
+      const queued = sentJobs.filter((job) => job.type !== "lead.draft");
+      expect(queued.map((job) => "leadId" in job && job.leadId)).toEqual([waitingId]);
+      expect(queued.map((job) => jobDelays.get(job))).toEqual([60]);
+      await deliverQueued();
+
+      await expect(statusOf(waitingId)).resolves.toBe("hidden");
+    });
+
+    it.each<{ person: LeadSeed["person"]; what: string }>([
+      { person: { company: "Orbit Labs" }, what: "its profile already named" },
+      {
+        person: { company: "Orbit Labs", headline: RECRUITER },
+        what: "its profile already named, beside an excluded word",
+      },
+      { person: { foundCompanyId: null }, what: "is only guessed to be its own" },
+    ])("leaves a lead ready whose company is excluded later, and $what", async ({ person }) => {
+      await change({ exclusions: [] });
+      const waitingId = await seedStaff({ domain: DOMAIN }, person);
+      await change({ exclusions: ["Orbit Labs", "recruiter"] });
+
+      await lookUpOrbit();
+      await deliverQueued();
+
+      await expect(statusOf(waitingId)).resolves.toBe("ready");
+    });
+
+    it("leaves a lead ready at another company, whose page that lookup answers", async () => {
+      await change({ exclusions: [DOMAIN] });
+      const waitingId = await seedStaff(
+        { enrichedAt: LONG_AGO, linkedinUrl: PAGE, name: "Atlas" },
+        { company: "Atlas" },
+      );
+
+      await lookUpOrbit();
+      await deliverQueued();
+
+      await expect(statusOf(waitingId)).resolves.toBe("ready");
+    });
+
+    it("hides who works at the page that a search by name gives its first name", async () => {
+      const waitingId = await seedStaff({ enrichedAt: LONG_AGO, linkedinUrl: PAGE });
+      routeAddress(COMPANY_SEARCH_URL, async () =>
+        Response.json({ elements: [{ name: "Orbit Labs", universalName: "orbit-labs" }] }),
+      );
+      const { id } = await seedLead(product, {
+        person: { company: "Orbit Labs Inc.", enrichedAt: new Date() },
+      });
+
+      await enrich(id);
+      await deliverQueued();
+
+      await expect(statusOf(waitingId)).resolves.toBe("hidden");
+    });
+  });
+
+  describe("when the founder takes back what they did with a ready lead", () => {
+    async function seedDone(seed: LeadSeed): Promise<string> {
+      const { id } = await seedAtOrbit({
+        ...seed,
+        lead: { messages: { direct: written("Hi Robin") }, status: "ready", ...seed.lead },
+        person: { enrichedAt: LONG_AGO, ...seed.person },
+      });
+      await recordOutcome(product.organizationId, { leadId: id, outcome: "rejected" });
+      return id;
+    }
+
+    async function lookedUp(): Promise<void> {
+      await prisma.company.updateMany({ data: { enrichedAt: later(), name: "Orbit Labs" } });
+    }
+
+    function later(): Date {
+      return new Date(Date.now() + time.ONE_SECOND);
+    }
+
+    async function proveAccount(id: string): Promise<void> {
+      const { id: contactPersonId } = await prisma.person.create({
+        data: { headline: "CTO at Orbit Labs", profileUrl: "https://x.com/robin_orbit" },
+      });
+      const data = { contactFromSite: "robin.example", contactPersonId, linksCheckedAt: later() };
+      await prisma.lead.update({ where: { id }, data });
+    }
+
+    it.each<{
+      expected: LeadStatus;
+      learn: (leadId: string) => Promise<unknown>;
+      person?: LeadSeed["person"];
+      signal?: LeadSeed["signal"];
+      what: string;
+    }>([
+      {
+        expected: "ready",
+        learn: async () =>
+          prisma.person.updateMany({ data: { enrichedAt: later(), headline: RECRUITER } }),
+        person: { company: null, companyId: null, enrichedAt: null },
+        signal: { authorHeadline: RECRUITER },
+        what: "nobody was found, and a word of its own post was stored",
+      },
+      {
+        expected: "ready",
+        learn: async () => undefined,
+        person: { company: "Orbit Labs" },
+        what: "nothing was read",
+      },
+      {
+        expected: "ready",
+        learn: lookedUp,
+        person: { company: "Orbit Labs" },
+        what: "a company lookup repeated its name",
+      },
+      { expected: "hidden", learn: lookedUp, what: "a company lookup named it" },
+      { expected: "hidden", learn: proveAccount, what: "a check of their links named it" },
+      {
+        expected: "hidden",
+        learn: async () => prisma.person.updateMany({ data: { company: "Orbit Labs" } }),
+        person: { companyId: null, enrichedAt: null },
+        what: "a post named it, as nobody could read the profile",
+      },
+    ])("leaves it $expected when meanwhile $what", async ({ expected, learn, person, signal }) => {
+      await change({ exclusions: [] });
+      const id = await seedDone({ person, signal });
+      await change({ exclusions: ["Orbit Labs", "recruiter"] });
+      await learn(id);
+
+      await undoOutcome(product.organizationId, id, "rejected");
+      await expect(statusOf(id)).resolves.toBe("ready");
+      await deliverQueued();
+
+      await expect(statusOf(id)).resolves.toBe(expected);
+    });
+  });
+
+  describe("of two customers who found the same person", () => {
+    const refused = () => new Response(null, { status: httpStatus.PAYMENT_REQUIRED });
+    const noProfile = () => linkedInAnswer(null);
+
+    async function seedBoth(firstAnswer: () => Response) {
+      const other = await seedReadySubscriber("other-reader");
+      await storeOrbit();
+      vi.spyOn(console, "error").mockImplementation(() => undefined);
+      answerFetch(linkedInProfileCall(), firstAnswer);
+      const waiting = await seedLead(product, onLinkedIn);
+      await enrich(waiting.id);
+      await expect(statusOf(waiting.id)).resolves.toBe("ready");
+      await prisma.person.updateMany({
+        data: { enrichedAt: new Date(Date.now() - 4 * time.THIRTY_DAYS) },
+        where: { enrichedAt: { not: null } },
+      });
+      const reader = await seedLead(other, onLinkedIn);
+
+      return { readerId: reader.id, waitingId: waiting.id };
+    }
+
+    function answerProfile(profile: object = {}, whenAsked?: () => Promise<void>): Request[] {
+      const requests: Request[] = [];
+
+      routeFetch(linkedInProfileCall(), async (request) => {
+        requests.push(request);
+        await whenAsked?.();
+        return linkedInAnswer({ ...profileAt(AT_PAGE), headline: HEADLINE, ...profile });
+      });
+
+      return requests;
+    }
+
+    it.each([
+      { firstAnswer: refused, isAtOnce: true, what: "asks at the same moment" },
+      { firstAnswer: refused, isAtOnce: false, what: "was refused the profile before" },
+      { firstAnswer: noProfile, isAtOnce: false, what: "got no profile months ago" },
+    ])("hides the ready lead of the one that $what, at no cost", async (row) => {
+      const { readerId, waitingId } = await seedBoth(row.firstAnswer);
+      const requests = answerProfile({}, async () =>
+        row.isAtOnce ? readLater(waitingId) : undefined,
+      );
+
+      await enrich(readerId);
+      await expect(statusOf(waitingId)).resolves.toBe("ready");
+      const queued = sentJobs.splice(0);
+      expect(queued.map((job) => jobDelays.get(job))).toEqual([60]);
+      await deliverJobs(queued);
+
+      await expect(statusOf(readerId)).resolves.toBe("ready");
+      await expect(statusOf(waitingId)).resolves.toBe("hidden");
+      expect(requests).toHaveLength(1);
+      expect(sentJobs).toEqual([]);
+    });
+
+    it("hides the ready lead of the one that asks at the same moment, when somebody stored the person there lately", async () => {
+      const other = await seedReadySubscriber("other-reader");
+      await storeOrbit();
+      await prisma.person.create({ data: { company: "Orbit Labs", profileUrl: LINKEDIN_URL } });
+      const { id: waitingId } = await seedLead(product, {
+        ...onLinkedIn,
+        lead: { ...onLinkedIn.lead, status: "ready" },
+      });
+      const { id: readerId } = await seedLead(other, onLinkedIn);
+      const requests = answerProfile({}, async () => readLater(waitingId));
+
+      await enrich(readerId);
+      await expect(storedLead(waitingId)).resolves.toMatchObject({
+        person: { company: "Orbit Labs" },
+        status: "ready",
+      });
+      await deliverQueued();
+
+      await expect(statusOf(readerId)).resolves.toBe("ready");
+      await expect(statusOf(waitingId)).resolves.toBe("hidden");
+      expect(requests).toHaveLength(1);
+    });
+
+    it("hides it also when the job that paid fails right after the profile is stored", async () => {
+      const { readerId, waitingId } = await seedBoth(refused);
+      const requests = answerProfile();
+      vi.spyOn(repositories.lead, "updateIfContactUnchanged").mockRejectedValueOnce(
+        new Error("Database is down"),
+      );
+
+      await expect(enrich(readerId)).resolves.toMatchObject({
+        retryAfterSeconds: expect.any(Number),
+      });
+      await enrich(readerId);
+      await deliverJobs(sentJobs.splice(0));
+
+      await expect(statusOf(waitingId)).resolves.toBe("hidden");
+      expect(requests).toHaveLength(1);
+    });
+
+    async function stopPaying(): Promise<void> {
+      const { organizationId } = product;
+      await prisma.organizationSubscription.deleteMany({ where: { organizationId } });
+    }
+
+    async function rejectLead(leadId: string): Promise<void> {
+      await recordOutcome(product.organizationId, { leadId, outcome: "rejected" });
+    }
+
+    async function passAnHour(leadId: string): Promise<void> {
+      const before = (date: Date): Date => new Date(date.getTime() - time.ONE_HOUR);
+      const events = await repositories.leadEvent.listByLeadId(leadId);
+      const { enrichedAt, id } = await prisma.person.findFirstOrThrow();
+      assert(enrichedAt !== null);
+
+      await prisma.person.update({ data: { enrichedAt: before(enrichedAt) }, where: { id } });
+      await Promise.all(
+        events.map(async ({ createdAt, id: eventId }) =>
+          prisma.leadEvent.update({
+            data: { createdAt: before(createdAt) },
+            where: { id: eventId },
+          }),
+        ),
+      );
+    }
+
+    it.each<{
+      after: (leadId: string) => Promise<unknown>;
+      before: (leadId: string) => Promise<unknown>;
+      what: string;
+    }>([
+      {
+        after: async (id) => repositories.lead.update(id, { status: "ready" }),
+        before: async (id) => repositories.lead.update(id, { status: "new" }),
+        what: "was being placed by what was known before",
+      },
+      { after: stopPaying, before: async () => undefined, what: "isn't paying at the moment" },
+      {
+        after: async (id) => undoOutcome(product.organizationId, id, "rejected"),
+        before: rejectLead,
+        what: "had rejected it, and undoes that",
+      },
+      {
+        after: async (leadId) => {
+          await rejectLead(leadId);
+          await deliverQueued();
+          await undoOutcome(product.organizationId, leadId, "rejected");
+        },
+        before: async () => undefined,
+        what: "rejects it before it is judged again, and undoes that",
+      },
+      {
+        after: async (leadId) => {
+          const { organizationId } = product;
+          await passAnHour(leadId);
+          await recordOutcome(organizationId, { leadId, outcome: "contacted" });
+          await undoOutcome(organizationId, leadId, "contacted");
+          await undoOutcome(organizationId, leadId, "rejected");
+        },
+        before: rejectLead,
+        what: "had rejected it, marks it as contacted, and undoes both",
+      },
+      {
+        after: async (id) => undoOutcome(product.organizationId, id, "contacted"),
+        before: async (leadId) =>
+          recordOutcome(product.organizationId, { leadId, outcome: "contacted" }),
+        what: "had marked it as contacted, and undoes that",
+      },
+      {
+        after: async (id) => {
+          await setLeadStatus(product.organizationId, id, "meeting");
+          await setLeadStatus(product.organizationId, id, "ready");
+        },
+        before: async (leadId) =>
+          recordOutcome(product.organizationId, { leadId, outcome: "contacted" }),
+        what: "had marked it as contacted, and sets it back after more steps",
+      },
+    ])("hides the ready lead of the one that $what", async ({ after, before }) => {
+      const { readerId, waitingId } = await seedBoth(refused);
+      answerProfile();
+      await before(waitingId);
+
+      await enrich(readerId);
+      await after(waitingId);
+      await expect(statusOf(waitingId)).resolves.toBe("ready");
+      await deliverQueued();
+
+      await expect(statusOf(waitingId)).resolves.toBe("hidden");
+    });
+
+    it("judges the lead by a change of the exclusions once that has settled", async () => {
+      await change({ exclusions: [] });
+      const { readerId, waitingId } = await seedBoth(refused);
+      const campaign = await findCampaignProduct(product.id, product.campaignId);
+      assert(campaign !== null);
+      await startWaiting(campaign);
+      await change({ exclusions: ["Orbit Labs"] });
+      sentJobs.splice(0);
+      answerProfile();
+
+      await enrich(readerId);
+      await deliverQueued();
+      expect(sentJobs).toMatchObject([{ leadId: waitingId, type: "lead.recheck" }]);
+      await expect(statusOf(waitingId)).resolves.toBe("ready");
+      await settleWaitingChanges({ campaignId: product.campaignId, productId: product.id });
+      await deliverQueued();
+
+      await expect(statusOf(waitingId)).resolves.toBe("hidden");
+    });
+
+    it.each<{ change: string; expected: LeadStatus; then: string[]; when: string[] }>([
+      { change: "added", expected: "ready", then: ["Tern", "Orbit Labs"], when: ["Tern"] },
+      { change: "removed", expected: "ready", then: ["Tern"], when: ["Tern", "Orbit Labs"] },
+      {
+        change: "spelled in another way",
+        expected: "hidden",
+        then: ["ORBIT labs"],
+        when: ["Orbit Labs"],
+      },
+    ])(
+      "leaves the lead $expected when its company is $change between that lookup and the recheck",
+      async ({ expected, then, when }) => {
+        await change({ exclusions: when });
+        const { readerId, waitingId } = await seedBoth(refused);
+        answerProfile();
+
+        await enrich(readerId);
+        expect(sentJobs).toMatchObject([{ leadId: waitingId, type: "lead.recheck" }]);
+        await change({ exclusions: then });
+        await deliverQueued();
+
+        await expect(storedLead(waitingId)).resolves.toMatchObject({
+          person: { company: "Orbit Labs" },
+          status: expected,
+        });
+      },
+    );
+
+    it("leaves the lead alone that somebody contacted before it is judged again", async () => {
+      const { readerId, waitingId: leadId } = await seedBoth(refused);
+      answerProfile();
+
+      await enrich(readerId);
+      await recordOutcome(product.organizationId, { leadId, outcome: "contacted" });
+      await deliverQueued();
+
+      await expect(statusOf(leadId)).resolves.toBe("contacted");
+    });
+
+    it.each<{
+      exclusion?: string;
+      expected: LeadStatus;
+      person: LeadSeed["person"];
+      profile?: object;
+      what: string;
+    }>([
+      { expected: "ready", person: { company: "Orbit Labs" }, what: "already named the company" },
+      {
+        expected: "ready",
+        person: { company: "Tern", headline: PAST_JOB },
+        profile: {
+          ...profileAt({ companyName: "Tern", position: "VP Sales" }),
+          headline: PAST_JOB,
+        },
+        what: "already named it as a past job",
+      },
+      { expected: "ready", person: { headline: HEADLINE }, what: "had the same headline" },
+      { expected: "hidden", person: { company: "Tern" }, what: "named another company" },
+      {
+        expected: "hidden",
+        person: { company: "Tern", headline: "Orbit Labs consultant, VP Sales at Tern" },
+        what: "only mentioned it",
+      },
+      {
+        exclusion: DOMAIN,
+        expected: "hidden",
+        person: { company: "Tern" },
+        what: "named a company with another website",
+      },
+    ])(
+      "leaves a lead $expected whose company is excluded later, and whose profile $what before the other one read it again",
+      async ({ exclusion = "Orbit Labs", expected, person, profile }) => {
+        await change({ exclusions: [] });
+        await storeOrbit();
+        const { id } = await seedLead(product, {
+          ...onLinkedIn,
+          lead: { ...onLinkedIn.lead, status: "ready" },
+          person: { enrichedAt: LONG_AGO, profileUrl: LINKEDIN_URL, ...person },
+        });
+        await change({ exclusions: [exclusion] });
+        const requests = answerProfile(profile);
+        const { id: readerId } = await seedLead(
+          await seedReadySubscriber("other-reader"),
+          onLinkedIn,
+        );
+
+        await enrich(readerId);
+        await deliverQueued();
+
+        expect(requests).toHaveLength(1);
+        await expect(statusOf(id)).resolves.toBe(expected);
+      },
+    );
+
+    it("hides it also when only the post of the other one names the new job", async () => {
+      vi.spyOn(console, "error").mockImplementation(() => undefined);
+      answerFetch(linkedInProfileCall(), refused);
+      const { id } = await seedLead(product, {
+        ...onLinkedIn,
+        lead: { ...onLinkedIn.lead, status: "ready" },
+        person: { company: "Tern", enrichedAt: LONG_AGO, profileUrl: LINKEDIN_URL },
+      });
+      const { id: readerId } = await seedLead(await seedReadySubscriber("other-reader"), {
+        ...onLinkedIn,
+        signal: { ...onLinkedIn.signal, companyName: "Orbit Labs", kind: "job_change" },
+      });
+
+      await enrich(readerId);
+      await deliverQueued();
+
+      await expect(statusOf(id)).resolves.toBe("hidden");
+    });
+  });
 });
 
 describe("hiding who works for a competitor on D1 (integration)", () => {
@@ -1361,6 +2236,20 @@ describe("hiding a lead while another one asks about its company on D1 (integrat
     await expect(statusOf(second.id)).resolves.toBe("hidden");
   });
 
+  it("waits for a product that only excludes companies", async () => {
+    await change({ ...NO_TARGETS, exclusions: ["Orbit Labs"] });
+
+    const { first, lookups, second } = await enrichDuringLookup(() =>
+      Response.json({ output: ORBIT, raw: {} }),
+    );
+    await expect(statusOf(second.id)).resolves.toBe("new");
+    await deliverWaiting();
+
+    await expect(statusOf(first.id)).resolves.toBe("hidden");
+    await expect(statusOf(second.id)).resolves.toBe("hidden");
+    expect(lookups).toHaveLength(1);
+  });
+
   it("does not wait for a product without targets", async () => {
     await change(NO_TARGETS);
 
@@ -1375,6 +2264,29 @@ describe("hiding a lead while another one asks about its company on D1 (integrat
 });
 
 describe("hiding a lead during a preview on D1 (integration)", () => {
+  it("keeps who works at an excluded company out of the five, also without any targets", async () => {
+    const unpaid = await seedUnpaid({
+      ...NO_TARGETS,
+      exclusions: ["Orbit Labs"],
+      previewEndsAt: previewTimes.searching(),
+    });
+    const { id: companyId } = await prisma.company.create({
+      data: { domain: DOMAIN, enrichedAt: new Date(), name: "Orbit Labs" },
+    });
+    const { id: atOrbit } = await seedLead(unpaid, {
+      person: { companyId, enrichedAt: new Date() },
+    });
+    const { id: elsewhere } = await seedLead(unpaid, {
+      person: { enrichedAt: new Date() },
+    });
+
+    await enrich(atOrbit);
+    await enrich(elsewhere);
+
+    await expect(statusOf(atOrbit)).resolves.toBe("hidden");
+    await expect(statusOf(elsewhere)).resolves.toBe("new");
+  });
+
   it("looks up the one that takes its place among the five, and nobody else", async () => {
     const unpaid = await seedUnpaid({ ...TARGETS, previewEndsAt: previewTimes.searching() });
     const at = (index: number) => new Date(Date.now() + index);
