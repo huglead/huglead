@@ -104,7 +104,7 @@ variable "assets" {
     cache_control = optional(string, "public, max-age=31536000, immutable")
   }))
 
-  description = "Brand assets to publish, keyed by object key (e.g. \"email/logo.png\"). Each value gives the local source path and Content-Type; cache_control defaults to long-lived immutable. Keys must match the shared contract so the app can build CDN_URL + '/' + key."
+  description = "Brand assets to publish, keyed by object key (e.g. \"email/logo.png\"). Each value gives the local source path and Content-Type; cache_control defaults to long-lived immutable, so after replacing a file under the same key also change the ?v= on its address: email/logo.png in packages/emails/src/BaseEmailLayout.tsx, images/og.jpg in apps/web/src/lib/site-url.ts. Keys must match the shared contract so the app can build CDN_URL + '/' + key."
 
   validation {
     condition     = length(var.assets) > 0
