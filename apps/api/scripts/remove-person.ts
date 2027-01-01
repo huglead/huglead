@@ -13,6 +13,13 @@ import { ask, sayWhenStopped } from "./ask.js";
 
 const EXAMPLE_LINK = "https://www.linkedin.com/in/robin-example";
 const YES = ["y", "yes"];
+const HOW_TO_USE_PRODUCTION =
+  "For production, press Ctrl+C, export these with its values and pass them with DX_FORWARD:\n" +
+  "  CLOUDFLARE_ACCOUNT_ID, CLOUDFLARE_DATABASE_ID, CLOUDFLARE_D1_TOKEN, CDN_URL, R2_ACCOUNT_ID,\n" +
+  "  R2_PUBLIC_BUCKET, R2_PUBLIC_ACCESS_KEY_ID and R2_PUBLIC_SECRET_ACCESS_KEY\n" +
+  "Type the token and the two keys with `read -rs`, so they stay out of your shell history.\n";
+const COMPARE_THE_BUCKET =
+  "Compare the bucket and the account with production's: with a wrong one, the picture stays public.\n";
 const ADDRESS_OR_LINK = /\S@\S|:\/\/|\w\.\w+\//;
 const EmailSchema = z.email();
 
@@ -198,6 +205,11 @@ async function run(): Promise<void> {
   console.log(`Pictures: ${env.CDN_URL}`);
   console.log(
     `          in bucket ${env.R2_PUBLIC_BUCKET}, ${env.R2_ENDPOINT ?? `R2 account ${env.R2_ACCOUNT_ID}`}\n`,
+  );
+  console.log(remoteDatabaseId === null ? HOW_TO_USE_PRODUCTION : COMPARE_THE_BUCKET);
+  console.log(
+    "This output names a person, so never paste it into an issue, a pull request or a log. After\n" +
+      "restoring the database to an earlier point, run every removal made since then again.\n",
   );
 
   await askTyped();

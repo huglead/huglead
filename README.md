@@ -2,7 +2,7 @@
 
 **Find people asking for what you sell.** Huglead reads social media and the news to find them, then drafts a message for you to send.
 
-[![Huglead listing people who need what you sell, with the reason to write to each one and a drafted message](.github/assets/demo.gif)](https://huglead.com)
+[![Demo: you enter your website, and Huglead lists people who need what you sell. You open one, read their post, copy the message Huglead drafted and mark it as sent.](.github/assets/demo.gif)](https://huglead.com)
 
 Give it your website. Huglead works out who buys from you, then looks through Reddit, X, LinkedIn and the news for people who need something like it now. Each lead comes with why now is a good time to write, a priority and a message to start from. Huglead never writes to a lead on its own: you decide what goes out.
 
