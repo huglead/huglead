@@ -2,6 +2,7 @@ import { type HandleAuthor, repositories, type Signal, SignalSource } from "@hug
 import { hostWithoutWww, isOnDomain } from "@huglead/shared/utils";
 import { createHash } from "node:crypto";
 import { deleteEveryPhoto } from "./person-photos.js";
+import { forgetInSequences } from "./sequences/forget-person.js";
 import { parseWebUrl } from "./web-url.js";
 
 const LINKEDIN_HOST = "linkedin.com";
@@ -257,6 +258,12 @@ async function deletePerson(profileUrl: string): Promise<number> {
 
 async function addToRemovedList(canonicalUrl: string): Promise<void> {
   await repositories.removedPerson.add(profileHash(canonicalUrl));
+  const memberId = linkedInMemberIdOf(canonicalUrl);
+  await forgetInSequences({
+    emails: [],
+    links: [canonicalUrl],
+    memberIds: memberId === null ? [] : [memberId],
+  });
 }
 
 export async function removePerson(profileUrl: string): Promise<PersonRecords> {

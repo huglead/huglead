@@ -18,6 +18,7 @@ import { claimOnce } from "../../lib/claims.js";
 import { isSequenceOn } from "../../lib/feature-flags.js";
 import { findCampaignOfOrganization } from "../campaign-product.js";
 import { enqueue } from "../enqueue.js";
+import { deleteIfRemoved } from "../person.js";
 import { reportFailure } from "../report-failure.js";
 import { profileAddressOf } from "../sending/connections.js";
 import { type AccountAtProvider, ownerOf } from "../sending/daily-limit.js";
@@ -164,6 +165,12 @@ export function paceKeyOf(account: AccountAtProvider): string {
   return `sequence:pace:${ownerOf(account)}`;
 }
 
+/** A lead can have got the link of somebody in the moment that they were removed. */
+async function isToRemoved({ lead }: StepTask): Promise<boolean> {
+  const address = profileAddressOf(lead);
+  return address !== null && (await deleteIfRemoved(address));
+}
+
 function isDue({ dueAt, handedOutAt, state }: LeadStep): boolean {
   return state === LeadStepState.waiting && handedOutAt !== null && dueAt <= new Date();
 }
@@ -181,6 +188,10 @@ export async function runStep(leadStepId: string): Promise<void> {
 
   if (task === null) {
     await save(step, NOT_HANDED_OUT);
+    return;
+  }
+
+  if (await isToRemoved(task)) {
     return;
   }
 

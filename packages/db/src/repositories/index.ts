@@ -36,6 +36,7 @@ import { SendingAccountRepository } from "./sending-account.repository.js";
 import { SequenceChangeRepository } from "./sequence-change.repository.js";
 import { SequenceLeadRepository } from "./sequence-lead.repository.js";
 import { SequencePeopleRepository } from "./sequence-people.repository.js";
+import { SequenceRemovalRepository } from "./sequence-removal.repository.js";
 import { SignalGradeRepository } from "./signal-grade.repository.js";
 import { SignalQueryRepository } from "./signal-query.repository.js";
 import { SignalRepository } from "./signal.repository.js";
@@ -77,6 +78,7 @@ export function createRepositories(client: Prisma.TransactionClient) {
     sequenceChange: new SequenceChangeRepository(client),
     sequenceLead: new SequenceLeadRepository(client),
     sequencePeople: new SequencePeopleRepository(client),
+    sequenceRemoval: new SequenceRemovalRepository(client),
     signal: new SignalRepository(client),
     signalGrade: new SignalGradeRepository(client),
     signalQuery: new SignalQueryRepository(client),
@@ -323,6 +325,10 @@ export {
   type PersonInGroup,
   type SequenceCount,
 } from "./sequence-people.repository.js";
+export {
+  SequenceRemovalRepository,
+  type PersonInSequences,
+} from "./sequence-removal.repository.js";
 export {
   SignalGradeRepository,
   type GradeCounts,

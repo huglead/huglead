@@ -62,6 +62,11 @@ async function readyTo(
   const places = await takePlace(step, dailyLimitOf(account, sequenceDailyLimits[step.type]));
 
   const act = async () => {
+    if (!(await repositories.sequenceLead.isOnStep(step))) {
+      await releasePlaces(places);
+      return backInLine();
+    }
+
     const startedAt = new Date();
 
     try {
