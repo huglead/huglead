@@ -1,55 +1,37 @@
-import {
-  type CampaignIds,
-  type CampaignProduct,
-  type LeadWithContext,
-  repositories,
-} from "@huglead/db";
+import { type CampaignProduct, type LeadWithContext, repositories } from "@huglead/db";
 import { companiesOf, judgedFactsOf } from "../enrichment/company.js";
 import { withLinkedInNames } from "./employer.js";
 import { isLeftOut } from "./mismatch.js";
-import { findSettledProduct } from "./settle-targeting.js";
 
 const LEADS_PER_CHECK = 50;
 
-export async function stopLeftOut(
+export async function listLeftOut(
   leads: readonly LeadWithContext[],
   product: CampaignProduct,
-): Promise<boolean> {
+): Promise<string[]> {
   const companies = await companiesOf(leads);
   const judging = await withLinkedInNames(product);
-  const leftOut = leads.filter((lead) =>
-    isLeftOut(judgedFactsOf(lead, companies.get(lead.id)), judging),
-  );
 
-  if (leftOut.length === 0) {
-    return false;
-  }
-
-  await repositories.sequenceLead.stopLeads(
-    leftOut.map(({ id }) => id),
-    new Date(),
-  );
-
-  return true;
+  return leads
+    .filter((lead) => isLeftOut(judgedFactsOf(lead, companies.get(lead.id)), judging))
+    .map(({ id }) => id);
 }
 
-export async function stopLeftOutLeads(ids: CampaignIds): Promise<void> {
-  let listed: string[];
-  let afterId = "";
+export async function stopLeftOutLeads(product: CampaignProduct): Promise<void> {
+  const { lead, sequenceLead } = repositories;
+  const { campaignId, organizationId } = product;
+  let afterId: string | undefined = "";
 
-  do {
-    listed = await repositories.sequenceLead.listOnStep({
-      afterId,
-      campaignId: ids.campaignId,
-      limit: LEADS_PER_CHECK,
-    });
-    const product = listed.length === 0 ? null : await findSettledProduct(ids);
+  while (afterId !== undefined) {
+    const page = { afterId, campaignId, limit: LEADS_PER_CHECK };
+    const listed: string[] = await sequenceLead.listOnStep(page);
 
-    if (product === null) {
+    if (listed.length === 0) {
       return;
     }
 
-    await stopLeftOut(await repositories.lead.listByIds(listed, product.organizationId), product);
-    afterId = listed.at(-1) ?? afterId;
-  } while (listed.length === LEADS_PER_CHECK);
+    const leads = await lead.listByIds(listed, organizationId);
+    await sequenceLead.stopLeads(await listLeftOut(leads, product), new Date());
+    afterId = listed[LEADS_PER_CHECK - 1];
+  }
 }

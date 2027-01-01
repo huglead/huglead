@@ -35,9 +35,9 @@ function emailIn(column: Prisma.Sql): Prisma.Sql {
 
 function hasReached({ emails, links, memberIds }: PersonInSequences): Prisma.Sql {
   return Prisma.sql`(
-    ${isAmong(links, Prisma.sql`t."personAddress"`)}
+    ${isAmong(links, Prisma.sql`t."personAddress"`, Prisma.sql`t."knownProfileAddress"`)}
     OR ${isAmong(memberIds, Prisma.sql`t."personId"`)}
-    OR ${isAmong(emails, Prisma.sql`t."emailAddress"`)}
+    OR ${isAmong(emails, Prisma.sql`t."emailAddress"`, Prisma.sql`t."knownEmailAddress"`)}
   )`;
 }
 
@@ -153,6 +153,8 @@ export class SequenceRemovalRepository {
       UPDATE "lead_step" AS t SET
         "emailAddress" = NULL,
         "personAddress" = NULL,
+        "knownEmailAddress" = NULL,
+        "knownProfileAddress" = NULL,
         "personId" = NULL,
         "postId" = NULL,
         "answer" = NULL,

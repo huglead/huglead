@@ -79,11 +79,12 @@ import { removedProfilesOf } from "../engine/person.js";
 import { setupIssueOf } from "../engine/preview/setup-failure.js";
 import { areFirstSearchesRunning } from "../engine/profile/searches.js";
 import { refreshLeadKeys } from "../engine/refresh-lead-keys.js";
+import { areSequencesUsed } from "../engine/sequences/are-sequences-used.js";
 import { takeOver } from "../engine/sequences/take-over.js";
 import { setLeadStatus } from "../engine/set-status.js";
 import { shownSignalText } from "../engine/sources/engagement.js";
 import { cleanUntrustedField, cleanUntrustedText } from "../engine/untrusted-text.js";
-import { areSequencesShown, isWrittenBySequence, sequenceFieldOf } from "./lead-sequence.js";
+import { isWrittenBySequence, sequenceFieldOf } from "./lead-sequence.js";
 import { type LeadViewer, requestedLead } from "./requested-lead.js";
 
 const PAGE_SIZE = 25;
@@ -483,7 +484,7 @@ export class LeadService {
   }
 
   public async countWaiting(organizationId: string, userId: string): Promise<number> {
-    const hasSequences = await areSequencesShown({ organizationId, userId });
+    const hasSequences = await areSequencesUsed({ organizationId, userId });
     const counts = await countLeads(everyLeadOf(organizationId), hasSequences);
     return counts.new + counts.ready;
   }
@@ -500,7 +501,7 @@ export class LeadService {
     statuses,
     userId,
   }: LeadListInput): Promise<LeadListDto> {
-    const areShown = areSequencesShown({ organizationId, userId });
+    const areShown = areSequencesUsed({ organizationId, userId });
     const countsOf = async (input: LeadMatchInput) => countLeads(input, await areShown);
     const match: LeadMatchInput = {
       campaignIds,

@@ -30,8 +30,13 @@ const SAM = {
 type Claim = Parameters<LeadStepRepository["claim"]>[0];
 type StepData = Partial<Prisma.LeadStepUncheckedCreateInput>;
 
-const BY_EMAIL: StepData = { emailAddress: EMAIL };
-const BY_PROFILE: StepData = { personAddress: PROFILE };
+const BY_EMAIL_ALONE = { ...ROBIN, profileAddress: null };
+const BY_PROFILE_ALONE = { ...ROBIN, emailAddress: null };
+const BY_EMAIL: StepData = { emailAddress: EMAIL, knownEmailAddress: EMAIL };
+const BY_PROFILE: StepData = { knownProfileAddress: PROFILE, personAddress: PROFILE };
+
+const OWN = { leadId: "l_1", organizationId: "o_1" };
+const OF_ROBIN = { emails: [EMAIL], links: [PROFILE] };
 
 let sequence: RunningSteps;
 
@@ -90,11 +95,11 @@ describe("a person behind two leads of an organization", () => {
     [
       "their mailbox",
       {
-        person: { ...ROBIN, profileAddress: null },
+        person: BY_EMAIL_ALONE,
         text: { emailAddress: "Robin@Orbit.example", lastReplyId: null },
       },
     ],
-    ["their profile", { person: { ...ROBIN, emailAddress: null }, personAddress: PROFILE }],
+    ["their profile", { person: BY_PROFILE_ALONE, personAddress: PROFILE }],
   ])("is reached at %s by one of two claims at the same moment", async (_where, change) => {
     await seedAtStep(d1.client, "l_1");
     await seedAtStep(d1.client, "l_2");
@@ -173,10 +178,66 @@ describe("a person behind two leads of an organization", () => {
     await expect(claim("l_1", { person })).resolves.toBe(true);
   });
 
+  it.each<[string, Partial<Claim>, Partial<Claim>]>([
+    [
+      "their mailbox, after a visit by the one that knows both",
+      { personAddress: PROFILE },
+      { person: BY_EMAIL_ALONE, text: { emailAddress: EMAIL, lastReplyId: null } },
+    ],
+    [
+      "both, after an email by the one that knows the mailbox alone",
+      { person: BY_EMAIL_ALONE, text: { emailAddress: EMAIL, lastReplyId: null } },
+      { personAddress: PROFILE },
+    ],
+    [
+      "their profile, after an email by the one that knows both",
+      { text: { emailAddress: EMAIL, lastReplyId: null } },
+      { person: BY_PROFILE_ALONE, personAddress: PROFILE },
+    ],
+  ])("is left alone by the lead that knows %s", async (_what, first, second) => {
+    await seedAtStep(d1.client, "l_1");
+    await seedAtStep(d1.client, "l_2");
+    await expect(claim("l_1", first)).resolves.toBe(true);
+
+    await expect(claim("l_2", second)).resolves.toBe(false);
+    const { person = ROBIN } = second;
+    await expect(places().stopReachedElsewhere({ leadId: "l_2", person }, NOW)).resolves.toBe(true);
+    await expect(
+      places().stopReachedElsewhere({ leadId: "l_1", person: first.person ?? ROBIN }, NOW),
+      "the first one goes on",
+    ).resolves.toBe(false);
+  });
+
+  it("is left alone by a lead that comes after their answer, at whichever address", async () => {
+    await seedAtStep(d1.client, "l_1");
+    await claim("l_1", { personAddress: PROFILE });
+    await d1.client.leadStep.updateMany({ data: { answer: "replied", state: "done" } });
+    await d1.client.lead.update({ where: { id: "l_1" }, data: { status: "replied" } });
+    await seedAtStep(d1.client, "l_2");
+
+    await expect(
+      claim("l_2", { person: BY_EMAIL_ALONE, text: { emailAddress: EMAIL, lastReplyId: null } }),
+    ).resolves.toBe(false);
+  });
+
+  it.each<[string, StepData, StepData]>([
+    ["their profile", BY_PROFILE, { ...BY_EMAIL, knownProfileAddress: PROFILE }],
+    ["their mailbox", BY_EMAIL, { ...BY_PROFILE, knownEmailAddress: EMAIL }],
+  ])(
+    "hears nothing more from a lead that only reached %s, where another has reached them elsewhere",
+    async (_where, own, others) => {
+      await seedAtStep(d1.client, "l_1");
+      await seedStepBefore("l_1", { claimedAt: minutesFromNow(-90), ...own });
+      await seedReached("l_2", others);
+
+      await expect(claim("l_1")).resolves.toBe(false);
+    },
+  );
+
   it("goes on hearing from the lead that reached them first, until they answer the other", async () => {
     await seedAtStep(d1.client, "l_1");
-    await seedStepBefore("l_1", { claimedAt: minutesFromNow(-90), personAddress: PROFILE });
-    await seedReached("l_2", BY_EMAIL);
+    await seedStepBefore("l_1", { claimedAt: minutesFromNow(-90), ...BY_PROFILE });
+    await seedReached("l_2", BY_PROFILE);
     const isStopped = async (leadId: string) =>
       places().stopReachedElsewhere({ leadId, person: ROBIN }, NOW);
 
@@ -201,32 +262,37 @@ describe("a person behind two leads of an organization", () => {
         async () => places().stopReachedElsewhere({ leadId: "l_1", person: ROBIN }, NOW),
         "UPDATE",
       )),
-      ...(await readPlans(d1, async () =>
-        places().listOfPerson(
-          { leadId: "l_1", organizationId: "o_1" },
-          { emails: [EMAIL], links: [PROFILE] },
-        ),
-      )),
+      ...(await readPlans(d1, async () => places().listOfPerson(OWN, OF_ROBIN))),
+      ...(await readPlans(d1, async () => places().listApproachedOfPerson(OWN, OF_ROBIN))),
     ];
 
-    expect(plans).toHaveLength(3);
+    expect(plans).toHaveLength(4);
     expect(plans.flat().filter((step) => /^SCAN (?!x VIRTUAL)/u.test(step))).toEqual([]);
 
     for (const plan of plans.slice(0, 2)) {
-      expect(plan).toContain("SEARCH o USING INDEX lead_step_personAddress_idx (personAddress=?)");
+      expect(plan).toContain(
+        "SEARCH o USING INDEX lead_step_knownEmailAddress_idx (knownEmailAddress=?)",
+      );
+      expect(plan).toContain(
+        "SEARCH o USING INDEX lead_step_knownProfileAddress_idx (knownProfileAddress=?)",
+      );
       expect(plan).toContain(
         "SEARCH h USING INDEX lead_message_organizationId_idx (organizationId=?)",
       );
     }
+
+    expect(plans[0], "messages by hand are looked up by their lead").toContain(
+      "SEARCH m USING INDEX lead_message_leadId_occurredAt_idx (leadId=? AND occurredAt>?)",
+    );
+    expect(plans[3]).toContain(
+      "SEARCH l USING INDEX lead_organizationId_status_topScore_idx (organizationId=? AND status=?)",
+    );
   });
 });
 
 describe("the other leads of a person who replied", () => {
-  const OF_ROBIN = { emails: [EMAIL], links: [PROFILE] };
-
   async function listed(): Promise<string[]> {
-    const own = { leadId: "l_1", organizationId: "o_1" };
-    return (await places().listOfPerson(own, OF_ROBIN)).toSorted();
+    return (await places().listOfPerson(OWN, OF_ROBIN)).toSorted();
   }
 
   it("are those on a step whose typed or stored details are theirs", async () => {
@@ -290,6 +356,48 @@ describe("the other leads of a person who replied", () => {
       { endedAt: minutesFromNow(-5), outcome: "quiet", stepId: null, stoppedStepId: null },
       { endedAt: null, outcome: null, stepId: VISIT.id, stoppedStepId: null },
     ]);
+  });
+});
+
+describe("the leads through which a person was approached by hand, or has answered", () => {
+  const typed = { editedEmail: EMAIL };
+
+  async function approached(): Promise<string[]> {
+    return (await places().listApproachedOfPerson(OWN, OF_ROBIN)).toSorted();
+  }
+
+  it("are those with their details, a message to anywhere or an answer", async () => {
+    await seedAtStep(d1.client, "l_1");
+    await d1.client.lead.update({ where: { id: "l_1" }, data: { ...typed, status: "contacted" } });
+    await seedReady(d1.client, "untouched", typed);
+    await seedReady(d1.client, "by_step_alone", { ...typed, status: "contacted" });
+    await seedReady(d1.client, "answered", { ...typed, status: "replied" });
+    await seedReady(d1.client, "met", { editedLinkedinUrl: PROFILE, status: "meeting" });
+    await seedReady(d1.client, "somebody", { editedEmail: "sam@orbit.example", status: "replied" });
+
+    for (const leadId of ["by_hand", "came_back", "never_sent"]) {
+      await seedReady(d1.client, leadId, { ...typed, status: "contacted" });
+    }
+
+    await seedMessageTo(d1.client, "by_hand");
+    await seedMessageTo(d1.client, "came_back", { state: "bounced" });
+    await seedMessageTo(d1.client, "never_sent", { state: "failed" });
+
+    await expect(approached()).resolves.toEqual(["answered", "by_hand", "met"]);
+    await d1.client.leadStep.updateMany({ data: { answer: "replied" }, where: { leadId: "l_1" } });
+    await expect(approached(), "they answered this one, too").resolves.toEqual([]);
+  });
+
+  it("are none of another organization", async () => {
+    await seedRunning(d1.client, "2");
+    await seedLead(
+      d1.client,
+      "l_2",
+      { organizationId: "o_2", productId: "p_2" },
+      { ...typed, status: "replied" },
+    );
+
+    await expect(approached()).resolves.toEqual([]);
   });
 });
 

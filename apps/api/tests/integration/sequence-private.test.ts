@@ -86,12 +86,12 @@ async function take({ body }: UnipileEvent): Promise<void> {
 }
 
 function failToReadFlagOnce(): void {
-  let failuresLeft = SEQUENCE_FLAGS.length;
+  let hasFailed = false;
   env.FEATURE_FLAGS_ON = [];
   env.POSTHOG_KEY = "phc_test";
   routeFetch(FLAGS_URL, async () => {
-    if (failuresLeft > 0) {
-      failuresLeft -= 1;
+    if (!hasFailed) {
+      hasFailed = true;
       throw new TypeError("PostHog is away");
     }
 

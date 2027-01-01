@@ -12,7 +12,12 @@ import * as z from "zod";
 import { D1DateSchema } from "../d1-columns.js";
 import { NEVER_SENT } from "./never-sent.js";
 import { campaignOfLeadSql } from "./of-campaign.js";
-import { isReachedElsewhere, type ReachableAddresses } from "./reached-elsewhere.js";
+import {
+  ANSWERED,
+  isByHand,
+  isReachedElsewhere,
+  type ReachableAddresses,
+} from "./reached-elsewhere.js";
 import { IdRowSchema, parseRawRows } from "./row-page.js";
 import {
   goesOnSql,
@@ -109,10 +114,14 @@ const movedLead = Prisma.sql`"sequence_lead"`;
 
 const reachingStep = Prisma.sql`t`;
 
-const hasAnsweredStep = Prisma.sql`EXISTS (
-  SELECT 1 FROM "lead_step" t
-  WHERE t."leadId" = q."leadId" AND t."answer" = ${LeadStepAnswer.replied}
-)`;
+const APPROACHED: readonly LeadStatus[] = [LeadStatus.contacted, ...ANSWERED];
+
+function hasAnsweredStep(leadId: Prisma.Sql): Prisma.Sql {
+  return Prisma.sql`EXISTS (
+    SELECT 1 FROM "lead_step" t
+    WHERE t."leadId" = ${leadId} AND t."answer" = ${LeadStepAnswer.replied}
+  )`;
+}
 
 function stopSql(stoppedAt: Date, canUndoUntil: Date | null = null): Prisma.Sql {
   return Prisma.sql`
@@ -373,10 +382,34 @@ export class SequenceLeadRepository {
       LEFT JOIN "person" p ON p."id" = l."personId"
       LEFT JOIN "person" c ON c."id" = l."contactPersonId"
       WHERE d."organizationId" = ${organizationId} AND q."leadId" <> ${leadId}
-        AND ${isTheirLead(person)} AND NOT ${hasAnsweredStep}
+        AND ${isTheirLead(person)} AND NOT ${hasAnsweredStep(Prisma.sql`q."leadId"`)}
     `);
 
     return parseRawRows("listOfPerson", IdRowSchema, rows).map(({ id }) => id);
+  }
+
+  public async listApproachedOfPerson(
+    { leadId, organizationId }: OwnLead,
+    person: Parameters<typeof isTheirLead>[0],
+    tx: SequenceLeadRepositoryParams = this.prisma,
+  ): Promise<string[]> {
+    const rows = await tx.$queryRaw(Prisma.sql`
+      SELECT l."id" FROM "lead" l
+      LEFT JOIN "person" p ON p."id" = l."personId"
+      LEFT JOIN "person" c ON c."id" = l."contactPersonId"
+      WHERE l."organizationId" = ${organizationId} AND l."status" IN (${Prisma.join(APPROACHED)})
+        AND l."id" <> ${leadId} AND ${isTheirLead(person)}
+        AND (
+          l."status" IN (${Prisma.join(ANSWERED)})
+          OR EXISTS (
+            SELECT 1 FROM "lead_message" h
+            WHERE h."leadId" = l."id" AND ${isByHand(Prisma.sql`h`)}
+          )
+        )
+        AND NOT ${hasAnsweredStep(Prisma.sql`${leadId}`)}
+    `);
+
+    return parseRawRows("listApproachedOfPerson", IdRowSchema, rows).map(({ id }) => id);
   }
 
   public async listOnStep(

@@ -722,6 +722,8 @@ export class LeadStepRepository {
         "senderId" = ${sender},
         "emailAddress" = lower(${text?.emailAddress ?? null}),
         "personAddress" = ${personAddress},
+        "knownEmailAddress" = ${person.emailAddress},
+        "knownProfileAddress" = ${person.profileAddress},
         "personId" = (
           SELECT n."personId" ${foundPersonSql}
             AND n."address" = ${personAddress} AND a."userId" = ${sender}
@@ -748,7 +750,7 @@ export class LeadStepRepository {
         )
         AND NOT EXISTS (
           SELECT 1 FROM "lead_message" m
-          WHERE m."leadId" = "lead_step"."leadId" AND m."leadStepId" IS NULL
+          WHERE m."leadId" = "lead_step"."leadId" AND +m."leadStepId" IS NULL
             AND m."direction" = ${LeadMessageDirection.outgoing}
             AND m."state" IN (${LeadMessageState.sending}, ${LeadMessageState.unconfirmed})
             AND m."occurredAt" > ${handsFreeSince}

@@ -3,8 +3,9 @@ import { time } from "@huglead/shared/constants";
 import { ROOT_LINE } from "@huglead/shared/sequence";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { runSequences } from "../../src/engine/sequences/run-sequences.js";
+import { holdTargetingChange } from "../../src/engine/targeting/send-change.js";
 import { env } from "../../src/env.js";
-import { changeProduct } from "../helpers/campaign-product.js";
+import { changeProduct, storedProduct } from "../helpers/campaign-product.js";
 import { sentJobs } from "../helpers/cloudflare-workers.js";
 import { routeFetch } from "../helpers/fetch-routes.js";
 import type { LinkedinLead } from "../helpers/lead-linkedin.js";
@@ -324,6 +325,8 @@ describe("whom the founder skips by now (integration)", () => {
     await employ(ready, SKIPPED);
     await employ(contacted, SKIPPED);
     await employ(other, "Nova");
+    await applyChange();
+    await expect(placeOf(ready), "nobody is in a sequence yet").resolves.toBeNull();
     const { steps } = addStep(stepsRightAway("visit"), "follow", { wait: waitOf(2) });
     await startSequence(world, steps);
     await world.clock.deliverDue();
@@ -351,6 +354,34 @@ describe("whom the founder skips by now (integration)", () => {
     expect(actsOn(world, contacted.person)).toEqual(["visit"]);
     expect(actsOn(world, other.person)).toEqual(["visit", "follow"]);
   });
+
+  it.each([
+    { acts: ["visit"], exclusions: [], outcome: null, what: "stays in the sequence if they don't" },
+    { acts: [], exclusions: [SKIPPED], outcome: "stopped", what: "leaves the sequence if they do" },
+  ])(
+    "waits until the founder has settled on skipping them, and $what",
+    async ({ acts, exclusions, outcome }) => {
+      const { campaignId } = world.campaign;
+      const skip = async (names: string[]) => {
+        await holdTargetingChange(await storedProduct(campaignId), { exclusions: names });
+        await changeProduct(campaignId, { exclusions: names });
+      };
+      const to = await bringLead(world);
+      await employ(to, SKIPPED);
+      await skip([SKIPPED]);
+      const { steps } = addStep(stepsRightAway("visit"), "follow", { wait: waitOf(2) });
+      await startSequence(world, steps);
+      await world.clock.deliverDue();
+
+      expect(actsOn(world, to.person)).toEqual([]);
+      await expect(placeOf(to)).resolves.toMatchObject({ outcome: null });
+
+      await skip(exclusions);
+      await world.clock.pass(time.ONE_HOUR);
+      expect(actsOn(world, to.person)).toEqual(acts);
+      await expect(placeOf(to)).resolves.toMatchObject({ outcome });
+    },
+  );
 
   it("gets no further step when Huglead learns only later where they work", async () => {
     await changeProduct(world.campaign.campaignId, { exclusions: [SKIPPED] });

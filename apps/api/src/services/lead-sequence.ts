@@ -19,16 +19,6 @@ export async function isWrittenBySequence({
   return (await isOnSequenceStep(leadId)) && (await isSequenceOn(userId));
 }
 
-export async function areSequencesShown({
-  organizationId,
-  userId,
-}: Pick<LeadViewer, "organizationId" | "userId">): Promise<boolean> {
-  return (
-    (await repositories.campaignSequence.existsInOrganization(organizationId)) &&
-    (await isSequenceOn(userId))
-  );
-}
-
 async function heldTurnOf(
   { leadId, organizationId }: LeadViewer,
   { campaignId, stepId }: { campaignId: string; stepId: string | null },

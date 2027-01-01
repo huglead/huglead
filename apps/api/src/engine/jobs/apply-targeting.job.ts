@@ -73,8 +73,8 @@ export async function applyTargetingJob(
     return;
   }
 
+  await stopLeftOutLeads(product);
   await hideRuledOutLeads(message);
-  await stopLeftOutLeads(message);
   await dropOutdated(product, message);
   await subscribeAdded(product, message, sources);
   await dropTakenBack(product, message);

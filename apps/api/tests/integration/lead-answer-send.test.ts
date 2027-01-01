@@ -9,6 +9,7 @@ import { deliverJobs } from "../helpers/engine-profile.js";
 import type { ArrivedEmail, FakeEmail } from "../helpers/fake-mailboxes.js";
 import type { UnipileFailure } from "../helpers/fake-unipile-part.js";
 import type { FakeUnipile } from "../helpers/fake-unipile.js";
+import { routeFetch } from "../helpers/fetch-routes.js";
 import {
   ADDRESS,
   answerSeen,
@@ -885,6 +886,24 @@ describe("who can answer (integration)", () => {
     await expect(answer(member, lead, body)).resolves.toMatchObject({
       status: httpStatus.BAD_REQUEST,
     });
+  });
+
+  it("goes out without a question about sequences where nobody has one", async () => {
+    const lead = await answeredLead();
+    const body = await seenIn(lead);
+    const asked: unknown[] = [];
+    env.POSTHOG_KEY = "phc_test";
+    routeFetch("https://eu.i.posthog.com/flags?v=2", async (request) => {
+      asked.push(await request.json());
+      return Response.json({ flags: {} });
+    });
+
+    const answered = await answer(member, lead, body);
+    await settleBackgroundWork();
+    env.POSTHOG_KEY = undefined;
+    expect(answered).toMatchObject({ status: httpStatus.OK });
+    await expect(sentAnswers()).resolves.toHaveLength(1);
+    expect(asked).toEqual([]);
   });
 
   it("knows no lead of another organization, and no conversation without the feature", async () => {

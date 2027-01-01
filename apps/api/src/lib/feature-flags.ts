@@ -15,8 +15,6 @@ const UNKNOWN = "unknown";
 
 export type FeatureFlag = "campaign-sequence" | "send-from-huglead";
 
-const SEQUENCE_FLAGS: readonly FeatureFlag[] = ["campaign-sequence", "send-from-huglead"];
-
 const FlagsAnswerSchema = z.object({
   errorsWhileComputingFlags: z.boolean().default(false),
   flags: z.record(z.string(), z.unknown()),
@@ -66,7 +64,10 @@ async function askAndKeep(key: string, flag: FeatureFlag, userId: string): Promi
     keep(replaceClaim(claimKey, KEPT_MS, isOn ? ON : OFF));
     return isOn;
   } catch (err) {
-    keep(claimOnce(claimKey, KEPT_MS, UNKNOWN));
+    if (flag === "campaign-sequence") {
+      keep(claimOnce(claimKey, KEPT_MS, UNKNOWN));
+    }
+
     throw err;
   }
 }
@@ -104,19 +105,15 @@ export async function isFeatureOn(flag: FeatureFlag, userId: string): Promise<bo
   }
 }
 
-async function areOn(
-  isOn: typeof isFeatureOn,
-  flags: readonly FeatureFlag[],
-  userId: string,
-): Promise<boolean> {
-  const answers = await Promise.all(flags.map(async (flag) => isOn(flag, userId)));
-  return answers.every(Boolean);
-}
-
 export async function isSequenceOn(userId: string): Promise<boolean> {
-  return areOn(isFeatureOn, SEQUENCE_FLAGS, userId);
+  return (
+    (await isFeatureOn("campaign-sequence", userId)) && isFeatureOn("send-from-huglead", userId)
+  );
 }
 
 export async function isSequenceOnOrThrow(userId: string): Promise<boolean> {
-  return areOn(isFeatureOnOrThrow, SEQUENCE_FLAGS, userId);
+  return (
+    (await isFeatureOnOrThrow("campaign-sequence", userId)) &&
+    isFeatureOnOrThrow("send-from-huglead", userId)
+  );
 }

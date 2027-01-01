@@ -21,9 +21,9 @@ import {
   releasePlaces,
 } from "../../lib/claim-places.js";
 import { reportError } from "../../lib/error-reporting.js";
-import { isSequenceOn } from "../../lib/feature-flags.js";
 import { enqueue } from "../enqueue.js";
 import { reportFailure } from "../report-failure.js";
+import { areSequencesUsed } from "../sequences/are-sequences-used.js";
 import { sequenceConstants } from "../sequences/constants.js";
 import { isLimitReached } from "../vendors/unipile-linkedin-people.js";
 import { isAccountGone } from "../vendors/unipile.js";
@@ -69,7 +69,7 @@ interface Refusal {
 }
 
 async function placesFor({ account, message, userId }: Press): Promise<ClaimedPlaces | null> {
-  const { kind, pressId: id } = message;
+  const { kind, organizationId, pressId: id } = message;
   const ofToday: PlaceLimit[] = [dailyLimitOf(account, senderOf(message).dailyLimit)];
 
   if (kind !== LeadMessageKind.answer && kind !== LeadMessageKind.step) {
@@ -77,7 +77,7 @@ async function placesFor({ account, message, userId }: Press): Promise<ClaimedPl
   }
 
   const places =
-    kind === LeadMessageKind.answer && (await isSequenceOn(userId))
+    kind === LeadMessageKind.answer && (await areSequencesUsed({ organizationId, userId }))
       ? await claimPlaces(ofToday, { id })
       : null;
 

@@ -21,10 +21,11 @@ import { enqueue } from "../enqueue.js";
 import { deleteIfRemoved } from "../person.js";
 import { reportFailure } from "../report-failure.js";
 import { type AccountAtProvider, ownerOf } from "../sending/daily-limit.js";
-import { stopLeftOut } from "../targeting/stop-left-out.js";
+import { listLeftOut } from "../targeting/stop-left-out.js";
+import { targetingSessionStart } from "../targeting/targeting-claims.js";
 import { advance } from "./advance.js";
 import { sequenceConstants } from "./constants.js";
-import { addressesOf } from "./same-person.js";
+import { addressesOf, stopReachedElsewhere } from "./same-person.js";
 import { prepareStep } from "./step-actions.js";
 import { type ReadyStep, type StepTask, waitingUntil } from "./step-task.js";
 
@@ -168,11 +169,20 @@ async function isToRemoved({ person: { profileAddress } }: StepTask): Promise<bo
   return profileAddress !== null && (await deleteIfRemoved(profileAddress));
 }
 
-async function isStoppedNow({ lead, person, product }: StepTask): Promise<boolean> {
-  return (
-    (await stopLeftOut([lead], product)) ||
-    repositories.sequenceLead.stopReachedElsewhere({ leadId: lead.id, person }, new Date())
-  );
+async function isLeftAlone({ lead, person, product, step }: StepTask): Promise<boolean> {
+  const leftOut = await listLeftOut([lead], product);
+
+  if (leftOut.length === 0) {
+    return stopReachedElsewhere(lead, person);
+  }
+
+  if ((await targetingSessionStart(product.campaignId)) === null) {
+    await repositories.sequenceLead.stopLeads(leftOut, new Date());
+  } else {
+    await save(step, NOT_HANDED_OUT);
+  }
+
+  return true;
 }
 
 function isDue({ dueAt, handedOutAt, state }: LeadStep): boolean {
@@ -195,7 +205,7 @@ export async function runStep(leadStepId: string): Promise<void> {
     return;
   }
 
-  if ((await isToRemoved(task)) || (await isStoppedNow(task))) {
+  if ((await isToRemoved(task)) || (await isLeftAlone(task))) {
     return;
   }
 

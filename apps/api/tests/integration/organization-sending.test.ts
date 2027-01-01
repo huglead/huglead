@@ -114,12 +114,11 @@ describe("the flag of sending from Huglead (integration)", () => {
     await expect(ask(owner)).resolves.toEqual(OFF);
     expect(asked).toEqual([
       { api_key: POSTHOG_KEY, distinct_id: member.id },
-      { api_key: POSTHOG_KEY, distinct_id: member.id },
       { api_key: POSTHOG_KEY, distinct_id: owner.id },
     ]);
   });
 
-  it("follows PostHog within a minute, and asks once a minute at most for each flag", async () => {
+  it("follows PostHog within a minute, and asks once a minute at most", async () => {
     const { member } = organization;
     flagsFor(member.id);
     await ask(member);
@@ -127,7 +126,7 @@ describe("the flag of sending from Huglead (integration)", () => {
 
     vi.setSystemTime(Date.now() + time.ONE_MINUTE - 1);
     await expect(ask(member)).resolves.toEqual(ON);
-    expect(asked).toHaveLength(2);
+    expect(asked).toHaveLength(1);
 
     vi.setSystemTime(Date.now() + 1);
     await expect(ask(member)).resolves.toEqual(OFF);
@@ -164,26 +163,18 @@ describe("the flag of sending from Huglead (integration)", () => {
       answer: async () => Response.json({ errorsWhileComputingFlags: true, flags: {} }),
     },
     { name: "nothing at all", answer: async () => Promise.reject(new TypeError("fetch failed")) },
-  ])(
-    "is off when PostHog answers with $name, and asks again a minute later",
-    async ({ answer }) => {
-      const { member } = organization;
-      answerFlags(answer);
+  ])("is off when PostHog answers with $name, and asks again next time", async ({ answer }) => {
+    const { member } = organization;
+    answerFlags(answer);
 
-      await expect(ask(member)).resolves.toEqual(OFF);
-      expect(mockReportError).toHaveBeenCalledExactlyOnceWith(expect.any(Error), {
-        extra: { flag: FLAG, phase: "feature_flag" },
-      });
+    await expect(ask(member)).resolves.toEqual(OFF);
+    expect(mockReportError).toHaveBeenCalledExactlyOnceWith(expect.any(Error), {
+      extra: { flag: FLAG, phase: "feature_flag" },
+    });
 
-      flagsFor(member.id);
-      vi.setSystemTime(Date.now() + time.ONE_MINUTE - 1);
-      await expect(ask(member)).resolves.toEqual(OFF);
-      expect(asked).toEqual([]);
-      vi.setSystemTime(Date.now() + 1);
-      await expect(ask(member)).resolves.toEqual(ON);
-      expect(mockReportError).toHaveBeenCalledOnce();
-    },
-  );
+    flagsFor(member.id);
+    await expect(ask(member)).resolves.toEqual(ON);
+  });
 
   it("is off when PostHog takes longer than two seconds", async () => {
     const limits: number[] = [];

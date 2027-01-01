@@ -7,7 +7,7 @@ import {
   SendingResponseSchema,
 } from "@huglead/shared/dtos";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { sentJobs } from "../helpers/cloudflare-workers.js";
+import { sentJobs, settleBackgroundWork } from "../helpers/cloudflare-workers.js";
 import { seedTemplates } from "../helpers/engine-leads.js";
 import { routeFetch } from "../helpers/fetch-routes.js";
 import type { LinkedinLead } from "../helpers/lead-linkedin.js";
@@ -124,6 +124,14 @@ describe("leads that no sequence has to do with (integration)", () => {
     expect(asked).toEqual([]);
   });
 
+  it("leave GET /sending without one, too", async () => {
+    env.FEATURE_FLAGS_ON = ["send-from-huglead"];
+    await bringLead(world);
+
+    expect((await viewer.request("/sending")).status).toBe(httpStatus.OK);
+    expect(asked).toEqual([]);
+  });
+
   it("are read without one also where other leads are in a sequence", async () => {
     env.FEATURE_FLAGS_ON = SEQUENCE_FLAGS;
     await bringLead(world);
@@ -133,6 +141,35 @@ describe("leads that no sequence has to do with (integration)", () => {
 
     await expect(readLead(outside)).resolves.toMatchObject({ sequence: null });
     expect(asked).toEqual([]);
+  });
+}, 60_000);
+
+describe("the leads of a sequence while PostHog is away (integration)", () => {
+  afterEach(() => {
+    env.POSTHOG_KEY = undefined;
+  });
+
+  it("are listed without the sequence, and PostHog is asked once a minute at most", async () => {
+    await bringLead(world);
+    await startSequence(world, LATER);
+    let asked = 0;
+    env.FEATURE_FLAGS_ON = [];
+    env.POSTHOG_KEY = "phc_test";
+    routeFetch("https://eu.i.posthog.com/flags?v=2", async () => {
+      asked += 1;
+      return Response.json({}, { status: httpStatus.SERVICE_UNAVAILABLE });
+    });
+
+    for (const [passedMs, times] of [
+      [0, 1],
+      [time.ONE_MINUTE - 1, 1],
+      [1, 2],
+    ] as const) {
+      vi.setSystemTime(Date.now() + passedMs);
+      await expect(listLeads()).resolves.not.toHaveProperty("inSequence");
+      await settleBackgroundWork();
+      expect(asked).toBe(times);
+    }
   });
 }, 60_000);
 
