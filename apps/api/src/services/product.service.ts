@@ -16,6 +16,7 @@ import {
   unwrittenCustomer,
   updateCampaignProduct,
 } from "../engine/campaign-product.js";
+import { createProductIfNone } from "../engine/create-product.js";
 import { enqueue } from "../engine/enqueue.js";
 import { isBuildStalled, needsDescription } from "../engine/profile/build-stalled.js";
 import { savedAccounts } from "../engine/profile/own-accounts.js";
@@ -184,7 +185,7 @@ export class ProductService {
       }
 
       if (product === null) {
-        await repositories.product.createIfOrganizationHasNone({
+        await createProductIfNone({
           id: site?.productId ?? randomUUID(),
           name: site?.name ?? "",
           onboardingStep: MANUAL_STEP,

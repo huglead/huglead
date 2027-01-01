@@ -21,6 +21,7 @@ const h = vi.hoisted(() => ({
   mockFindCampaignProduct: vi.fn<(productId: string) => Promise<{ id: string } | null>>(),
   mockUpdateProduct: vi.fn<(product: { id: string }, data: unknown) => Promise<unknown>>(),
   mockUpsertCampaign: vi.fn<(args: unknown) => Promise<unknown>>(),
+  mockSaveFirstTrackedEvents: vi.fn<(id: string, events: unknown) => Promise<void>>(),
   mockRequestNews: vi.fn<(request: unknown) => Promise<boolean>>(),
   mockRequireOrganizationOwner: vi.fn<(c: unknown, organizationId: string) => Promise<unknown>>(),
   userLimits: [] as Array<[number, number]>,
@@ -30,6 +31,7 @@ vi.mock("../../../src/env.js", () => ({ env: h.mockEnv }));
 vi.mock("@huglead/db", () => ({
   prisma: { campaign: { upsert: h.mockUpsertCampaign } },
   repositories: {
+    campaign: { saveFirstTrackedEvents: h.mockSaveFirstTrackedEvents },
     contentSettings: { requestNews: h.mockRequestNews },
     organizationSubscription: {
       deleteByOrganizationId: h.mockDeleteSubscription,

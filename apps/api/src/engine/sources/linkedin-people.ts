@@ -1,6 +1,7 @@
 import type { SignalQuery } from "@huglead/db";
 import * as z from "zod";
 import { engineConstants } from "../constants.js";
+import { isSeniorTitle } from "../enrichment/senior-title.js";
 import { startEventRead } from "../event-read.js";
 import { hasSameWords } from "../profile/competitors.js";
 import { COST_MICROS_PER_USD, type TregClient } from "../vendors/treg.js";
@@ -88,29 +89,47 @@ interface NewRole {
   title: string;
 }
 
-function toNewRole(role: z.infer<typeof RoleSchema>, now: number): NewRole[] {
-  const { company_name: company, domain, is_current: isCurrent, title } = role;
-  const { start_date_month: month, start_date_year: year } = role;
+interface StartedRole extends z.infer<typeof RoleSchema> {
+  startedAt: number;
+}
 
-  if (!isCurrent || !company || !title || !month || !year) {
+function toStartedRole(role: z.infer<typeof RoleSchema>, now: number): StartedRole[] {
+  const { is_current: isCurrent, start_date_month: month, start_date_year: year } = role;
+
+  if (!isCurrent || !month || !year) {
     return [];
   }
 
   const startedAt = Date.UTC(year, month - 1);
-  const monthEnd = Date.UTC(year, month);
-  const isNew = startedAt <= now && monthEnd > now - engineConstants.newRoleWindowMs;
+  const isNew = startedAt <= now && Date.UTC(year, month) > now - engineConstants.newRoleWindowMs;
 
-  return isNew
-    ? [{ company, companyDomain: domain, month: monthFormat.format(startedAt), startedAt, title }]
+  return isNew ? [{ ...role, startedAt }] : [];
+}
+
+function toNewRole({ startedAt, ...role }: StartedRole): NewRole[] {
+  const { company_name: company, domain: companyDomain, title } = role;
+
+  return company && title
+    ? [{ company, companyDomain, month: monthFormat.format(startedAt), startedAt, title }]
     : [];
 }
 
-function newestRole(roles: readonly z.infer<typeof RoleSchema>[], now: number): NewRole | null {
-  const [newest] = roles
-    .flatMap((role) => toNewRole(role, now))
+function newestRole(
+  roles: readonly z.infer<typeof RoleSchema>[],
+  event: PeopleSpec["event"],
+  now: number,
+): NewRole | null {
+  const started = roles
+    .flatMap((role) => toStartedRole(role, now))
     .toSorted((left, right) => right.startedAt - left.startedAt);
 
-  return newest ?? null;
+  if (event === "job_change") {
+    return started.flatMap(toNewRole)[0] ?? null;
+  }
+
+  const newest = started.filter(({ startedAt }) => startedAt === started[0]?.startedAt);
+
+  return newest.flatMap(toNewRole).find(({ title }) => isSeniorTitle(title)) ?? null;
 }
 
 function companyFacts({ country, industry, size }: PersonCompany): string {
@@ -118,8 +137,12 @@ function companyFacts({ country, industry, size }: PersonCompany): string {
   return [industry, employees, country].filter((fact) => fact !== null && fact !== "").join(", ");
 }
 
-function toRoleSignal([profileUrl, person]: FoundPerson, readAt: Date): NewSignal[] {
-  const role = newestRole(person.experience, readAt.getTime());
+function toRoleSignal(
+  [profileUrl, person]: FoundPerson,
+  event: PeopleSpec["event"],
+  readAt: Date,
+): NewSignal[] {
+  const role = newestRole(person.experience, event, readAt.getTime());
 
   if (role === null) {
     return [];
@@ -226,6 +249,6 @@ export async function pollPeople(
 
   return {
     cursor: String(isLastPage(answer, page, pageSize) ? FIRST_PAGE : page + 1),
-    signals: (answer?.people ?? []).flatMap((person) => toRoleSignal(person, readAt)),
+    signals: (answer?.people ?? []).flatMap((person) => toRoleSignal(person, event, readAt)),
   };
 }
