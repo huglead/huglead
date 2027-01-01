@@ -582,6 +582,25 @@ describe("CampaignRepository.saveMessageMode on D1", () => {
   });
 });
 
+describe("CampaignRepository.saveFirstTrackedEvents on D1", () => {
+  it("gives one campaign its first events, and changes none that were chosen", async () => {
+    await seedSecondCampaign("c_2");
+    await seedSecondCampaign("c_none", { trackedEvents: [] });
+    const [first, second, none] = await Promise.all(["p_1", "c_2", "c_none"].map(readCampaign));
+
+    await campaigns().saveFirstTrackedEvents("c_2", ["job_change", "funding"]);
+    await campaigns().saveFirstTrackedEvents("c_2", ["hiring_surge"]);
+    await campaigns().saveFirstTrackedEvents("c_none", ["funding"]);
+
+    await expect(readCampaign("c_2")).resolves.toEqual({
+      ...second,
+      trackedEvents: ["job_change", "funding"],
+    });
+    await expect(readCampaign("c_none")).resolves.toEqual(none);
+    await expect(readCampaign()).resolves.toEqual(first);
+  });
+});
+
 describe("CampaignRepository.saveProgress on D1", () => {
   it("stores fields as often as asked without counting as a change", async () => {
     const [campaign, product] = await Promise.all([readCampaign(), readProduct()]);

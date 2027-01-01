@@ -15,9 +15,17 @@ export async function bouncedMessageOf({
   messageId,
   unipileAccountId,
 }: Bounce): Promise<LeadMessage | null> {
+  const account = await repositories.sendingAccount.findByUnipileAccountId(unipileAccountId);
+
+  if (account === null || account.organizationId === null) {
+    return null;
+  }
+
+  const { connectedAt, id, organizationId, providerUserId } = account;
   const candidates = await repositories.leadMessage.listBounceable({
+    account: { id, providerUserId: connectedAt === null ? null : providerUserId },
     messageIds: messageIdForms(messageId),
-    unipileAccountId,
+    organizationId,
     withoutIdSince: new Date(Date.now() - BOUNCES_WITHIN_MS),
   });
 

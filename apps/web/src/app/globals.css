@@ -430,7 +430,7 @@
   --scene-wash-6: light-dark(var(--scene-wash-light-6), var(--scene-wash-dark-6));
   --scene-wash-7: light-dark(var(--scene-wash-light-7), var(--scene-wash-dark-7));
   background-image: linear-gradient(
-    var(--scene-wash-1),
+    var(--scene-wash-1) var(--scene-wash-held, 0px),
     var(--scene-wash-2),
     var(--scene-wash-3),
     var(--scene-wash-4),

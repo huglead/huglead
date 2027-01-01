@@ -14,7 +14,7 @@ You accept it once. It covers your present and future contributions to Huglead.
 ## Make a change
 
 1. Fork the repository and create a branch from `main`.
-2. Set up the project with the README's [first-time setup](./README.md#first-time-setup).
+2. Set up the project with the README's [Development](./README.md#development) section.
 3. Make the change. The rules for each area of the code are in `.claude/guidance/*-rule.md`.
 4. Check it with `./dx.sh bun run type-check`, `./dx.sh bun run lint` and `./dx.sh bun run test`.
 5. Open a pull request against `main` that says what changed and why.

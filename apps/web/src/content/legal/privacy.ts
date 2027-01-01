@@ -82,7 +82,7 @@ The customer whose search found you, and that customer's AI assistant. Others in
 
 Email ${emails.privacy} with a link to your profile. If a customer wrote to you or you answered one, tell us that too, with the email address you used. You do not need an account.
 
-We delete the data we find under your profile, with the messages between you and a customer. Messages can also be stored with someone else, for example when you answered for a colleague, or when the customer has since chosen another contact. We look for those by your profile link and email address, and delete them too. What is in the customer's own mailbox or LinkedIn account stays there. We keep only a one-way fingerprint of each profile address we know for you, so that nothing is stored under your profile again.
+We delete the data we find under your profile, with the messages between you and a customer. Messages can also be stored with someone else, for example when you answered for a colleague, or when the customer has since chosen another contact. We look for those by your profile link and email address, and delete them too. What others wrote about you stays, for example a quote in someone else's answer or a customer's note. What is in the customer's own mailbox or LinkedIn account stays there too. We keep only a one-way fingerprint of each profile address we know for you, so that nothing is stored under your profile again.
 
 ## How long we keep data
 
