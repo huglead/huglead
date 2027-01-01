@@ -567,7 +567,7 @@ afterAll(async () => {
   await prisma.$disconnect();
 });
 
-it("publishes a version at most once and loses no words a person wrote, whatever gets lost, repeated, late or pressed again", async () => {
+async function expectAnyStepsToHold(): Promise<void> {
   await fc.assert(
     fc.asyncProperty(
       fc.array(fc.tuple(stepName, fc.nat(5), fc.nat(5)), { maxLength: 40, size: "max" }),
@@ -739,4 +739,10 @@ it("publishes a version at most once and loses no words a person wrote, whatever
       ],
     },
   );
-}, 120_000);
+}
+
+it(
+  "publishes a version at most once and loses no words a person wrote, whatever gets lost, repeated, late or pressed again",
+  expectAnyStepsToHold,
+  time.TWO_MINUTES,
+);
