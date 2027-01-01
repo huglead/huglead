@@ -2,6 +2,7 @@ import type { OpenAPIHono } from "@hono/zod-openapi";
 import { type LeadStatus, repositories, type SignalSource } from "@huglead/db";
 import { httpStatus, time } from "@huglead/shared/constants";
 import { chunksOf } from "../engine/chunks.js";
+import { createProductIfNone } from "../engine/create-product.js";
 import { LEAD_KEYS_VERSION, leadKeysOf } from "../engine/lead-keys.js";
 import { accountLeadLimit } from "../engine/lead-limit.js";
 import { previewConstants } from "../engine/preview/constants.js";
@@ -62,7 +63,7 @@ async function seedProduct(organizationId: string): Promise<string> {
   }
 
   const id = crypto.randomUUID();
-  await repositories.product.createIfOrganizationHasNone({
+  await createProductIfNone({
     id,
     name: "Seeded product",
     organizationId,

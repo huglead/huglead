@@ -6,7 +6,10 @@ import { ask, forgetTypedAhead } from "./ask.js";
 import { PUBLIC_KEY_FILE, publicHalfOf, readPrivateKey } from "./license-pair.js";
 
 const HOW_TO_PASS_THE_KEY =
-  'Type it with `read -rs LICENSE_SIGNING_KEY` and pass it with DX_FORWARD, as "Issue a license key" in the README shows.';
+  "Run `read -rs LICENSE_SIGNING_KEY` on its own, paste the key and press Enter. Then run:\n" +
+  "  export LICENSE_SIGNING_KEY\n" +
+  "  DX_FORWARD=LICENSE_SIGNING_KEY ./dx.sh bun run --silent --cwd apps/api license:issue\n" +
+  "  unset LICENSE_SIGNING_KEY";
 
 const SigningEnvSchema = z.object({ LICENSE_SIGNING_KEY: z.string().trim().min(1) });
 const LastDaySchema = z.iso.date();
@@ -89,7 +92,8 @@ async function run(): Promise<void> {
 
   console.log(`\nLicense key for ${licensee}, for LICENSE_KEY on their api:\n\n  ${licenseKey}\n`);
   console.log(
-    `It lifts the lead limit through ${expiresOn} (UTC). After that day the limit is back.`,
+    `It lifts the lead limit through ${expiresOn} (UTC). After that day the limit is back.\n` +
+      "It isn't stored anywhere, so note who you give it to.",
   );
 }
 

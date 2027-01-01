@@ -1,6 +1,8 @@
 import type { BuyingEvent, MessageTone } from "@huglead/storage-values";
 
-export const defaultTrackedEvents: readonly BuyingEvent[] = ["funding"];
+export const defaultTrackedEvents: readonly BuyingEvent[] = ["job_change", "funding"];
+
+export const unchosenTrackedEvents: readonly BuyingEvent[] = ["funding"];
 
 export const industries = [
   "Accounting and finance",

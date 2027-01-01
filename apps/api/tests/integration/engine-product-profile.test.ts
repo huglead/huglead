@@ -1,5 +1,5 @@
 import type { CampaignProduct } from "@huglead/db";
-import { defaultTrackedEvents, httpStatus, routes, time } from "@huglead/shared/constants";
+import { httpStatus, routes, time } from "@huglead/shared/constants";
 import type { LookupAddress } from "node:dns";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as z from "zod";
@@ -478,6 +478,24 @@ describe("set_product on D1 (integration)", () => {
     expect(sentJobs).toEqual([]);
   });
 
+  it("builds the new product with Funding alone when its first events cannot be saved", async () => {
+    const failure = new Error("D1 lost");
+    vi.spyOn(repositories.campaign, "saveFirstTrackedEvents").mockRejectedValueOnce(failure);
+
+    await setProduct();
+
+    const { id, trackedEvents } = await storedProduct();
+    expect(trackedEvents).toBeNull();
+    expect(sentJobs).toHaveLength(1);
+    expect(mockReportError).toHaveBeenCalledExactlyOnceWith(failure, {
+      extra: {
+        organizationId: organization.organizationId,
+        phase: "product_first_events",
+        productId: id,
+      },
+    });
+  });
+
   it.each(["ready", "paused"] as const)(
     "leaves a %s product alone and answers like get_product",
     async (status) => {
@@ -583,7 +601,7 @@ describe("building a profile on D1 (integration)", () => {
         target_locations: [],
         target_company_types: [],
         target_company_sizes: [],
-        tracked_events: defaultTrackedEvents,
+        tracked_events: ["job_change", "funding"],
         keywords: [],
         offer: "Reminds late payers so you do not have to",
         ideal_customer: "Owners of small design studios who wait weeks for payment",
