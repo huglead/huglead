@@ -12,6 +12,8 @@ export {
 } from "./datetime.util.js";
 export type { DatetimeStyle } from "./datetime.util.js";
 export { delay } from "./delay.util.js";
+export { readDomainName } from "./domain-name.util.js";
+export type { DomainNameProblem, DomainNameReading } from "./domain-name.util.js";
 export {
   DURABLE_OBJECT_ORIGIN,
   DurableObjectCallError,

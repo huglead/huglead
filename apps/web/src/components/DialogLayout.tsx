@@ -11,6 +11,7 @@ interface DialogHeaderProps {
   onClose: () => void;
   title: ReactNode;
   titleId: string;
+  titleInfo?: ReactNode;
 }
 
 export function DialogHeader({
@@ -20,13 +21,25 @@ export function DialogHeader({
   onClose,
   title,
   titleId,
+  titleInfo,
 }: Readonly<DialogHeaderProps>) {
+  const heading = (
+    <Heading className="text-lg/6" id={titleId} level={level}>
+      {title}
+    </Heading>
+  );
+
   return (
     <header className="flex shrink-0 items-start gap-3 px-5 pt-5 sm:px-6 sm:pt-5.5">
       <div className="flex min-w-0 flex-1 flex-col gap-1.25">
-        <Heading className="text-lg/6" id={titleId} level={level}>
-          {title}
-        </Heading>
+        {titleInfo === undefined ? (
+          heading
+        ) : (
+          <div className="flex items-center gap-1.5">
+            {heading}
+            {titleInfo}
+          </div>
+        )}
         {description === undefined ? null : <Text className="text-fg-muted">{description}</Text>}
       </div>
 

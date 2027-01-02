@@ -126,6 +126,25 @@ export const organizationSendingUnavailableResponse = {
   description: "Huglead has no Unipile key, or Unipile doesn't answer",
 } as const;
 
+export const organizationDomainNotFoundResponse = {
+  content: { "application/json": { schema: ErrorResponseSchema } },
+  description:
+    "Not found: the organization, one the caller is a member of, or the whole feature, which isn't " +
+    "on for every user",
+} as const;
+
+export const organizationDomainForbiddenResponse = {
+  content: { "application/json": { schema: ErrorResponseSchema } },
+  description:
+    "Caller is not an organization owner or admin, or a person has to check the company first " +
+    "(`COMPANY_CHECK_NEEDED`)",
+} as const;
+
+export const organizationDomainUnavailableResponse = {
+  content: { "application/json": { schema: ErrorResponseSchema } },
+  description: "Domains can't be bought right now",
+} as const;
+
 export const organizationContentNotFoundResponse = {
   content: { "application/json": { schema: ErrorResponseSchema } },
   description:

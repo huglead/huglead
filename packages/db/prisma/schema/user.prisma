@@ -10,8 +10,10 @@ model User {
   updatedAt          DateTime @updatedAt
 
   accounts                Account[]
+  companyChecks           CompanyCheck[]
   contentAccounts         ContentAccount[]
   contentPosts            ContentPost[]        @relation("ContentPostCreatedBy")
+  domains                 Domain[]
   lastOrganization        Organization?        @relation("UserLastOrganization", fields: [lastOrganizationId], references: [id], onDelete: SetNull)
   oauthAccessTokens       OauthAccessToken[]
   oauthClients            OauthClient[]

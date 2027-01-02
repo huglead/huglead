@@ -7,6 +7,14 @@ import {
   changeEmailVerificationHtml,
   changeEmailVerificationText,
 } from "./generated/change-email-verification.js";
+import {
+  companyCheckPassedHtml,
+  companyCheckPassedText,
+} from "./generated/company-check-passed.js";
+import {
+  companyCheckRequestHtml,
+  companyCheckRequestText,
+} from "./generated/company-check-request.js";
 import { emailChangedHtml, emailChangedText } from "./generated/email-changed.js";
 import { emailVerificationHtml, emailVerificationText } from "./generated/email-verification.js";
 import { magicLinkHtml, magicLinkText } from "./generated/magic-link.js";
@@ -21,8 +29,10 @@ const TOKENS = {
   appUrl: "{{appUrl}}",
   approveUrl: "{{approveUrl}}",
   cdnUrl: "{{cdnUrl}}",
+  domainsUrl: "{{domainsUrl}}",
   inviterName: "{{inviterName}}",
   leadsUrl: "{{leadsUrl}}",
+  loginEmail: "{{loginEmail}}",
   loginUrl: "{{loginUrl}}",
   moreCount: "{{moreCount}}",
   newEmail: "{{newEmail}}",
@@ -33,6 +43,7 @@ const TOKENS = {
   organizationName: "{{organizationName}}",
   unsubscribeUrl: "{{unsubscribeUrl}}",
   verifyUrl: "{{verifyUrl}}",
+  website: "{{website}}",
 } as const;
 
 export interface RenderedEmail {
@@ -333,6 +344,65 @@ export function renderNewLeadsEmail(params: RenderNewLeadsParams): RenderedEmail
       ...replacements,
       [TOKENS.organizationName, onOneLine(params.organizationName)],
       ...leads.flatMap((lead, index) => leadReplacements(lead, index, onOneLine)),
+    ]),
+  };
+}
+
+export interface RenderCompanyCheckRequestParams {
+  appUrl: string;
+  cdnUrl: string;
+  loginEmail: string;
+  organizationName: string;
+  website: string;
+}
+
+export function renderCompanyCheckRequestEmail(
+  params: RenderCompanyCheckRequestParams,
+): RenderedEmail {
+  const { loginEmail, organizationName, website } = params;
+  const fillWith = (show: (value: string) => string): Replacement[] => [
+    ...layoutReplacements(params),
+    [TOKENS.loginEmail, show(loginEmail)],
+    [TOKENS.organizationName, show(organizationName)],
+    [TOKENS.website, show(website)],
+  ];
+
+  return {
+    subject: `Check ${onOneLine(organizationName)} before it buys a domain`,
+    html: replaceTokens(
+      companyCheckRequestHtml,
+      fillWith((value) => escapeHtml(onOneLine(value))),
+    ),
+    text: replaceTokens(companyCheckRequestText, fillWith(onOneLine)),
+  };
+}
+
+export const companyCheckPassedSubject = "You can buy your domain now";
+
+export interface RenderCompanyCheckPassedParams {
+  appUrl: string;
+  cdnUrl: string;
+  domainsUrl: string;
+  organizationName: string;
+}
+
+export function renderCompanyCheckPassedEmail(
+  params: RenderCompanyCheckPassedParams,
+): RenderedEmail {
+  const replacements: readonly Replacement[] = [
+    ...layoutReplacements(params),
+    [TOKENS.domainsUrl, params.domainsUrl],
+  ];
+
+  return {
+    subject: companyCheckPassedSubject,
+    html: replaceTokens(companyCheckPassedHtml, [
+      ...replacements,
+      [TOKENS.organizationName, escapeHtml(params.organizationName)],
+    ]),
+    text: replaceTokens(companyCheckPassedText, [
+      ...replacements,
+      [TOKENS.organizationName, params.organizationName],
     ]),
   };
 }

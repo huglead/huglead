@@ -8,6 +8,8 @@ import { OUTLOOK_CARD_CLOSE_TOKEN, OUTLOOK_CARD_OPEN_TOKEN } from "../src/BaseEm
 import { CARD_WIDTH_PX } from "../src/styles.js";
 import { ChangeEmailConfirmation } from "../src/templates/ChangeEmailConfirmation.js";
 import { ChangeEmailVerification } from "../src/templates/ChangeEmailVerification.js";
+import { CompanyCheckPassed } from "../src/templates/CompanyCheckPassed.js";
+import { CompanyCheckRequest } from "../src/templates/CompanyCheckRequest.js";
 import { EmailChanged } from "../src/templates/EmailChanged.js";
 import { EmailVerification } from "../src/templates/EmailVerification.js";
 import { MagicLink } from "../src/templates/MagicLink.js";
@@ -86,6 +88,18 @@ const templates: readonly TemplateSpec[] = [
     fileName: "new-leads.ts",
     htmlConst: "newLeadsHtml",
     textConst: "newLeadsText",
+  },
+  {
+    component: CompanyCheckRequest,
+    fileName: "company-check-request.ts",
+    htmlConst: "companyCheckRequestHtml",
+    textConst: "companyCheckRequestText",
+  },
+  {
+    component: CompanyCheckPassed,
+    fileName: "company-check-passed.ts",
+    htmlConst: "companyCheckPassedHtml",
+    textConst: "companyCheckPassedText",
   },
 ];
 

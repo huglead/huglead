@@ -1,10 +1,9 @@
 import { httpStatus, time } from "@huglead/shared/constants";
 import { randomUUID } from "node:crypto";
-import { createServer } from "node:http";
-import { buffer } from "node:stream/consumers";
 import { parseArgs } from "node:util";
 import * as z from "zod";
 import { type AdaptlyPostEvent, FakeAdaptlyPost } from "./fake-adaptlypost.js";
+import { serveFake } from "./serve-fake.js";
 
 const OptionsSchema = z.object({
   "api-key": z.string().min(1),
@@ -71,26 +70,6 @@ adaptlyPost.app.post(LOGIN_PATH, (c) => {
 });
 adaptlyPost.app.get("/live", (c) => c.json(adaptlyPost.posts.live));
 
-createServer((incoming, outgoing) => {
-  const answer = async () => {
-    const { method = "GET", url = "/" } = incoming;
-    const body = await buffer(incoming);
-    const response = await adaptlyPost.app.fetch(
-      new Request(new URL(url, origin), {
-        method,
-        headers: Object.entries(incoming.headers).map(([name, value]) => [name, String(value)]),
-        body: body.length === 0 ? undefined : new Uint8Array(body),
-      }),
-    );
-
-    outgoing.writeHead(response.status, Object.fromEntries(response.headers));
-    outgoing.end(new Uint8Array(await response.arrayBuffer()));
-  };
-
-  answer().catch((err: unknown) => {
-    console.error(err);
-    outgoing.destroy();
-  });
-}).listen(port);
+serveFake({ app: adaptlyPost.app, port });
 
 publishForever();

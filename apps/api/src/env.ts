@@ -48,6 +48,7 @@ const schema = z
       .refine((origins) => origins.length > 0 && !origins.includes("*"), {
         error: "CORS_ORIGIN must be explicit origins; '*' is unsafe with credentialed CORS",
       }),
+    DOMAIN_REGISTRANT: optionalTrimmedString(),
     GOOGLE_OAUTH_CLIENT_ID: optionalTrimmedString(),
     GOOGLE_OAUTH_CLIENT_SECRET: optionalTrimmedString(),
     E2E: z
@@ -63,6 +64,10 @@ const schema = z
           .map((key) => key.trim())
           .filter(Boolean),
       ),
+    INBOXKIT_API_KEY: optionalTrimmedString(),
+    INBOXKIT_BASE_URL: optionalTrimmedUrl(),
+    INBOXKIT_EVENTS_SECRET: optionalTrimmedString(),
+    INBOXKIT_WORKSPACE_ID: optionalTrimmedString(),
     LICENSE_KEY: optionalTrimmedString(),
     MCP_BASE_URL: optionalTrimmedUrl(),
     NODE_ENV: z.enum(["development", "production", "test"]).default("development"),
@@ -156,6 +161,10 @@ const schema = z
   .refine((env) => env.NODE_ENV !== "production" || env.ADAPTLYPOST_BASE_URL === undefined, {
     path: ["ADAPTLYPOST_BASE_URL"],
     message: "ADAPTLYPOST_BASE_URL is test-only and not allowed in production",
+  })
+  .refine((env) => env.NODE_ENV !== "production" || env.INBOXKIT_BASE_URL === undefined, {
+    path: ["INBOXKIT_BASE_URL"],
+    message: "INBOXKIT_BASE_URL is test-only and not allowed in production",
   })
   .refine((env) => env.NODE_ENV !== "production" || env.UNIPILE_BASE_URL === undefined, {
     path: ["UNIPILE_BASE_URL"],

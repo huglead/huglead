@@ -132,6 +132,14 @@ import {
   organizationContentVersionUpdateRoute,
   organizationContentVersionWriteHandler,
   organizationContentVersionWriteRoute,
+  organizationDomainBuyHandler,
+  organizationDomainBuyRoute,
+  organizationDomainCompanyCheckHandler,
+  organizationDomainCompanyCheckRoute,
+  organizationDomainSearchHandler,
+  organizationDomainSearchRoute,
+  organizationDomainsGetHandler,
+  organizationDomainsGetRoute,
   organizationInvitesCreateHandler,
   organizationInvitesCreateRoute,
   organizationInvitesResendHandler,
@@ -490,6 +498,10 @@ export const app = baseApp
   .openapi(organizationSendingConnectRoute, organizationSendingConnectHandler)
   .openapi(organizationSendingConfirmRoute, organizationSendingConfirmHandler)
   .openapi(organizationSendingDisconnectRoute, organizationSendingDisconnectHandler)
+  .openapi(organizationDomainsGetRoute, organizationDomainsGetHandler)
+  .openapi(organizationDomainSearchRoute, organizationDomainSearchHandler)
+  .openapi(organizationDomainBuyRoute, organizationDomainBuyHandler)
+  .openapi(organizationDomainCompanyCheckRoute, organizationDomainCompanyCheckHandler)
   .openapi(organizationSequenceListRoute, organizationSequenceListHandler)
   .openapi(organizationCampaignSequenceGetRoute, organizationCampaignSequenceGetHandler)
   .openapi(organizationCampaignSequencePickRoute, organizationCampaignSequencePickHandler)

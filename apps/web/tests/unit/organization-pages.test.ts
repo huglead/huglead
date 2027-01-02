@@ -1,8 +1,14 @@
-import type { OrganizationDto, SendingAccountDto, SendingDto } from "@huglead/shared/dtos";
+import type {
+  DomainsDto,
+  OrganizationDto,
+  SendingAccountDto,
+  SendingDto,
+} from "@huglead/shared/dtos";
 import { describe, expect, it } from "vitest";
 import { restartInStage, type Stage } from "../support/launch-stage";
 
 type Viewer = Pick<OrganizationDto, "accessState" | "onboardingRequired" | "viewerRole"> & {
+  isDomainsOffered?: boolean;
   isSendingOffered?: boolean;
   isSequenceOffered?: boolean;
 };
@@ -86,11 +92,19 @@ describe("openPageGroups", () => {
     await expect(labelsAt("paid", viewer)).resolves.toEqual(groups);
   });
 
-  it("lists the sending accounts after MCP once sending is offered", async () => {
-    await expect(labelsAt("beta", { ...member, isSendingOffered: true })).resolves.toEqual([
+  it("lists the sending accounts and the domains after MCP once they are offered", async () => {
+    const viewer = { ...member, isSendingOffered: true };
+    const pages = ["Settings", "Members", "MCP", "Sending accounts"];
+
+    await expect(labelsAt("beta", viewer)).resolves.toEqual([
       HOME,
       PROSPECTING,
-      ["Organization", ["Settings", "Members", "MCP", "Sending accounts"]],
+      ["Organization", pages],
+    ]);
+    await expect(labelsAt("beta", { ...viewer, isDomainsOffered: true })).resolves.toEqual([
+      HOME,
+      PROSPECTING,
+      ["Organization", [...pages, "Domains"]],
     ]);
   });
 
@@ -143,6 +157,34 @@ describe("offersSending", () => {
     const { offersSending } = await import("../../src/lib/organization-pages");
 
     expect(offersSending(viewer, sending)).toBe(expected);
+  });
+});
+
+describe("offersDomains", () => {
+  const nothing: DomainsDto = {
+    status: "on",
+    company: "passed",
+    domains: [],
+    purchase: "open",
+    site: "acme.com",
+  };
+  const bought: DomainsDto = {
+    ...nothing,
+    domains: [{ id: "domain-1", name: "getacme.com", state: "yours" }],
+  };
+
+  it.each<[boolean, string, Viewer, DomainsDto | undefined]>([
+    [true, "a paying organization where mailboxes are on", member, nothing],
+    [true, "a paying organization while a key is missing", member, { status: "unavailable" }],
+    [false, "a paying organization where mailboxes are off", member, { status: "off" }],
+    [false, "an answer that isn't there yet", member, undefined],
+    [true, "a domain left behind by an ended plan", { ...member, ...ended }, bought],
+    [false, "an ended plan with no domain", { ...paidOwner, ...ended }, nothing],
+    [false, "an ended plan without a key", { ...member, ...ended }, { status: "unavailable" }],
+  ])("is %s for %s", async (expected, _name, viewer, domains) => {
+    const { offersDomains } = await import("../../src/lib/organization-pages");
+
+    expect(offersDomains(viewer, domains)).toBe(expected);
   });
 });
 

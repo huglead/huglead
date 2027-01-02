@@ -10,6 +10,7 @@ import { ContentPostService } from "./content-post.service.js";
 import { ContentPostingService } from "./content-posting.service.js";
 import { ContentService } from "./content.service.js";
 import { DeletedOrganizationService } from "./deleted-organization.service.js";
+import { DomainService } from "./domain.service.js";
 import { emailService } from "./email.service.js";
 import { KeywordIdeasService } from "./keyword-ideas.service.js";
 import { LeadMessageService } from "./lead-message.service.js";
@@ -58,6 +59,7 @@ export const contentAccountService = new ContentAccountService();
 export const contentPostService = new ContentPostService();
 export const contentPostingService = new ContentPostingService();
 export const contentService = new ContentService();
+export const domainService = new DomainService();
 export const keywordIdeasService = new KeywordIdeasService({
   writeKeywordIdeas: async (product) =>
     (await import("../engine/profile/write-customer.js")).writeKeywordIdeas(product),

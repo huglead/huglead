@@ -1,5 +1,7 @@
 import type {
   RenderChangeEmailConfirmationParams,
+  RenderCompanyCheckPassedParams,
+  RenderCompanyCheckRequestParams,
   RenderedEmail,
   RenderEmailChangedParams,
   RenderNewLeadsParams,
@@ -24,6 +26,8 @@ interface SentRequest {
 const {
   mockRenderChangeEmailConfirmationEmail,
   mockRenderChangeEmailVerificationEmail,
+  mockRenderCompanyCheckPassedEmail,
+  mockRenderCompanyCheckRequestEmail,
   mockRenderEmailChangedEmail,
   mockRenderEmailVerificationEmail,
   mockRenderMagicLinkEmail,
@@ -36,6 +40,10 @@ const {
 } = vi.hoisted(() => ({
   mockRenderChangeEmailConfirmationEmail:
     vi.fn<(params: RenderChangeEmailConfirmationParams) => RenderedEmail>(),
+  mockRenderCompanyCheckPassedEmail:
+    vi.fn<(params: RenderCompanyCheckPassedParams) => RenderedEmail>(),
+  mockRenderCompanyCheckRequestEmail:
+    vi.fn<(params: RenderCompanyCheckRequestParams) => RenderedEmail>(),
   mockRenderEmailChangedEmail: vi.fn<(params: RenderEmailChangedParams) => RenderedEmail>(),
   mockRenderChangeEmailVerificationEmail: vi.fn<
     (params: { appUrl: string; cdnUrl: string; verifyUrl: string }) => {
@@ -99,6 +107,8 @@ const {
 vi.mock("@huglead/emails", () => ({
   renderChangeEmailConfirmationEmail: mockRenderChangeEmailConfirmationEmail,
   renderChangeEmailVerificationEmail: mockRenderChangeEmailVerificationEmail,
+  renderCompanyCheckPassedEmail: mockRenderCompanyCheckPassedEmail,
+  renderCompanyCheckRequestEmail: mockRenderCompanyCheckRequestEmail,
   renderEmailChangedEmail: mockRenderEmailChangedEmail,
   renderEmailVerificationEmail: mockRenderEmailVerificationEmail,
   renderMagicLinkEmail: mockRenderMagicLinkEmail,
@@ -293,6 +303,32 @@ describe("EmailService constructor", () => {
         }),
     },
     {
+      method: "sendCompanyCheckRequest",
+      render: mockRenderCompanyCheckRequestEmail,
+      recipient: "support@huglead.com",
+      typed: ["owner@huglead.com", "Kilnhouse", "kilnhouse.com"],
+      send: (service: EmailServiceInstance) =>
+        service.sendCompanyCheckRequest({
+          idempotencyKey: "company-check:o_1:1:request",
+          loginEmail: "owner@huglead.com",
+          organizationName: "Kilnhouse",
+          website: "kilnhouse.com",
+        }),
+    },
+    {
+      method: "sendCompanyCheckPassed",
+      render: mockRenderCompanyCheckPassedEmail,
+      recipient: "owner@huglead.com",
+      typed: ["owner@huglead.com", "Kilnhouse"],
+      send: (service: EmailServiceInstance) =>
+        service.sendCompanyCheckPassed({
+          domainsUrl: "https://huglead.com/kilnhouse/settings/domains",
+          idempotencyKey: "company-check:o_1:1:passed",
+          organizationName: "Kilnhouse",
+          toEmail: "owner@huglead.com",
+        }),
+    },
+    {
       method: "sendPasswordChanged",
       render: mockRenderPasswordChangedEmail,
       recipient: "alice@huglead.com",
@@ -317,6 +353,43 @@ describe("EmailService constructor", () => {
       }
     },
   );
+});
+
+describe("EmailService on a company check", () => {
+  const rendered = { subject: "A subject", html: "<p>Words</p>", text: "Words" };
+  const sent = { html: rendered.html, subject: rendered.subject, text: rendered.text };
+  const urls = { appUrl: "https://huglead.com", cdnUrl: "https://dev.cdn.huglead.com" };
+
+  it("asks support with one key for all tries", async () => {
+    mockRenderCompanyCheckRequestEmail.mockReturnValue(rendered);
+    fetchMock.mockResolvedValueOnce(resendAccepted());
+    const facts = { loginEmail: "ada@gmail.com", organizationName: "Acme", website: "acme.com" };
+
+    await new EmailService().sendCompanyCheckRequest({ ...facts, idempotencyKey: "check:request" });
+
+    expect(mockRenderCompanyCheckRequestEmail).toHaveBeenCalledWith({ ...facts, ...urls });
+    expect(lastSend().payload).toMatchObject({ ...sent, to: "support@huglead.com" });
+    expect(lastSend().headers.get("Idempotency-Key")).toBe("check:request");
+  });
+
+  it("tells the person with one key for all tries", async () => {
+    mockRenderCompanyCheckPassedEmail.mockReturnValue(rendered);
+    fetchMock.mockResolvedValueOnce(resendAccepted());
+    const facts = {
+      domainsUrl: "https://huglead.com/acme/settings/domains",
+      organizationName: "Acme",
+    };
+
+    await new EmailService().sendCompanyCheckPassed({
+      ...facts,
+      idempotencyKey: "check:passed",
+      toEmail: "ada@gmail.com",
+    });
+
+    expect(mockRenderCompanyCheckPassedEmail).toHaveBeenCalledWith({ ...facts, ...urls });
+    expect(lastSend().payload).toMatchObject({ ...sent, to: "ada@gmail.com" });
+    expect(lastSend().headers.get("Idempotency-Key")).toBe("check:passed");
+  });
 });
 
 describe("EmailService Resend transport", () => {

@@ -60,6 +60,11 @@
       "namespace_id": "1107",
       "simple": { "limit": 60, "period": 60 },
     },
+    {
+      "name": "RATE_LIMIT_5_PER_60S",
+      "namespace_id": "1108",
+      "simple": { "limit": 5, "period": 60 },
+    },
   ],
   "durable_objects": {
     "bindings": [

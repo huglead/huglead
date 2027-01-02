@@ -211,6 +211,11 @@ describe("isMailboxHost", () => {
     ["gmail.com", true],
     ["mail.gmail.com", true],
     ["notgmail.com", false],
+    ["yahoo.es", true],
+    ["mail.yahoo.co.jp", true],
+    ["hotmail.com.br", true],
+    ["notyahoo.es", false],
+    ["yahoo.es.example", false],
     ["acme.example", false],
   ])("knows whether anyone can have an address at %s: %s", (host, expected) => {
     expect(isMailboxHost(host)).toBe(expected);

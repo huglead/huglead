@@ -9,6 +9,8 @@ import {
   apiPort,
   fakeAdaptlyPostOrigin,
   fakeAdaptlyPostPort,
+  fakeInboxkitOrigin,
+  fakeInboxkitPort,
   fakeUnipileOrigin,
   fakeUnipilePort,
   stateWorkerInspectorPort,
@@ -25,8 +27,22 @@ const apiEnvFile = path.resolve(import.meta.dirname, "../../api/.env");
 
 const adaptlyPostApiKey = "e2e-adaptlypost-key";
 const adaptlyPostWebhookSecret = "e2e-adaptlypost-webhook-secret";
+const inboxkitApiKey = "e2e-inboxkit-key";
+const inboxkitWorkspaceId = "e2e-inboxkit-workspace";
 const unipileApiKey = "e2e-unipile-key";
 const unipileWebhookSecret = "e2e-unipile-webhook-secret";
+
+const domainRegistrant = {
+  first_name: "Ada",
+  last_name: "Invented",
+  email: "domains@huglead.example",
+  phone: "+12025550100",
+  address_line1: "1 Invented Street",
+  city: "Springfield",
+  state: "IL",
+  country: "US",
+  postal_code: "62701",
+};
 
 const apiVars: Readonly<Record<string, string>> = {
   ADAPTLYPOST_API_KEY: adaptlyPostApiKey,
@@ -40,10 +56,15 @@ const apiVars: Readonly<Record<string, string>> = {
   CONTEXT_DEV_API_KEY: "",
   COOKIE_DOMAIN: "localhost",
   CORS_ORIGIN: webOrigin,
+  DOMAIN_REGISTRANT: JSON.stringify(domainRegistrant),
   E2E: "true",
-  FEATURE_FLAGS_ON: "campaign-sequence,send-from-huglead",
+  FEATURE_FLAGS_ON: "campaign-sequence,mailboxes,send-from-huglead",
   GOOGLE_OAUTH_CLIENT_ID: "e2e-google-client-id",
   GOOGLE_OAUTH_CLIENT_SECRET: "e2e-google-client-secret",
+  INBOXKIT_API_KEY: inboxkitApiKey,
+  INBOXKIT_BASE_URL: `${fakeInboxkitOrigin}/v1/api`,
+  INBOXKIT_EVENTS_SECRET: "e2e-inboxkit-events-secret",
+  INBOXKIT_WORKSPACE_ID: inboxkitWorkspaceId,
   LICENSE_KEY: "",
   MCP_BASE_URL: "",
   OPENROUTER_API_KEY: "",
@@ -91,8 +112,12 @@ function assertNoUnknownApiVars(): void {
   }
 }
 
+function shellQuoted(text: string): string {
+  return `'${text.replaceAll("'", "'\\''")}'`;
+}
+
 function varFlags(vars: Readonly<Record<string, string>>): string[] {
-  return Object.entries(vars).map(([key, value]) => `--var ${key}:${value}`);
+  return Object.entries(vars).map(([key, value]) => `--var ${shellQuoted(`${key}:${value}`)}`);
 }
 
 function wranglerDev(workspace: string): string {
@@ -123,6 +148,13 @@ const fakeAdaptlyPostCommand = [
   `--webhook-url ${apiBaseUrl}/api/webhooks/adaptlypost`,
 ].join(" ");
 
+const fakeInboxkitCommand = [
+  "cd ../api && node --import tsx tests/helpers/fake-inboxkit-server.ts",
+  `--port ${fakeInboxkitPort}`,
+  `--api-key ${inboxkitApiKey}`,
+  `--workspace-id ${inboxkitWorkspaceId}`,
+].join(" ");
+
 const fakeUnipileCommand = [
   "cd ../api && node --import tsx tests/helpers/fake-unipile-server.ts",
   `--port ${fakeUnipilePort}`,
@@ -151,6 +183,12 @@ export function webServers(): WebServers {
     {
       command: fakeAdaptlyPostCommand,
       url: `${fakeAdaptlyPostOrigin}/ready`,
+      reuseExistingServer: false,
+      timeout: time.ONE_MINUTE,
+    },
+    {
+      command: fakeInboxkitCommand,
+      url: `${fakeInboxkitOrigin}/ready`,
       reuseExistingServer: false,
       timeout: time.ONE_MINUTE,
     },

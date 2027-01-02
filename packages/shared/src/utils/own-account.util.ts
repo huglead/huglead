@@ -9,6 +9,8 @@ export const LINKEDIN_HOST = "linkedin.com";
 const LINKEDIN_PATH = /^\/(company|in)\/([^/]+)/i;
 const LINKEDIN_MEMBER_ID = /^AC[ow]AA/;
 const WEB_PROTOCOLS: ReadonlySet<string> = new Set(["http:", "https:"]);
+const NATIONAL_MAILBOX_HOST =
+  /(?:^|\.)(?:aol|fastmail|gmx|hotmail|icloud|live|outlook|protonmail|yahoo|yandex|zohomail)\.(?:(?:co|com|ne)\.)?[a-z]{2}$/;
 const X_HOSTS: ReadonlySet<string> = new Set(["x.com", "twitter.com", "mobile.twitter.com"]);
 const X_HANDLE = /^\w{1,15}$/;
 const PRIVATE_HOST_END = /\.(?:internal|local)$/;
@@ -95,7 +97,9 @@ export function isProfileHost(host: string): boolean {
 }
 
 export function isMailboxHost(host: string): boolean {
-  return [...mailboxHosts].some((known) => isOnDomain(host, known));
+  return (
+    NATIONAL_MAILBOX_HOST.test(host) || [...mailboxHosts].some((known) => isOnDomain(host, known))
+  );
 }
 
 export function companyAddress(text: string): CompanyAddress | null {

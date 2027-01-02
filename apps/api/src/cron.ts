@@ -9,6 +9,8 @@ import {
 } from "./engine/content-posts/unconfirmed-posts.js";
 import { enqueueDigests } from "./engine/digest.js";
 import { checkMonitors, dispatchDueQueries } from "./engine/dispatcher.js";
+import { checkDomainOrders } from "./engine/domains/check-orders.js";
+import { tellAboutChecks } from "./engine/domains/company-check.js";
 import { sendLeadsWithoutFacts } from "./engine/leads-without-facts.js";
 import { planMissingEvents } from "./engine/missing-events.js";
 import { deleteDiscardedPosts, deleteOldNews } from "./engine/news/cleanup.js";
@@ -93,6 +95,14 @@ const cronJobs: Record<string, CronJob[]> = {
     {
       name: "sending-missed-events",
       run: () => askForMissedEvents(),
+    },
+    {
+      name: "domain-orders",
+      run: () => checkDomainOrders(),
+    },
+    {
+      name: "domain-company-checks",
+      run: () => tellAboutChecks(),
     },
     {
       name: "engine-sequences",

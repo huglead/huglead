@@ -1,9 +1,8 @@
 import { httpStatus } from "@huglead/shared/constants";
-import { createServer } from "node:http";
-import { buffer } from "node:stream/consumers";
 import { parseArgs } from "node:util";
 import * as z from "zod";
 import { FakeUnipile, type UnipileEvent } from "./fake-unipile.js";
+import { serveFake } from "./serve-fake.js";
 
 const OptionsSchema = z.object({
   "api-key": z.string().min(1),
@@ -183,25 +182,8 @@ unipile.app.post("/linkedin/next/refused", (c) => {
   return c.body(null, httpStatus.NO_CONTENT);
 });
 
-createServer((incoming, outgoing) => {
-  const answer = async () => {
-    const { method = "GET", url = "/" } = incoming;
-    const body = await buffer(incoming);
-    const response = await unipile.app.fetch(
-      new Request(new URL(url, origin), {
-        method,
-        headers: Object.entries(incoming.headers).map(([name, value]) => [name, String(value)]),
-        body: body.length === 0 ? undefined : new Uint8Array(body),
-      }),
-    );
-
-    outgoing.writeHead(response.status, Object.fromEntries(response.headers));
-    outgoing.end(new Uint8Array(await response.arrayBuffer()));
-    await Promise.all(unipile.replays.splice(0).map(deliver));
-  };
-
-  answer().catch((err: unknown) => {
-    console.error(err);
-    outgoing.destroy();
-  });
-}).listen(port);
+serveFake({
+  afterAnswer: async () => Promise.all(unipile.replays.splice(0).map(deliver)),
+  app: unipile.app,
+  port,
+});

@@ -39,6 +39,8 @@ export type {
   UpdateContentPostBody,
   UpdateContentVersionBody,
 } from "./content.validator.js";
+export { BuyDomainBodySchema, DomainSearchQuerySchema } from "./domain.validator.js";
+export type { BuyDomainBody, DomainSearchQuery } from "./domain.validator.js";
 export { FILENAME_MAX_LENGTH, filenameSchema } from "./filename.validator.js";
 export { EditLeadContactBodySchema, leadContactSchemas } from "./lead-contact.validator.js";
 export type { EditLeadContactBody } from "./lead-contact.validator.js";

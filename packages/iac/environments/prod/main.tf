@@ -55,7 +55,11 @@ locals {
     APIFY_TOKEN                 = var.apify_token
     BETTER_AUTH_SECRET          = random_bytes.better_auth_secret.base64
     CONTEXT_DEV_API_KEY         = var.context_dev_api_key
+    DOMAIN_REGISTRANT           = var.domain_registrant == null ? "" : jsonencode(var.domain_registrant)
     GOOGLE_OAUTH_CLIENT_SECRET  = var.google_oauth_client_secret
+    INBOXKIT_API_KEY            = var.inboxkit_api_key
+    INBOXKIT_EVENTS_SECRET      = var.inboxkit_events_secret
+    INBOXKIT_WORKSPACE_ID       = var.inboxkit_workspace_id
     OPENROUTER_API_KEY          = var.openrouter_api_key
     PADDLE_API_KEY              = var.paddle_api_key
     PADDLE_WEBHOOK_SECRET       = var.paddle_webhook_secret

@@ -6,18 +6,22 @@ import { opensWithoutPlan } from "../../src/lib/unpaid-access";
 const slug = fc.stringMatching(/^[a-z0-9]+(?:-[a-z0-9]+){0,2}$/u);
 const viewerRole = fc.constantFrom("owner", "admin", "member");
 const segments = fc.array(
-  fc.oneof(fc.constantFrom("mcp", "settings", "billing", "members", "sending"), fc.webSegment()),
+  fc.oneof(
+    fc.constantFrom("mcp", "settings", "billing", "members", "sending", "domains"),
+    fc.webSegment(),
+  ),
   { maxLength: 3 },
 );
 
 describe("opensWithoutPlan", () => {
-  it("opens MCP and the sending accounts to everyone, and Leads and the organization settings to the owner alone", () => {
+  it("opens MCP, the sending accounts and the domains to everyone, and Leads and the organization settings to the owner alone", () => {
     fc.assert(
       fc.property(slug, viewerRole, (own, role) => {
         const organization = { slug: own, viewerRole: role };
 
         expect(opensWithoutPlan(routes.organizationMcp(own), organization)).toBe(true);
         expect(opensWithoutPlan(routes.organizationSending(own), organization)).toBe(true);
+        expect(opensWithoutPlan(routes.organizationDomains(own), organization)).toBe(true);
         expect(opensWithoutPlan(routes.organizationHome(own), organization)).toBe(role === "owner");
         expect(opensWithoutPlan(routes.organizationSettings(own), organization)).toBe(
           role === "owner",
@@ -36,6 +40,7 @@ describe("opensWithoutPlan", () => {
             `/${own}/settings`,
             `/${own}/settings/mcp`,
             `/${own}/settings/sending`,
+            `/${own}/settings/domains`,
           ].includes(pathname),
         );
 

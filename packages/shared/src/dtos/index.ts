@@ -73,6 +73,23 @@ export type {
   NewsResponse,
   NewsStoryDto,
 } from "./content.dto.js";
+export {
+  DomainBoughtResponseSchema,
+  DomainSearchResponseSchema,
+  DomainsResponseSchema,
+} from "./domain.dto.js";
+export type {
+  CompanyStanding,
+  DomainBoughtResponse,
+  DomainDto,
+  DomainPurchase,
+  DomainSearchDto,
+  DomainSearchResponse,
+  DomainState,
+  DomainsDto,
+  DomainsOnDto,
+  DomainsResponse,
+} from "./domain.dto.js";
 export { ErrorResponseSchema, toErrorResponseDto } from "./error-response.dto.js";
 export type { ErrorResponse } from "./error-response.dto.js";
 export { HealthResponseSchema, toHealthResponseDto } from "./health-response.dto.js";

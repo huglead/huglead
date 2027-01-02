@@ -3,6 +3,7 @@ import { AccountRepository } from "./account.repository.js";
 import { BillingAddressRepository } from "./billing-address.repository.js";
 import { CampaignSequenceRepository } from "./campaign-sequence.repository.js";
 import { CampaignRepository } from "./campaign.repository.js";
+import { CompanyCheckRepository } from "./company-check.repository.js";
 import { CompanyRepository } from "./company.repository.js";
 import { CompetitorEmployeeRepository } from "./competitor-employee.repository.js";
 import { ContentAccountRepository } from "./content-account.repository.js";
@@ -10,6 +11,7 @@ import { ContentOldPostRepository } from "./content-old-post.repository.js";
 import { ContentPostRepository } from "./content-post.repository.js";
 import { ContentSettingsRepository } from "./content-settings.repository.js";
 import { ContentVersionRepository } from "./content-version.repository.js";
+import { DomainRepository } from "./domain.repository.js";
 import { EngineAccessRepository } from "./engine-access.repository.js";
 import { LeadConnectionRepository } from "./lead-connection.repository.js";
 import { LeadEventRepository } from "./lead-event.repository.js";
@@ -51,12 +53,14 @@ export function createRepositories(client: Prisma.TransactionClient) {
     campaign: new CampaignRepository(client),
     campaignSequence: new CampaignSequenceRepository(client),
     company: new CompanyRepository(client),
+    companyCheck: new CompanyCheckRepository(client),
     competitorEmployee: new CompetitorEmployeeRepository(client),
     contentAccount: new ContentAccountRepository(client),
     contentOldPost: new ContentOldPostRepository(client),
     contentPost: new ContentPostRepository(client),
     contentSettings: new ContentSettingsRepository(client),
     contentVersion: new ContentVersionRepository(client),
+    domain: new DomainRepository(client),
     engineAccess: new EngineAccessRepository(client),
     lead: new LeadRepository(client),
     leadConnection: new LeadConnectionRepository(client),
@@ -112,6 +116,7 @@ export {
   type CampaignUpdate,
   type NewCampaign,
 } from "./campaign.repository.js";
+export { CompanyCheckRepository, type CompanyCheck } from "./company-check.repository.js";
 export {
   CompanyRepository,
   type BrandCheck,
@@ -165,6 +170,7 @@ export {
   type HeldContentVersion,
   type StartSendingInput,
 } from "./content-version.repository.js";
+export { DomainRepository, type Domain } from "./domain.repository.js";
 export { EngineAccessRepository, type ProductAccess } from "./engine-access.repository.js";
 export {
   LeadConnectionRepository,

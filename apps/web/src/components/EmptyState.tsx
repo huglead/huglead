@@ -33,7 +33,9 @@ export function EmptyState({
         {title}
       </Heading>
       {body === undefined ? null : (
-        <Text className="mt-1.5 max-w-104 text-row/5.25 text-balance text-fg-muted">{body}</Text>
+        <Text className="mt-1.5 max-w-104 text-row/5.25 text-balance wrap-anywhere text-fg-muted">
+          {body}
+        </Text>
       )}
 
       {action === undefined ? null : <div className="mt-5">{action}</div>}

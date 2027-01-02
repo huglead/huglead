@@ -64,6 +64,7 @@
     "license:issue-account": "tsx scripts/issue-account-license.ts",
     "license:keys": "tsx scripts/make-license-keys.ts",
     "lint": "bun lint --no-script",
+    "mailbox:support": "tsx --env-file=.env scripts/mailbox-support.ts",
     "person:remove": "tsx --env-file=.env scripts/remove-person.ts",
     "seed:leads": "tsx --env-file=.env scripts/seed-leads.ts",
     "test": "vitest run --coverage",

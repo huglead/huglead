@@ -292,3 +292,7 @@ export const ContentSendState = ContentSendStateSchema.enum;
 export const ContentFailureSchema = z.enum(["refused", "signed_out", "unavailable"]);
 export type ContentFailure = z.infer<typeof ContentFailureSchema>;
 export const ContentFailure = ContentFailureSchema.enum;
+
+export const DomainStatusSchema = z.enum(["ordering", "registering", "active", "stuck", "failed"]);
+export type DomainStatus = z.infer<typeof DomainStatusSchema>;
+export const DomainStatus = DomainStatusSchema.enum;

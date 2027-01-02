@@ -1,0 +1,15 @@
+model CompanyCheck {
+  organizationId String    @id
+  userId         String?
+  website        String
+  requestedAt    DateTime
+  supportToldAt  DateTime?
+  passedAt       DateTime?
+  personToldAt   DateTime?
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user         User?        @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([userId])
+  @@map("company_check")
+}

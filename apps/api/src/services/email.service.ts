@@ -1,6 +1,8 @@
 import {
   renderChangeEmailConfirmationEmail,
   renderChangeEmailVerificationEmail,
+  renderCompanyCheckPassedEmail,
+  renderCompanyCheckRequestEmail,
   renderEmailChangedEmail,
   renderEmailVerificationEmail,
   renderMagicLinkEmail,
@@ -8,6 +10,8 @@ import {
   renderOrganizationInviteEmail,
   renderPasswordChangedEmail,
   renderPasswordResetEmail,
+  type RenderCompanyCheckPassedParams,
+  type RenderCompanyCheckRequestParams,
   type RenderedEmail,
   type RenderNewLeadsParams,
 } from "@huglead/emails";
@@ -44,6 +48,16 @@ export type SendNewLeadsParams = Omit<RenderNewLeadsParams, "appUrl" | "cdnUrl">
   idempotencyKey: string;
   toEmail: string;
 };
+
+export type SendCompanyCheckRequestParams = Omit<
+  RenderCompanyCheckRequestParams,
+  "appUrl" | "cdnUrl"
+> & { idempotencyKey: string };
+
+export type SendCompanyCheckPassedParams = Omit<
+  RenderCompanyCheckPassedParams,
+  "appUrl" | "cdnUrl"
+> & { idempotencyKey: string; toEmail: string };
 
 interface SendRenderedOptions {
   headers?: Record<string, string>;
@@ -280,6 +294,31 @@ export class EmailService {
         hideErrorDetail: true,
         idempotencyKey,
       },
+    );
+  }
+
+  public async sendCompanyCheckRequest({
+    idempotencyKey,
+    ...params
+  }: SendCompanyCheckRequestParams): Promise<void> {
+    await this.sendRendered(
+      "company check request",
+      emails.support,
+      () => renderCompanyCheckRequestEmail({ appUrl: env.APP_URL, cdnUrl: env.CDN_URL, ...params }),
+      { hideErrorDetail: true, idempotencyKey },
+    );
+  }
+
+  public async sendCompanyCheckPassed({
+    idempotencyKey,
+    toEmail,
+    ...params
+  }: SendCompanyCheckPassedParams): Promise<void> {
+    await this.sendRendered(
+      "company check passed",
+      toEmail,
+      () => renderCompanyCheckPassedEmail({ appUrl: env.APP_URL, cdnUrl: env.CDN_URL, ...params }),
+      { hideErrorDetail: true, idempotencyKey },
     );
   }
 

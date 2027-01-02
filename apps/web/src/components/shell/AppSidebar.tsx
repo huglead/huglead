@@ -5,6 +5,7 @@ import type { OrganizationDto } from "@huglead/shared/dtos";
 import { cn } from "@huglead/ui";
 import type { Ref } from "react";
 import { useDraftCount } from "../../hooks/useDraftCount";
+import { useIsDomainsOffered } from "../../hooks/useIsDomainsOffered";
 import { useIsSendingOffered } from "../../hooks/useIsSendingOffered";
 import { useIsSequenceOffered } from "../../hooks/useIsSequenceOffered";
 import { SidebarAccount } from "./SidebarAccount";
@@ -36,9 +37,11 @@ export function AppSidebar({
 }: Readonly<AppSidebarProps>) {
   const popover = useSidebarPopover(mobileOpen, onNavigate);
   const draftCount = useDraftCount(activeOrganization);
+  const isDomainsOffered = useIsDomainsOffered(activeOrganization);
   const isSendingOffered = useIsSendingOffered(activeOrganization);
   const isSequenceOffered = useIsSequenceOffered(activeOrganization.id);
   const { areaRef, footerRef, hasFooterRoom, listRef } = useSidebarList(mobileOpen, {
+    isDomainsOffered,
     isSendingOffered,
     isSequenceOffered,
   });
@@ -103,6 +106,7 @@ export function AppSidebar({
             <SidebarNav
               activeOrganization={activeOrganization}
               draftCount={draftCount}
+              isDomainsOffered={isDomainsOffered}
               isSendingOffered={isSendingOffered}
               isSequenceOffered={isSequenceOffered}
               onNavigate={popover.handleNavigate}

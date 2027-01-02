@@ -13,9 +13,11 @@ model Organization {
 
   billingAddress  BillingAddress?
   campaigns       Campaign[]
+  companyCheck    CompanyCheck?
   contentAccounts ContentAccount[]
   contentPosts    ContentPost[]
   contentSettings ContentSettings?
+  domains         Domain[]
   invites         OrganizationInvite[]
   lastForUsers    User[]                    @relation("UserLastOrganization")
   leadConnections LeadConnection[]

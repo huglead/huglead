@@ -54,6 +54,15 @@ export function useUpdateProduct() {
       void queryClient.invalidateQueries({ queryKey: queryKeys.organizations(userId) });
     }
 
+    if (json.website !== undefined) {
+      for (const queryKey of [
+        queryKeys.organizationDomains(organizationId),
+        queryKeys.organizationDomainSuggestions(organizationId),
+      ]) {
+        void queryClient.invalidateQueries({ queryKey });
+      }
+    }
+
     return body.data;
   };
 

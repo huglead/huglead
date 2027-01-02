@@ -54,6 +54,7 @@ export const routes = {
   organizationCampaigns: (organizationSlug: string) => `/${organizationSlug}/settings/campaigns`,
   organizationCompetitors: (organizationSlug: string) =>
     `/${organizationSlug}/settings/competitors`,
+  organizationDomains: (organizationSlug: string) => `/${organizationSlug}/settings/domains`,
   organizationFreeContent: (organizationSlug: string) => `/${organizationSlug}/free-content`,
   organizationGoals: (organizationSlug: string) => `/${organizationSlug}/settings/goals`,
   organizationHome: (organizationSlug: string) => `/${organizationSlug}`,

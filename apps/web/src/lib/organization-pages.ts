@@ -1,5 +1,5 @@
 import { launchStage, routes } from "@huglead/shared/constants";
-import type { OrganizationDto, SendingDto, SequencesDto } from "@huglead/shared/dtos";
+import type { DomainsDto, OrganizationDto, SendingDto, SequencesDto } from "@huglead/shared/dtos";
 import { canManageOrganization } from "./organization-permissions";
 import { hasPathPrefix } from "./path-prefix";
 
@@ -7,6 +7,7 @@ type OrganizationPlanFacts = Pick<OrganizationDto, "accessState" | "onboardingRe
 
 type OrganizationViewer = OrganizationPlanFacts &
   Pick<OrganizationDto, "viewerRole"> & {
+    isDomainsOffered?: boolean;
     isSendingOffered?: boolean;
     isSequenceOffered?: boolean;
   };
@@ -16,6 +17,7 @@ export type OrganizationPageId =
   | "billing"
   | "campaigns"
   | "competitors"
+  | "domains"
   | "freeContent"
   | "goals"
   | "keywords"
@@ -64,6 +66,17 @@ export function offersSending(
   }
 
   return sending?.status === "on" && sending.accounts.some(({ id }) => id !== null);
+}
+
+export function offersDomains(
+  organization: OrganizationPlanFacts,
+  domains: DomainsDto | undefined,
+): boolean {
+  if (hasFullAccess(organization)) {
+    return domains !== undefined && domains.status !== "off";
+  }
+
+  return domains?.status === "on" && domains.domains.length > 0;
 }
 
 export function offersSequence(sequences: SequencesDto | undefined): boolean {
@@ -156,6 +169,12 @@ const pageGroups: ReadonlyArray<OrganizationPageGroup> = [
         href: routes.organizationSending,
         id: "sending",
         label: "Sending accounts",
+      },
+      {
+        canOpen: ({ isDomainsOffered = false }) => isDomainsOffered,
+        href: routes.organizationDomains,
+        id: "domains",
+        label: "Domains",
       },
       {
         canOpen: canOpenBilling,

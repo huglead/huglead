@@ -5,6 +5,8 @@ import type { NewLead, RenderedEmail, RenderNewLeadsParams } from "../src/index.
 import {
   renderChangeEmailConfirmationEmail,
   renderChangeEmailVerificationEmail,
+  renderCompanyCheckPassedEmail,
+  renderCompanyCheckRequestEmail,
   renderEmailChangedEmail,
   renderEmailVerificationEmail,
   renderMagicLinkEmail,
@@ -167,6 +169,46 @@ const TemplateCaseArb: fc.Arbitrary<TemplateCase> = fc.oneof(
       given: [params.appUrl, params.acceptUrl, params.role],
       typed: [params.organizationName, params.inviterName],
       subject: [params.organizationName],
+    })),
+  fc
+    .record({
+      appUrl: LinkArb,
+      cdnUrl: LinkArb,
+      loginEmail: StrangersTextArb,
+      organizationName: StrangersTextArb,
+      website: LinkArb,
+    })
+    .map((params) => ({
+      name: "company check request",
+      email: renderCompanyCheckRequestEmail(params),
+      benign: renderCompanyCheckRequestEmail({
+        ...params,
+        loginEmail: BENIGN,
+        organizationName: BENIGN,
+        website: BENIGN,
+      }),
+      appUrl: params.appUrl,
+      cdnUrl: params.cdnUrl,
+      given: [params.appUrl, "bun run --cwd apps/api mailbox:support"],
+      typed: [params.loginEmail, params.organizationName, params.website].map(onOneLine),
+      subject: [onOneLine(params.organizationName)],
+    })),
+  fc
+    .record({
+      appUrl: LinkArb,
+      cdnUrl: LinkArb,
+      domainsUrl: LinkArb,
+      organizationName: TypedArb,
+    })
+    .map((params) => ({
+      name: "company check passed",
+      email: renderCompanyCheckPassedEmail(params),
+      benign: renderCompanyCheckPassedEmail({ ...params, organizationName: BENIGN }),
+      appUrl: params.appUrl,
+      cdnUrl: params.cdnUrl,
+      given: [params.appUrl, params.domainsUrl],
+      typed: [params.organizationName],
+      subject: [],
     })),
   fc
     .record({

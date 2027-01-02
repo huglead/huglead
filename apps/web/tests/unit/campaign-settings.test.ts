@@ -241,6 +241,7 @@ describe("the sidebar", () => {
       createElement(SidebarNav, {
         activeOrganization: { ...ORGANIZATION, ...organization },
         draftCount: 0,
+        isDomainsOffered: false,
         isSendingOffered: false,
         isSequenceOffered: false,
         onNavigate: vi.fn(),

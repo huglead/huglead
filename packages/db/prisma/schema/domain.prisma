@@ -1,0 +1,29 @@
+model Domain {
+  id             String       @id @default(uuid())
+  organizationId String?
+  userId         String?
+  name           String
+  inboxkitId     String?      @unique
+  status         DomainStatus @default(ordering)
+  orderedAt      DateTime?
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  organization Organization? @relation(fields: [organizationId], references: [id], onDelete: SetNull)
+  user         User?         @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId])
+  @@index([userId])
+  @@index([status, id])
+  @@map("domain")
+}
+
+enum DomainStatus {
+  ordering
+  registering
+  active
+  stuck
+  failed
+
+  @@map("domain_status")
+}

@@ -62,6 +62,10 @@ export function personKeys({ email, id }: { email: string; id: string }): Person
   return { email: `email:${emailKey(email)}`, user: `user:${id}` };
 }
 
+export function isPublicEnding(host: string): boolean {
+  return SECOND_LEVEL.test(host) || SHARED_HOSTS.has(host);
+}
+
 export function websiteKey(website: string): string | null {
   const host = hostWithoutWww(new URL(website)).replace(/\.$/, "");
 
@@ -76,9 +80,7 @@ export function websiteKey(website: string): string | null {
   const labels = host.split(".");
   const lastTwo = labels.slice(-2).join(".");
 
-  return SECOND_LEVEL.test(lastTwo) || SHARED_HOSTS.has(lastTwo)
-    ? labels.slice(-3).join(".")
-    : lastTwo;
+  return isPublicEnding(lastTwo) ? labels.slice(-3).join(".") : lastTwo;
 }
 
 export function networkKey(ipAddress: string): string {

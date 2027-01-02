@@ -7,8 +7,9 @@ import { cn } from "../utils.js";
 import { Field, FieldError, Label, labelStyles, RequiredMark } from "./Field.js";
 
 export interface RadioCardOption {
-  description: string;
+  description?: string;
   label: string;
+  meta?: string;
   value: string;
 }
 
@@ -16,6 +17,7 @@ export interface RadioCardsProps {
   className?: string;
   error?: string;
   errorAction?: ReactNode;
+  hideLabel?: boolean;
   label: ReactNode;
   onValueChange: (value: string) => void;
   options: readonly RadioCardOption[];
@@ -25,10 +27,23 @@ export interface RadioCardsProps {
   value: string;
 }
 
+function describedBy(
+  optionId: string,
+  { description, meta }: Readonly<RadioCardOption>,
+): string | undefined {
+  const ids = [
+    description === undefined ? null : `${optionId}-description`,
+    meta === undefined ? null : `${optionId}-meta`,
+  ].filter((id) => id !== null);
+
+  return ids.length === 0 ? undefined : ids.join(" ");
+}
+
 export function RadioCards({
   className,
   error,
   errorAction,
+  hideLabel = false,
   label,
   onValueChange,
   options,
@@ -42,7 +57,10 @@ export function RadioCards({
 
   return (
     <Field invalid={error !== undefined}>
-      <div className="flex items-center justify-between gap-3" data-group-label="">
+      <div
+        className={cn("flex items-center justify-between gap-3", hideLabel ? "sr-only" : "")}
+        data-group-label=""
+      >
         <div className={labelStyles}>
           <Label nativeLabel={false} render={<span />}>
             {label}
@@ -59,11 +77,12 @@ export function RadioCards({
       >
         {options.map((option) => (
           <Radio.Root
-            aria-describedby={`${id}-${option.value}-description`}
+            aria-describedby={describedBy(`${id}-${option.value}`, option)}
             aria-labelledby={`${id}-${option.value}-label`}
             className={cn(
               "group/radio flex cursor-pointer items-start gap-2.75 rounded-control bg-bg-control",
-              "px-3.5 py-3 ring ring-border-strong hover:ring-control-line",
+              "px-3.5 ring ring-border-strong hover:ring-control-line",
+              option.description === undefined ? "py-3.25" : "py-3",
               "transition-[background-color,box-shadow] duration-150 ease-quick",
               "data-checked:bg-accent-wash data-checked:ring-[1.5px] data-checked:ring-accent",
               "data-invalid:ring-danger",
@@ -84,20 +103,30 @@ export function RadioCards({
             >
               <span className="size-1.75 rounded-full bg-accent-fg not-group-data-checked/radio:hidden" />
             </span>
-            <span className="flex min-w-0 flex-col gap-0.5">
+            <span className="flex min-w-0 flex-1 flex-col gap-0.5">
               <span
-                className="text-sm/5 font-medium text-fg group-data-disabled/radio:text-fg-muted"
+                className={cn(
+                  "text-sm/5 font-medium wrap-anywhere text-fg",
+                  "group-data-disabled/radio:text-fg-muted",
+                )}
                 id={`${id}-${option.value}-label`}
               >
                 {option.label}
               </span>
-              <span
-                className="text-dense/4.5 text-fg-muted"
-                id={`${id}-${option.value}-description`}
-              >
-                {option.description}
-              </span>
+              {option.description === undefined ? null : (
+                <span
+                  className="text-dense/4.5 text-fg-muted"
+                  id={`${id}-${option.value}-description`}
+                >
+                  {option.description}
+                </span>
+              )}
             </span>
+            {option.meta === undefined ? null : (
+              <span className="shrink-0 text-sm/5 text-fg-muted" id={`${id}-${option.value}-meta`}>
+                {option.meta}
+              </span>
+            )}
           </Radio.Root>
         ))}
       </RadioGroup>

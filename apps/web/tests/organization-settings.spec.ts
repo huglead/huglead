@@ -56,7 +56,7 @@ import { uniqueSlug } from "./support/unique";
 const MAIN_CAMPAIGN = "Main campaign";
 const LAST_PAGE =
   launchStage === "beta"
-    ? { href: routes.organizationSending, label: "Sending accounts" }
+    ? { href: routes.organizationDomains, label: "Domains" }
     : { href: routes.organizationBilling, label: "Billing" };
 
 async function createOrganization(
@@ -177,6 +177,7 @@ test.describe("Organization settings page (authenticated)", () => {
           "Members",
           "MCP",
           "Sending accounts",
+          "Domains",
           ...(launchStage === "beta" ? [] : ["Billing"]),
         ]);
       });
@@ -1158,6 +1159,7 @@ test.describe("Organization settings page (member)", () => {
           "Members",
           "MCP",
           "Sending accounts",
+          "Domains",
         ]);
         await openCampaign(page, MAIN_CAMPAIGN);
         await sidebarLink(page, "Targeting").click();

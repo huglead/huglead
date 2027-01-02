@@ -165,6 +165,44 @@ variable "unipile_webhook_secret" {
   default     = ""
 }
 
+variable "inboxkit_api_key" {
+  type        = string
+  description = "Optional InboxKit API key, deployed as a Worker secret. Without it, the other two InboxKit values and domain_registrant, nobody can buy a domain or a mailbox. Create it in the InboxKit dashboard under Settings > API & MCP, for an account whose wallet has money: every domain is paid from it, up to $20 each and ten a day."
+  sensitive   = true
+  default     = ""
+}
+
+variable "inboxkit_workspace_id" {
+  type        = string
+  description = "Optional id of the InboxKit workspace that holds every domain and mailbox of this installation, deployed as a Worker secret. It is the uid of a workspace in the answer of InboxKit's POST /v1/api/workspaces/list."
+  sensitive   = true
+  default     = ""
+}
+
+variable "inboxkit_events_secret" {
+  type        = string
+  description = "Optional signing secret of InboxKit's real-time email events, deployed as a Worker secret. It starts with whsec_ and comes from the endpoint \"Get the email events signing secret\" in InboxKit's docs."
+  sensitive   = true
+  default     = ""
+}
+
+variable "domain_registrant" {
+  type = object({
+    first_name    = string
+    last_name     = string
+    email         = string
+    phone         = string
+    address_line1 = string
+    city          = string
+    state         = string
+    country       = string
+    postal_code   = string
+  })
+  description = "Optional legal owner of every domain that is bought, deployed as a Worker secret. Use the real contact details of whoever runs this installation: the registry can take a domain back when they are wrong, and sends its confirmation to this email address. The phone starts with + and the country code, and the country is its two-letter code."
+  sensitive   = true
+  default     = null
+}
+
 variable "adaptlypost_api_key" {
   type        = string
   description = "Optional AdaptlyPost API key with the Admin role, deployed as a Worker secret. Empty keeps Social posts from connecting accounts. It reaches every account in its workspace, so create it in one that holds only this installation's accounts and doesn't require approval of posts. Drafts of earlier tries stay there until the post is discarded. One that a person publishes by hand before Huglead's post goes out counts as the post; a later one is a second post."

@@ -13,7 +13,7 @@ const ON = "on";
 const OFF = "off";
 const UNKNOWN = "unknown";
 
-export type FeatureFlag = "campaign-sequence" | "send-from-huglead";
+export type FeatureFlag = "campaign-sequence" | "mailboxes" | "send-from-huglead";
 
 const FlagsAnswerSchema = z.object({
   errorsWhileComputingFlags: z.boolean().default(false),
@@ -116,4 +116,8 @@ export async function isSequenceOnOrThrow(userId: string): Promise<boolean> {
     (await isFeatureOnOrThrow("campaign-sequence", userId)) &&
     isFeatureOnOrThrow("send-from-huglead", userId)
   );
+}
+
+export async function areMailboxesOn(userId: string): Promise<boolean> {
+  return (await isFeatureOn("mailboxes", userId)) && isFeatureOn("send-from-huglead", userId);
 }

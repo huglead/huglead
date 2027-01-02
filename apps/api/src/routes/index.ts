@@ -177,6 +177,22 @@ export {
   organizationContentVersionWriteRoute,
 } from "./organization-content-version-write.route.js";
 export {
+  organizationDomainBuyHandler,
+  organizationDomainBuyRoute,
+} from "./organization-domain-buy.route.js";
+export {
+  organizationDomainCompanyCheckHandler,
+  organizationDomainCompanyCheckRoute,
+} from "./organization-domain-company-check.route.js";
+export {
+  organizationDomainSearchHandler,
+  organizationDomainSearchRoute,
+} from "./organization-domain-search.route.js";
+export {
+  organizationDomainsGetHandler,
+  organizationDomainsGetRoute,
+} from "./organization-domains-get.route.js";
+export {
   organizationInvitesCreateHandler,
   organizationInvitesCreateRoute,
 } from "./organization-invites-create.route.js";

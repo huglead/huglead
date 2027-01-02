@@ -6,6 +6,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vites
 import { addCampaign, createProduct } from "../helpers/campaign-product.js";
 import { settleBackgroundWork } from "../helpers/cloudflare-workers.js";
 import { seedPost } from "../helpers/content-posts.js";
+import { serveInboxkit } from "../helpers/domains.js";
 import {
   documentedRoutes,
   requestFor,
@@ -54,6 +55,7 @@ const possibleBodies: Readonly<Record<string, object>> = {
   "POST /api/organizations/{organizationId}/content/posts/{postId}/schedule": {
     scheduledAt: new Date(Date.now() + time.ONE_DAY).toISOString(),
   },
+  "POST /api/organizations/{organizationId}/domains": { name: "getacme.com" },
 };
 
 const organizationRoutes = [...documentedRoutes(app)]
@@ -222,6 +224,7 @@ async function stored({ organizationId }: TargetIds) {
     where: { id: organizationId },
     include: {
       billingAddress: true,
+      companyCheck: true,
       campaigns: {
         include: { sequence: true, sequenceChanges: true },
         orderBy: { id: "asc" },
@@ -229,6 +232,7 @@ async function stored({ organizationId }: TargetIds) {
       contentAccounts: true,
       contentPosts: { include: { versions: true } },
       contentSettings: true,
+      domains: true,
       invites: true,
       leadEvents: true,
       leadMessages: true,
@@ -246,6 +250,7 @@ const FORBIDDEN = { message: errors.FORBIDDEN, status: httpStatus.FORBIDDEN };
 
 beforeEach(() => {
   setUpSending();
+  serveInboxkit();
   env.FEATURE_FLAGS_ON = [...env.FEATURE_FLAGS_ON, "campaign-sequence"];
 });
 

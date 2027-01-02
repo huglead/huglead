@@ -1,6 +1,7 @@
 import type { OrganizationRole } from "@huglead/db";
 
 const leastRoles = {
+  buyDomain: "admin",
   changeMessages: "admin",
   changeProduct: "admin",
   changeSequence: "admin",
