@@ -170,6 +170,7 @@ jobs:
 
       - name: Read the landing page's star count
         continue-on-error: true
+        timeout-minutes: 2
         run: bash scripts/seed-star-count.sh remote
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}

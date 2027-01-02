@@ -2,6 +2,7 @@ import type { KVNamespace } from "@cloudflare/workers-types";
 import { GITHUB_REPOSITORY, time } from "@huglead/shared/constants";
 import * as z from "zod";
 import { serverEnv } from "../env/server";
+import { reportError } from "./error-reporting";
 import { workerEnv } from "./worker-env";
 
 const REPOSITORY_API_URL = `https://api.github.com/repos/${GITHUB_REPOSITORY}`;
@@ -18,56 +19,42 @@ const compactNumber = new Intl.NumberFormat("en-US", {
   roundingMode: "trunc",
 });
 
-class StarCountUnavailableError extends Error {
-  public override readonly name = "StarCountUnavailableError";
-}
-
-async function requestRepository(): Promise<unknown> {
-  let response: Response;
-
+async function requestStarCount(): Promise<number | null> {
   try {
-    response = await fetch(REPOSITORY_API_URL, {
+    const response = await fetch(REPOSITORY_API_URL, {
       headers: { Accept: "application/vnd.github+json", "User-Agent": "huglead-web" },
       signal: AbortSignal.timeout(time.FIVE_SECONDS),
     });
+    const repository = repositorySchema.safeParse(response.ok ? await response.json() : null);
 
-    if (response.ok) {
-      return await response.json();
+    if (repository.success) {
+      return repository.data.stargazers_count;
     }
+
+    console.warn(`No star count from GitHub, which answered ${response.status}`);
   } catch (err) {
-    throw new StarCountUnavailableError("GitHub did not answer", { cause: err });
+    console.warn("No star count from GitHub, which did not answer", err);
   }
 
-  throw new StarCountUnavailableError(`GitHub answered ${response.status}`);
+  return null;
 }
 
-async function fetchStarCount(): Promise<number> {
-  const repository = repositorySchema.safeParse(await requestRepository());
-
-  if (!repository.success) {
-    throw new StarCountUnavailableError("GitHub answered without a star count");
-  }
-
-  return repository.data.stargazers_count;
-}
-
-async function refreshStarCount(
-  store: KVNamespace,
-  lastGood: number | null,
-): Promise<number | null> {
+async function readStoredCount(store: KVNamespace): Promise<StoredCount | undefined> {
   try {
-    const count = await fetchStarCount();
-    const stored: StoredCount = { checkedAt: Date.now(), count };
-    await store.put(STORE_KEY, JSON.stringify(stored));
-
-    return count;
+    return storedCountSchema.safeParse(await store.get(STORE_KEY, "json")).data;
   } catch (err) {
-    if (err instanceof StarCountUnavailableError) {
-      console.warn(`The star count was not refreshed: ${err.message}`);
-      return lastGood;
-    }
+    reportError(err, { extra: { storeKey: STORE_KEY } });
+    return undefined;
+  }
+}
 
-    throw err;
+async function storeCount(store: KVNamespace, count: number): Promise<void> {
+  const stored: StoredCount = { checkedAt: Date.now(), count };
+
+  try {
+    await store.put(STORE_KEY, JSON.stringify(stored));
+  } catch (err) {
+    reportError(err, { extra: { storeKey: STORE_KEY } });
   }
 }
 
@@ -78,11 +65,21 @@ export async function loadStarCount(): Promise<number | null> {
     return serverEnv.STAR_COUNT ?? null;
   }
 
-  const stored = storedCountSchema.safeParse(await store.get(STORE_KEY, "json")).data;
+  const stored = await readStoredCount(store);
 
-  return stored !== undefined && Date.now() - stored.checkedAt < time.ONE_DAY
-    ? stored.count
-    : refreshStarCount(store, stored?.count ?? null);
+  if (stored !== undefined && Date.now() - stored.checkedAt < time.ONE_DAY) {
+    return stored.count;
+  }
+
+  const count = await requestStarCount();
+
+  if (count === null) {
+    return stored?.count ?? null;
+  }
+
+  await storeCount(store, count);
+
+  return count;
 }
 
 export function formatStarCount(count: number): string {
