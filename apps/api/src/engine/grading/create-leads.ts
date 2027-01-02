@@ -10,8 +10,15 @@ import { unlessLicensedAccount } from "../../lib/account-license.js";
 import { engineConstants } from "../constants.js";
 import { enqueueAll } from "../enqueue.js";
 import { accountLeadLimit } from "../lead-limit.js";
-import { authorProfileUrlOf, personKey, removedAuthorsOf, removePerson } from "../person.js";
+import {
+  authorProfileUrlOf,
+  isRedditPerson,
+  personKey,
+  removedAuthorsOf,
+  removePerson,
+} from "../person.js";
 import { isUnderEmployeePost } from "../sources/engagement.js";
+import { takeBackThrowaway } from "../targeting/hidden-leads.js";
 import { inTurnOf, leadsByPost, postKeyOf } from "./copied-posts.js";
 import { countLead } from "./count-lead.js";
 import { canHaveOtherKey, knownPersonKey } from "./known-lead.js";
@@ -121,9 +128,8 @@ async function takeHiddenMeanwhile(
   graded: readonly GradedLead[],
   { campaignId }: MakeLeadsInput,
 ): Promise<GradedLead[]> {
-  const [best] = graded
-    .filter(({ isCopy }) => !isCopy)
-    .toSorted((left, right) => right.grade.score - left.grade.score);
+  const own = graded.filter(({ isCopy }) => !isCopy);
+  const [best] = own.toSorted((left, right) => right.grade.score - left.grade.score);
 
   if (best === undefined) {
     return [];
@@ -132,7 +138,15 @@ async function takeHiddenMeanwhile(
   const { grade, leadId } = best;
   const place = { campaignId, topScore: grade.score, topSignalId: grade.signalId };
 
-  return (await repositories.lead.moveToCampaign(leadId, place)) ? [best] : [];
+  const isTaken =
+    (await repositories.lead.moveToCampaign(leadId, place)) ||
+    (isRedditPerson(personKey(grade.signal)) &&
+      (await takeBackThrowaway(leadId, {
+        campaignId,
+        gradeIds: own.map(({ grade: { id } }) => id),
+      })));
+
+  return isTaken ? [best] : [];
 }
 
 function postsToCount(graded: readonly GradedLead[]): GradedLead[] {

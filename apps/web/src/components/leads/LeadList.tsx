@@ -168,8 +168,8 @@ export function LeadList({
             <>
               {status === "hidden" ? (
                 <Text className="px-4 py-3 text-fg-soft md:px-5">
-                  These leads work at your company or a competitor, or don&apos;t match your
-                  targeting.
+                  These leads work at your company or a competitor, don&apos;t match your targeting,
+                  or have a throwaway or suspended Reddit account.
                 </Text>
               ) : null}
               <LeadListPanel dimmed={updating} sorting={{ onSort: onShow, order: view }}>

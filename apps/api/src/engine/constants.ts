@@ -217,6 +217,7 @@ export const engineConstants = {
   productReplansPerTick: 2,
   staleLeadKeysPerTick: 500,
   liftedLimitsPerTick: 20,
+  throwawayAccounts: { karmaBelow: 10, maxAgeAtPostMs: time.THIRTY_DAYS },
   stuckLeads: { leadsPerTick: 20, minWaitMs: time.ONE_HOUR },
   withoutFacts: { leadsPerTick: 10, minAgeMs: time.ONE_HOUR, retryAfterMs: 6 * time.ONE_HOUR },
   digestLeadCount: 3,

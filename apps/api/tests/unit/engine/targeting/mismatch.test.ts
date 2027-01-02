@@ -242,6 +242,7 @@ describe("isFitting", () => {
             account: null,
             company,
             employer: { ...UNKNOWN, ...employer },
+            isThrowaway: false,
             person: null,
           };
           const exclusions = [...words, "Orbit Labs, Inc.", "https://orbit.example"];

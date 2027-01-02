@@ -9,6 +9,7 @@ import {
 import { time } from "@huglead/shared/constants";
 import { claimOnce, releaseClaim } from "../../lib/claims.js";
 import { engineConstants } from "../constants.js";
+import { ownSignals } from "../grading/copied-posts.js";
 import {
   isCompanyKey,
   isReadableLinkedIn,
@@ -22,6 +23,7 @@ import { copyLogo, copyPhoto } from "../pictures.js";
 import { currentUnpaidRun } from "../preview/unpaid-run.js";
 import { isSameCompanyName } from "../targeting/company-name.js";
 import { queueRechecks } from "../targeting/recheck.js";
+import { accountAfterRead, hasLittleKarma, isReadTooEarly } from "../targeting/throwaway.js";
 import { usageRecorder } from "../usage.js";
 import { resolvedBio, shortLinkResolver } from "./bio.js";
 import {
@@ -220,6 +222,7 @@ async function savePerson(
   const employer = await lookedUpEmployerOf(found, current);
 
   const person = await repositories.person.upsert(profileUrl, {
+    ...accountAfterRead(found, current),
     ...addressesOf(profileUrl, found),
     ...check,
     ...(employer ?? employerWithoutLookup(lead, current, known.company)),
@@ -242,10 +245,10 @@ export async function storePerson(
   const { answer } = lookup;
   const { previewTimeoutMs, timeoutMs: usualTimeoutMs } = engineConstants.pictures;
   const timeoutMs = currentUnpaidRun() === undefined ? usualTimeoutMs : previewTimeoutMs;
-  const { avatarUrl, companyLogoUrl, headline } =
-    typeof answer === "string" ? NOTHING_FOUND : answer;
+  const found = typeof answer === "string" ? NOTHING_FOUND : answer;
+  const { avatarUrl, companyLogoUrl, headline } = found;
   const { topSignal } = lead;
-  await queueRechecks({ profileUrl }, { readerId: lead.id });
+  await queueRechecks({ profileUrl }, { found, readerId: lead.id });
   const { isNew, person } = await savePerson(lead, profileUrl, {
     ...lookup,
     headline: await resolvedBio(
@@ -285,6 +288,15 @@ export async function linkKnown(lead: LeadWithContext, profileUrl: string): Prom
   }
 }
 
+async function mustBeReadAgain(lead: LeadWithContext, person: Person): Promise<boolean> {
+  if (!hasLittleKarma(person)) {
+    return false;
+  }
+
+  const linked = await repositories.signalGrade.listByLeadIds([lead.id]);
+  return isReadTooEarly(person, ownSignals(lead, linked));
+}
+
 async function linkIfFresh(
   lead: LeadWithContext,
   profileUrl: string,
@@ -293,7 +305,7 @@ async function linkIfFresh(
   const stored = await repositories.person.findByProfileUrl(profileUrl);
   const isKept = keepsProfile && stored !== null && stored.enrichedAt !== null;
 
-  if (!isKept && !isFresh(stored)) {
+  if ((!isKept && !isFresh(stored)) || (await mustBeReadAgain(lead, stored))) {
     return false;
   }
 

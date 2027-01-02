@@ -15,9 +15,11 @@ import {
 } from "../enrichment/company.js";
 import type { EngineMessageOf } from "../messages.js";
 import { isExcluded, isExcludedEmployer, isExcludedHeadline, namesEmployer } from "./exclusions.js";
+import { accountAfterRead, isThrowaway, type PostAuthor, type RedditAccount } from "./throwaway.js";
 
-interface LeftOut {
+interface RecheckOptions {
   exceptId?: string;
+  found?: RedditAccount;
   readerId?: string;
 }
 
@@ -60,17 +62,18 @@ export function newsFor(
 function recheckOf(
   lead: LeadToRecheck,
   company: Company | undefined,
+  author: PostAuthor = lead,
 ): Array<EngineMessageOf<"lead.recheck">> {
   const { news, words } = newsFor(lead, company, lead.exclusions);
 
-  return news.length + words.length === 0
+  return news.length + words.length === 0 && !isThrowaway(author)
     ? []
     : [{ type: "lead.recheck", leadId: lead.id, news, ...(words.length > 0 && { words }) }];
 }
 
 export async function queueRechecks(
   scope: RecheckScope,
-  { exceptId, readerId }: LeftOut = {},
+  { exceptId, found, readerId }: RecheckOptions = {},
 ): Promise<void> {
   const listed = await repositories.lead.listForRecheck(scope);
   const leads = listed.filter(
@@ -79,7 +82,12 @@ export async function queueRechecks(
   const companies = await companiesOf(leads);
 
   await enqueueAll(
-    leads.flatMap((lead) => recheckOf(lead, companies.get(lead.id))),
+    leads.flatMap((lead) => {
+      const { person: stored, topSignal } = lead;
+      const person = found === undefined ? stored : accountAfterRead(found, stored);
+
+      return recheckOf(lead, companies.get(lead.id), { person, topSignal });
+    }),
     ONCE_SAVED,
   );
 }
@@ -104,7 +112,7 @@ export async function queueRecheckSince(leadId: string, leftAt: Date): Promise<v
     };
 
     return isPersonNew || isCompanyNew || isAccountNew
-      ? recheckOf(before, isCompanyNew ? undefined : company)
+      ? recheckOf(before, isCompanyNew ? undefined : company, lead)
       : [];
   });
 

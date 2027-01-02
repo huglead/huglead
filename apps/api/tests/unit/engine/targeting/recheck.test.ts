@@ -30,6 +30,10 @@ const PERSON: NonNullable<JudgedLead["person"]> = {
   foundCompanyId: null,
   headline: null,
   location: null,
+  redditJoinedAt: null,
+  redditKarma: null,
+  redditKarmaReadAt: null,
+  redditSuspended: null,
   role: null,
 };
 

@@ -24,6 +24,7 @@ import { clearerLeadPanelEntry } from "./2026-12-31-clearer-lead-panel.js";
 import { competitorAudiencesEntry } from "./2026-12-31-competitor-audiences.js";
 import { competitorLogosEntry } from "./2026-12-31-competitor-logos.js";
 import { releaseSocialPostsEntry } from "./2026-12-31-release-social-posts.js";
+import { throwawayRedditAccountsEntry } from "./2027-01-02-throwaway-reddit-accounts.js";
 
 export interface ChangelogItem {
   id: string;
@@ -76,6 +77,7 @@ export const changelogItems: ChangelogItem[] = [
   competitorLogosEntry,
   clearerLeadPanelEntry,
   releaseSocialPostsEntry,
+  throwawayRedditAccountsEntry,
 ].sort(compareChangelogItemsDesc);
 
 const [latestRelease = initialReleaseEntry] = changelogItems;

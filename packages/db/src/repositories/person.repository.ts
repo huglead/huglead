@@ -17,6 +17,10 @@ export type PersonData = Pick<Person, "company" | "enrichedAt" | "location" | "n
       | "foundCompanyId"
       | "headline"
       | "linkedinUrl"
+      | "redditJoinedAt"
+      | "redditKarma"
+      | "redditKarmaReadAt"
+      | "redditSuspended"
       | "xUrl"
     >
   >;

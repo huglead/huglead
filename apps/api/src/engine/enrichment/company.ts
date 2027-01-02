@@ -14,6 +14,7 @@ import { companyPageUrl } from "../profile/competitors.js";
 import { companyTerms, isSameCompanyName } from "../targeting/company-name.js";
 import type { Employer } from "../targeting/employer.js";
 import type { JudgedFacts } from "../targeting/mismatch.js";
+import { isThrowaway, type RedditAccount } from "../targeting/throwaway.js";
 import { sharesName } from "./company-identity.js";
 
 interface KnownCompany {
@@ -44,7 +45,7 @@ interface LeadCompanyFields {
 export interface JudgedLead extends LeadCompanyFields {
   contactFromSite: string | null;
   contactPerson: Pick<Person, "headline" | "role"> | null;
-  person: (LeadCompanyFields["person"] & Pick<Person, "location" | "role">) | null;
+  person: (LeadCompanyFields["person"] & Pick<Person, "location" | "role"> & RedditAccount) | null;
 }
 
 export function withoutGuessedPerson<T extends Pick<LeadCompanyFields, "person" | "personKey">>(
@@ -155,6 +156,7 @@ export function judgedFactsOf(lead: JudgedLead, found: Company | undefined): Jud
     account: lead.contactFromSite === null ? null : lead.contactPerson,
     company: provenCompanyOf(lead, found),
     employer: employerOf(lead, found),
+    isThrowaway: isThrowaway(lead),
     person: withoutGuessedPerson(lead).person,
   };
 }

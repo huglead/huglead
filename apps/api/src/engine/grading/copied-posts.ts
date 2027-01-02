@@ -1,4 +1,11 @@
-import { type Lead, type LeadText, repositories, type SignalGradeWithSignal } from "@huglead/db";
+import {
+  type Lead,
+  type LeadText,
+  type LeadWithContext,
+  repositories,
+  type Signal,
+  type SignalGradeWithSignal,
+} from "@huglead/db";
 import { time } from "@huglead/shared/constants";
 import { randomUUID } from "node:crypto";
 import { setTimeout } from "node:timers/promises";
@@ -32,6 +39,23 @@ export function isCopiedPost(
     author !== lead.personKey &&
     linked.some((other) => personKey(other.signal) !== author && postKeyOf(other.signal) === key)
   );
+}
+
+export function ownPosts<T extends SignalGradeWithSignal>(
+  lead: Pick<Lead, "personKey">,
+  linked: readonly T[],
+): T[] {
+  return linked.filter((grade) => !isCopiedPost(grade, lead, linked));
+}
+
+export function ownSignals(
+  lead: Pick<LeadWithContext, "personKey" | "topSignal">,
+  linked: readonly SignalGradeWithSignal[],
+): Signal[] {
+  const { topSignal } = lead;
+  const shown = topSignal === null ? [] : [topSignal];
+
+  return [...shown, ...ownPosts(lead, linked).map(({ signal }) => signal)];
 }
 
 export async function leadsByPost(productId: string, now: Date): Promise<Map<string, LeadText>> {

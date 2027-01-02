@@ -851,13 +851,14 @@ export class LeadRepository {
     tx: LeadRepositoryParams = this.prisma,
   ): Promise<LeadToRecheck[]> {
     const rows = await tx.$queryRaw(Prisma.sql`
-      SELECT l."id", json_group_array(DISTINCT e."value") AS "exclusions"
+      SELECT l."id",
+        json_group_array(DISTINCT e."value") FILTER (WHERE e."value" IS NOT NULL) AS "exclusions"
       FROM "lead" l
       JOIN "campaign" c ON c."id" IN (
         SELECT ${campaignOfLeadSql}
         UNION SELECT ${campaignOfGradeSql} FROM "signal_grade" g WHERE g."leadId" = l."id"
       )
-      JOIN json_each(c."exclusions") e
+      LEFT JOIN json_each(c."exclusions") e
       WHERE l."id" IN (SELECT l."id" FROM "lead" l WHERE ${isToRecheckSql(scope)})
       GROUP BY l."id"
     `);

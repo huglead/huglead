@@ -9,6 +9,7 @@ import {
 } from "../enrichment/company.js";
 import { isRuledOut } from "./employer.js";
 import { isExcluded } from "./exclusions.js";
+import { isThrowaway } from "./throwaway.js";
 
 interface ShownEmployer {
   company: Company | undefined;
@@ -74,6 +75,7 @@ export async function findWorthLookingUp(
         ({ employer: { company, isUnknown, key }, lead, product }) =>
           isUnknown &&
           !asked.has(key) &&
+          !isThrowaway(lead) &&
           !isExcluded(judgedFactsOf(lead, company), product.exclusions),
       )?.lead;
 }
