@@ -168,6 +168,15 @@ jobs:
       - name: Build the api and state workers and their workspace dependencies
         run: bun run turbo run build --filter=@huglead/api --filter=@huglead/state-worker
 
+      - name: Read the landing page's star count
+        continue-on-error: true
+        timeout-minutes: 2
+        run: bash scripts/seed-star-count.sh remote
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+
       - name: Build the web worker
         run: bun run turbo run cf:build --filter=@huglead/web
         env:

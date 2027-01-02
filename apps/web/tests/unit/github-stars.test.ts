@@ -1,39 +1,70 @@
-import { httpStatus } from "@huglead/shared/constants";
+import { httpStatus, time } from "@huglead/shared/constants";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  fetchStarCount,
-  formatStarCount,
-  loadStarCount,
-  starButtonLabel,
-  StarCountUnavailableError,
-} from "../../src/lib/github-stars";
+import { reportError } from "../../src/lib/error-reporting";
+import { formatStarCount, loadStarCount, starButtonLabel } from "../../src/lib/github-stars";
 
-const cache = vi.hoisted(() => ({
-  read: vi.fn<(load: () => Promise<number>) => Promise<number>>(),
-}));
+const STORE_KEY = "github-star-count";
+const NOW = new Date("2027-01-02T12:00:00Z");
+const KV_DOWN = new Error("KV is down");
 
-vi.mock("next/cache", () => ({
-  unstable_cache: (load: () => Promise<number>) => () => cache.read(load),
-}));
+const mocks = vi.hoisted(() => {
+  const entries = new Map<string, string>();
+  const serverEnv: { STAR_COUNT?: number } = {};
+  const store = {
+    get: (key: string) => Promise.resolve<unknown>(JSON.parse(entries.get(key) ?? "null")),
+    put: (key: string, value: string) => {
+      entries.set(key, value);
+      return Promise.resolve();
+    },
+  };
+
+  return { entries, env: { NEXT_INC_CACHE_KV: store }, serverEnv };
+});
+
+vi.mock("../../src/lib/error-reporting");
+vi.mock("../../src/env/server", () => ({ serverEnv: mocks.serverEnv }));
+vi.mock("@opennextjs/cloudflare", () => ({ getCloudflareContext: () => ({ env: mocks.env }) }));
 
 const github = vi.fn<typeof fetch>();
 
+function storeCount(count: number, ageMs: number): void {
+  mocks.entries.set(STORE_KEY, JSON.stringify({ checkedAt: Date.now() - ageMs, count }));
+}
+
 beforeEach(() => {
+  vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
+  vi.spyOn(console, "warn").mockReturnValue();
   vi.stubGlobal("fetch", github);
-  cache.read.mockImplementation((load) => load());
+  vi.stubGlobal("navigator", { userAgent: "Cloudflare-Workers" });
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
-  vi.resetAllMocks();
+  vi.restoreAllMocks();
+  github.mockReset();
+  vi.mocked(reportError).mockReset();
+  mocks.entries.clear();
+  delete mocks.serverEnv.STAR_COUNT;
 });
 
-describe("fetchStarCount", () => {
-  it("asks GitHub for the repository, by name and with a deadline", async () => {
+describe("loadStarCount on Workers", () => {
+  it("serves the stored count without asking GitHub for a day", async () => {
+    storeCount(7, time.ONE_DAY - 1);
+
+    await expect(loadStarCount()).resolves.toBe(7);
+    expect(github).not.toHaveBeenCalled();
+  });
+
+  it("asks GitHub once the count is a day old, then not again for a day", async () => {
+    storeCount(7, time.ONE_DAY);
     github.mockResolvedValueOnce(Response.json({ full_name: "x", stargazers_count: 1234 }));
 
-    await expect(fetchStarCount()).resolves.toBe(1234);
+    await expect(loadStarCount()).resolves.toBe(1234);
+    vi.setSystemTime(NOW.getTime() + time.ONE_DAY - 1);
+    await expect(loadStarCount()).resolves.toBe(1234);
 
+    expect(github).toHaveBeenCalledTimes(1);
     const [url, init] = github.mock.calls[0] ?? [];
     expect(url).toBe("https://api.github.com/repos/huglead/huglead");
     expect(new Headers(init?.headers).get("User-Agent")).toBe("huglead-web");
@@ -41,35 +72,66 @@ describe("fetchStarCount", () => {
   });
 
   it.each([
-    ["a rate limit", new Response("{}", { status: httpStatus.FORBIDDEN })],
-    ["a body without a count", Response.json({ message: "Moved" })],
-    ["a count that is no count", Response.json({ stargazers_count: -1 })],
-    ["a body that is not JSON", new Response("<html>")],
-  ])("throws on %s, so the last good count stays", async (_case, response) => {
-    github.mockResolvedValueOnce(response);
-
-    await expect(fetchStarCount()).rejects.toBeInstanceOf(StarCountUnavailableError);
-  });
-});
-
-describe("loadStarCount", () => {
-  it("answers the count", async () => {
-    github.mockResolvedValueOnce(Response.json({ stargazers_count: 7 }));
+    ["a rate limit", () => Promise.resolve(new Response("{}", { status: httpStatus.FORBIDDEN }))],
+    ["no connection", () => Promise.reject(new TypeError("fetch failed"))],
+    ["a body without a count", () => Promise.resolve(Response.json({ message: "Moved" }))],
+    ["a count that is no count", () => Promise.resolve(Response.json({ stargazers_count: -1 }))],
+    ["a body that is not JSON", () => Promise.resolve(new Response("<html>"))],
+  ])("keeps the last good count through %s and asks again next time", async (_case, fail) => {
+    storeCount(7, time.ONE_DAY);
+    github.mockImplementationOnce(fail);
 
     await expect(loadStarCount()).resolves.toBe(7);
+
+    github.mockResolvedValueOnce(Response.json({ stargazers_count: 8 }));
+    await expect(loadStarCount()).resolves.toBe(8);
   });
 
-  it("answers null when GitHub cannot be reached and no count is known", async () => {
-    github.mockRejectedValueOnce(new TypeError("fetch failed"));
+  it("answers null when no count was ever known and GitHub refuses", async () => {
+    github.mockResolvedValueOnce(new Response("{}", { status: httpStatus.FORBIDDEN }));
 
     await expect(loadStarCount()).resolves.toBeNull();
   });
 
-  it("lets a failure that is not GitHub's through", async () => {
-    const failure = new Error("The cache is broken");
-    cache.read.mockRejectedValueOnce(failure);
+  it("answers GitHub's count and reports it when the store cannot be read", async () => {
+    vi.spyOn(mocks.env.NEXT_INC_CACHE_KV, "get").mockRejectedValueOnce(KV_DOWN);
+    github.mockResolvedValueOnce(Response.json({ stargazers_count: 8 }));
 
-    await expect(loadStarCount()).rejects.toBe(failure);
+    await expect(loadStarCount()).resolves.toBe(8);
+    expect(vi.mocked(reportError).mock.calls[0]?.[0]).toBe(KV_DOWN);
+  });
+
+  it("answers null and leaves the stored count alone when neither can be read", async () => {
+    storeCount(7, time.ONE_DAY);
+    vi.spyOn(mocks.env.NEXT_INC_CACHE_KV, "get").mockRejectedValueOnce(KV_DOWN);
+    github.mockResolvedValue(new Response("{}", { status: httpStatus.FORBIDDEN }));
+
+    await expect(loadStarCount()).resolves.toBeNull();
+    await expect(loadStarCount()).resolves.toBe(7);
+  });
+
+  it("answers GitHub's count and reports it when the store cannot be written", async () => {
+    storeCount(7, time.ONE_DAY);
+    vi.spyOn(mocks.env.NEXT_INC_CACHE_KV, "put").mockRejectedValueOnce(KV_DOWN);
+    github.mockResolvedValueOnce(Response.json({ stargazers_count: 8 }));
+
+    await expect(loadStarCount()).resolves.toBe(8);
+    expect(vi.mocked(reportError).mock.calls[0]?.[0]).toBe(KV_DOWN);
+  });
+});
+
+describe("loadStarCount in a build", () => {
+  beforeEach(() => {
+    vi.stubGlobal("navigator", { userAgent: "Node.js" });
+  });
+
+  it("answers the count the deploy read, and null without one, never asking GitHub", async () => {
+    await expect(loadStarCount()).resolves.toBeNull();
+
+    mocks.serverEnv.STAR_COUNT = 7;
+
+    await expect(loadStarCount()).resolves.toBe(7);
+    expect(github).not.toHaveBeenCalled();
   });
 });
 

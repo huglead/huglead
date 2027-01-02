@@ -40,7 +40,7 @@
         "wrangler.jsonc",
         ".env*"
       ],
-      "env": ["NODE_ENV"],
+      "env": ["NODE_ENV", "STAR_COUNT"],
       "passThroughEnv": ["BETTER_AUTH_SECRET", "BETTER_AUTH_URL", "CI"]
     },
     "dev": {

@@ -1,8 +1,6 @@
 import { createClient, type RpcClient, type RpcFetch } from "@huglead/rpc";
-import { getCloudflareContext } from "@opennextjs/cloudflare";
 import { clientEnv } from "../env/client";
-
-const WORKERS_USER_AGENT = "Cloudflare-Workers";
+import { workerEnv } from "./worker-env";
 
 interface ApiServiceBinding {
   fetch: RpcFetch;
@@ -15,11 +13,7 @@ declare global {
 }
 
 function apiBindingFetch(): RpcFetch | undefined {
-  if (navigator.userAgent !== WORKERS_USER_AGENT) {
-    return undefined;
-  }
-
-  const binding = getCloudflareContext().env.API;
+  const binding = workerEnv()?.API;
 
   return binding?.fetch.bind(binding);
 }
