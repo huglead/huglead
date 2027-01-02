@@ -51,7 +51,7 @@ const emailSender: MessageSender = {
       isListedByDate: KNOWN_MAIL_PROVIDERS.has(account.provider),
       sendTo,
       subject: subject ?? "",
-      wanted: kind === LeadMessageKind.answer ? { otherTexts, text } : null,
+      wanted: kind === LeadMessageKind.first ? null : { otherTexts, text },
     });
 
     if (found === null && !isKeepingSentMail(account)) {
@@ -60,8 +60,9 @@ const emailSender: MessageSender = {
 
     return found;
   },
-  send: async ({ unipileAccountId }, { sendTo, subject, text }, repliesTo) =>
+  send: async ({ unipileAccountId }, { html = null, sendTo, subject, text }, repliesTo) =>
     sendEmail(unipileAccountId, {
+      html,
       repliesTo: repliesTo?.unipileMessageId ?? null,
       sendTo,
       subject: subject ?? "",

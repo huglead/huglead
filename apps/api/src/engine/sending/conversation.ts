@@ -1,5 +1,6 @@
-import type { LeadMessage } from "@huglead/db";
+import { type LeadMessage, type SendingAccount, SendingAccountKind } from "@huglead/db";
 import { cleanUntrustedText } from "@huglead/shared/utils";
+import { derivedUuid } from "../../lib/idempotency.js";
 
 const MAX_TEXT_LENGTH = 10_000;
 const MAX_READ_LENGTH = 2 * MAX_TEXT_LENGTH;
@@ -10,7 +11,25 @@ const MIN_WRAPPED_LENGTH = 70;
 const DATE = /\b\d{4}\b|\b\d{1,2}([./-])\d{1,2}\1\d{2}\b/u;
 const INTRODUCTION_END = /[:：]\s*$/u;
 const SEPARATOR = /^\s*(?:_{10,}|-{2,}\s*Original Message\s*-{2,})\s*$/iu;
+const REPLY_PREFIX = /^re\s*:/iu;
 const TIME = /(?<![\d.])\d{1,2}[.:]\d{2}(?!\.?\d)/u;
+
+export function receivedIdOf(
+  {
+    id,
+    kind,
+    organizationId,
+    providerUserId,
+  }: Pick<SendingAccount, "id" | "kind" | "organizationId" | "providerUserId">,
+  providerId: string,
+): string {
+  const receiver =
+    kind === SendingAccountKind.email && providerUserId !== null
+      ? JSON.stringify([organizationId, providerUserId])
+      : id;
+
+  return derivedUuid(`received:${receiver}`, providerId);
+}
 
 export function momentAfter(
   conversation: ReadonlyArray<Pick<LeadMessage, "occurredAt">>,
@@ -18,6 +37,10 @@ export function momentAfter(
 ): Date {
   const next = conversation.map(({ occurredAt }) => occurredAt.getTime() + 1);
   return new Date(Math.max(Math.min(wanted.getTime(), Date.now()), ...next));
+}
+
+export function answerSubject(subject: string | null): string | null {
+  return subject === null || REPLY_PREFIX.test(subject) ? subject : `Re: ${subject}`;
 }
 
 export function receivedText(text: string): string {

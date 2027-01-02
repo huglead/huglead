@@ -5,7 +5,7 @@ import {
   AiScoreLevelSchema,
   LeadListResponseSchema,
   LeadSortSchema,
-  LeadStatusSchema,
+  ShownLeadStatusSchema,
   SignalSourceSchema,
   SortDirectionSchema,
 } from "@huglead/shared/dtos";
@@ -46,7 +46,7 @@ export const organizationLeadsListRoute = createRoute({
       score: listOf(AiScoreLevelSchema),
       sort: LeadSortSchema.default("score"),
       source: listOf(SignalSourceSchema),
-      status: listOf(LeadStatusSchema),
+      status: listOf(ShownLeadStatusSchema),
     }),
   },
   responses: {
@@ -76,7 +76,8 @@ export const organizationLeadsListHandler: RouteHandler<
     source: sources,
     status: statuses,
   } = c.req.valid("query");
-  await requirePaidOrganizationActionOf("readLeads", organizationId, requireUser(c).id);
+  const { id: userId } = requireUser(c);
+  await requirePaidOrganizationActionOf("readLeads", organizationId, userId);
 
   const data = await leadService.list({
     campaignIds,
@@ -88,6 +89,7 @@ export const organizationLeadsListHandler: RouteHandler<
     sort,
     sources,
     statuses,
+    userId,
   });
 
   return c.json({ success: true, data }, httpStatus.OK);

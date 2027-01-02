@@ -6,6 +6,7 @@ import { GoalsPage } from "../../../../../components/organizations/goals/GoalsPa
 import { MessagesPage } from "../../../../../components/organizations/messages/MessagesPage";
 import { CompanyProfilePage } from "../../../../../components/organizations/profile/CompanyProfilePage";
 import { SendingAccountsPage } from "../../../../../components/organizations/sending/SendingAccountsPage";
+import { SequencePage } from "../../../../../components/organizations/sequence/SequencePage";
 import { CompetitorsPage } from "../../../../../components/organizations/targeting/CompetitorsPage";
 import { KeywordsPage } from "../../../../../components/organizations/targeting/KeywordsPage";
 import { SignalsPage } from "../../../../../components/organizations/targeting/SignalsPage";
@@ -20,6 +21,7 @@ const SECTION_PAGES: ReadonlyMap<string, ComponentType> = new Map([
   ["messages", MessagesPage],
   ["profile", CompanyProfilePage],
   ["sending", SendingAccountsPage],
+  ["sequence", SequencePage],
   ["signals", SignalsPage],
   ["targeting", TargetingPage],
 ]);

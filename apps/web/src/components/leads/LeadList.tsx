@@ -1,11 +1,6 @@
 "use client";
 
-import {
-  LeadStatusSchema,
-  type LeadDetailsDto,
-  type LeadListDto,
-  type LeadSummaryDto,
-} from "@huglead/shared/dtos";
+import type { LeadDetailsDto, LeadListDto, LeadSummaryDto } from "@huglead/shared/dtos";
 import { cn, Tabs, TabsList, TabsPanel, TabsTab, Text } from "@huglead/ui";
 import type { ReactNode } from "react";
 import { useReachedLeadLimit } from "../../hooks/useLeadUsage";
@@ -14,7 +9,9 @@ import {
   countFoundLeads,
   leadsHref,
   leadStatusTabs,
+  matchingStatusCount,
   shownLeadStatus,
+  shownLeadStatuses,
   showsSeveralCampaigns,
   type LeadsView,
 } from "../../lib/leads-view";
@@ -58,7 +55,7 @@ const ALL = "all";
 const SEVERAL = "several";
 
 function statusesOfTab(value: string): LeadsView["statuses"] {
-  return LeadStatusSchema.options.filter((status) => status === value);
+  return shownLeadStatuses.filter((status) => status === value);
 }
 
 function revealTab(tab: HTMLElement | null): void {
@@ -96,7 +93,8 @@ export function LeadList({
   updating,
   view,
 }: Readonly<LeadListProps>) {
-  const { activity, matching, setupIssue } = list;
+  const { activity, setupIssue } = list;
+  const matching = matchingStatusCount(list);
   const leadLimit = useReachedLeadLimit(organizationId);
   const isSetupDelayed = leadLimit === null && setupIssue === "delayed";
   const status = shownLeadStatus(view);
@@ -175,6 +173,7 @@ export function LeadList({
               <LeadListPanel dimmed={updating} sorting={{ onSort: onShow, order: view }}>
                 {leads.map((lead) => (
                   <LeadRow
+                    hasSequences={list.inSequence !== undefined}
                     href={leadsHref(organizationSlug, { ...view, leadId: lead.id })}
                     key={lead.id}
                     lead={lead}

@@ -341,6 +341,80 @@ describe("picking the status of a lead in the list", () => {
   });
 });
 
+describe("leads in a sequence", () => {
+  const RUNNING = { ...LEAD, isInSequence: true };
+  const counts = { ...NO_LEADS, ready: 1 };
+  const LIST: LeadListDto = {
+    ...EVERY_LEAD,
+    counts,
+    inSequence: { count: 1, matching: 1 },
+    leads: [RUNNING, NEXT_LEAD],
+    matching: counts,
+    total: 2,
+  };
+
+  function tabs(): string[] {
+    return [...document.querySelectorAll("[role=tab]")].map(({ textContent }) => textContent);
+  }
+
+  it("have a status and a tab of their own, counted apart from the ready ones", async () => {
+    const searches: string[] = [];
+    await openPage("", {
+      "GET leads": async (_body, search) => {
+        searches.push(search.toString());
+        return search.has("status") ? { ...LIST, leads: [RUNNING], total: 1 } : LIST;
+      },
+    });
+
+    expect(tabs()).toEqual(["All 2", "Ready 1", "In sequence 1"]);
+    expect(buttonNamed("Status: In sequence")).toBeDefined();
+    expect(buttonNamed("Status: Ready")).toBeDefined();
+
+    click([...document.querySelectorAll<HTMLElement>("[role=tab]")][2] ?? expect.fail("No tab"));
+    await until(() => expect(shownNames()).toEqual([RUNNING.name]));
+
+    expect(searches.at(-1)).toBe("status=in_sequence");
+    expect(window.location.search).toBe("?status=in_sequence");
+  });
+
+  it.each([
+    { isNarrowed: true, list: LIST, shown: "for the longer status where there are sequences" },
+    { isNarrowed: false, list: EVERY_LEAD, shown: "on every width where there are none" },
+  ])("drop the words before the score only $shown", async ({ isNarrowed, list }) => {
+    await openPage("", { "GET leads": async () => list });
+    const words = [...document.querySelectorAll("span")].find(
+      ({ textContent }) => textContent === "AI score",
+    );
+
+    expect(words?.className.includes("@max-[24.5rem]:hidden")).toBe(isNarrowed);
+  });
+
+  it("leave the sequence when somebody picks a status for them", async () => {
+    const list = vi.fn(async () => LIST);
+    await openPage("", {
+      "GET leads": list,
+      "PUT status": async () => {
+        list.mockResolvedValue({ ...LIST, leads: [LEAD, NEXT_LEAD] });
+        return leadDetailsFixture({
+          sequence: { campaignId: CAMPAIGN.id, isRunning: false, turn: null },
+          status: "ready",
+        });
+      },
+    });
+    click(buttonNamed("Status: In sequence"));
+    await settle();
+    expect(document.querySelector("[aria-checked=true]")).toBeNull();
+    click(buttonNamed("Status: In sequence"));
+    await settle();
+
+    await pickStatus("In sequence", "Ready");
+
+    await until(() =>
+      expect(document.querySelector("[role=rowgroup]")?.textContent).not.toContain("In sequence"),
+    );
+  });
+});
+
 describe("stepping through the list from an open lead", () => {
   const PAGE_SIZE = 2;
   const MESSAGE: LeadMessageDto = {

@@ -1,0 +1,28 @@
+model SequenceLead {
+  leadId        String           @id
+  campaignId    String
+  stepId        String?
+  endLine       String?
+  outcome       SequenceOutcome?
+  enteredAt     DateTime
+  endedAt       DateTime?
+  stoppedStepId String?
+  canUndoUntil  DateTime?
+
+  campaign Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  lead     Lead     @relation(fields: [leadId], references: [id], onDelete: Cascade)
+
+  @@index([campaignId, stepId])
+  @@map("sequence_lead")
+}
+
+enum SequenceOutcome {
+  replied
+  quiet
+  skipped
+  declined
+  done
+  stopped
+
+  @@map("sequence_outcome")
+}

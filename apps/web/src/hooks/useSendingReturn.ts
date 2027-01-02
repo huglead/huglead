@@ -1,6 +1,6 @@
 "use client";
 
-import { httpStatus } from "@huglead/shared/constants";
+import { httpStatus, queryKeys } from "@huglead/shared/constants";
 import type { ConfirmSendingConnectionBody } from "@huglead/shared/validators";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useSearchParams } from "next/navigation";
@@ -15,6 +15,7 @@ const CONFIRM_RETRIES = 3;
 
 interface UseSendingReturnResult {
   isConfirming: boolean;
+  isReturning: boolean;
   problem: string | null;
 }
 
@@ -45,13 +46,19 @@ export function useSendingReturn(organizationId: string): UseSendingReturnResult
       ),
     retry: isWorthRetrying,
     onSettled: async () =>
-      queryClient.prefetchQuery({ ...sendingQuery(apiClient, organizationId), staleTime: 0 }),
+      Promise.all([
+        queryClient.prefetchQuery({ ...sendingQuery(apiClient, organizationId), staleTime: 0 }),
+        queryClient.invalidateQueries({
+          queryKey: queryKeys.organizationSequences(organizationId),
+        }),
+      ]),
   });
 
   useLoginReturn(returned, mutate);
 
   return {
     isConfirming: returned?.confirmation != null && !isSuccess && !isError,
+    isReturning: returned !== null,
     problem: isError
       ? getErrorMessage(error, SENDING_FAILED, SENDING_ERROR_MESSAGES)
       : (returned?.problem ?? null),

@@ -2,7 +2,6 @@ import { leadSearch } from "@huglead/shared/constants";
 import {
   AiScoreLevelSchema,
   LeadSortSchema,
-  LeadStatusSchema,
   SignalSourceSchema,
   SortDirectionSchema,
   type LeadListDto,
@@ -14,14 +13,17 @@ import {
   countFoundLeads,
   countLeadFilters,
   defaultLeadsView,
+  everyStatusCount,
   hasLeads,
   hasSeveralCampaigns,
   isFindingLeads,
   isNarrowed,
   leadsHref,
   leadStatusTabs,
+  matchingStatusCount,
   readLeadsView,
   shownLeadStatus,
+  shownLeadStatuses,
   showsSeveralCampaigns,
   type LeadsView,
 } from "../../src/lib/leads-view";
@@ -53,7 +55,7 @@ const view: fc.Arbitrary<LeadsView> = fc.record({
     .map((text) => text.trim()),
   sort: fc.constantFrom(...LeadSortSchema.options),
   sources: fc.subarray(SignalSourceSchema.options),
-  statuses: fc.subarray(LeadStatusSchema.options),
+  statuses: fc.subarray([...shownLeadStatuses]),
 });
 
 describe("the address of the leads page", () => {
@@ -177,6 +179,13 @@ describe("hasLeads", () => {
   ])("says for %j %s", (counts, expected) => {
     expect(hasLeads({ counts })).toBe(expected);
   });
+
+  it("knows of leads who are all in a sequence", () => {
+    const inSequence = { count: 2, matching: 0 };
+
+    expect(hasLeads({ counts: NO_LEADS, inSequence })).toBe(true);
+    expect(hasLeads({ counts: NO_LEADS, inSequence: { ...inSequence, count: 0 } })).toBe(false);
+  });
 });
 
 describe("the campaigns of a list", () => {
@@ -232,7 +241,12 @@ describe("countFoundLeads", () => {
       hidden: 128,
     };
 
-    expect(countFoundLeads(counts)).toBe(63);
+    expect(countFoundLeads(matchingStatusCount({ matching: counts }))).toBe(63);
+    expect(
+      countFoundLeads(
+        matchingStatusCount({ inSequence: { count: 1024, matching: 256 }, matching: counts }),
+      ),
+    ).toBe(63 + 256);
   });
 });
 
@@ -273,5 +287,21 @@ describe("leadStatusTabs", () => {
     expect(leadStatusTabs({ counts: { ...NO_LEADS, ...counts } }, { statuses: shown })).toEqual(
       expected,
     );
+  });
+
+  it("offers the leads in a sequence between the ready and the contacted ones", () => {
+    const list = {
+      counts: { ...NO_LEADS, contacted: 2, ready: 3 },
+      inSequence: { count: 4, matching: 0 },
+    };
+
+    expect(leadStatusTabs(list, { statuses: [] })).toEqual(["ready", "in_sequence", "contacted"]);
+    expect(everyStatusCount(list)).toMatchObject({ contacted: 2, in_sequence: 4, ready: 3 });
+  });
+
+  it("says nothing of sequences while nobody is in one", () => {
+    const list = { counts: { ...NO_LEADS, ready: 3 }, inSequence: { count: 0, matching: 0 } };
+
+    expect(leadStatusTabs(list, { statuses: [] })).toEqual(["ready"]);
   });
 });

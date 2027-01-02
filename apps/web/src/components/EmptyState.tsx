@@ -5,7 +5,7 @@ type EmptyStateIcon = ComponentType<SVGProps<SVGSVGElement>>;
 
 interface EmptyStateProps {
   action?: ReactNode;
-  body: string;
+  body?: string;
   framed?: boolean;
   icon: EmptyStateIcon;
   title: string;
@@ -32,7 +32,9 @@ export function EmptyState({
       <Heading className="text-lead/5.75" level={4}>
         {title}
       </Heading>
-      <Text className="mt-1.5 max-w-104 text-row/5.25 text-balance text-fg-muted">{body}</Text>
+      {body === undefined ? null : (
+        <Text className="mt-1.5 max-w-104 text-row/5.25 text-balance text-fg-muted">{body}</Text>
+      )}
 
       {action === undefined ? null : <div className="mt-5">{action}</div>}
     </div>

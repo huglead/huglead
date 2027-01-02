@@ -141,7 +141,11 @@ function makeDeps(): {
 
   return {
     deleteSendingAccounts,
-    service: new OrganizationRosterService({ deleteSendingAccounts, sendInviteEmail }),
+    service: new OrganizationRosterService({
+      deleteSendingAccounts,
+      pauseAbandonedSequences: vi.fn<OrganizationRosterServiceDeps["pauseAbandonedSequences"]>(),
+      sendInviteEmail,
+    }),
     sendInviteEmail,
   };
 }

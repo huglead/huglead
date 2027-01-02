@@ -117,6 +117,8 @@ async function accessOf(message: EngineMessage, now: Date): Promise<JobAccess> {
       return paidOnly(await engineAccess.ofOrganization(message.organizationId));
     case "content.write":
       return paidOnly(await engineAccess.ofContentPost(message.postId));
+    case "sequence.step":
+      return paidOnly(await engineAccess.ofLeadStep(message.leadStepId));
     case "accounts.sync":
       return paidOnly(ifSearching(await engineAccess.ofProduct(message.productId)));
     case "content.account":
@@ -124,6 +126,7 @@ async function accessOf(message: EngineMessage, now: Date): Promise<JobAccess> {
     case "content.send":
     case "digest.send":
     case "lead.recheck":
+    case "message.answered":
     case "message.bounced":
     case "message.look":
     case "message.received":

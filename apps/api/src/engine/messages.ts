@@ -1,6 +1,10 @@
 import { BuyingEvent, type CampaignIds } from "@huglead/db";
 import { ProductSchema } from "@huglead/shared/dtos";
-import { ContentNetworkSchema, LeadMessageFailureSchema } from "@huglead/storage-values";
+import {
+  ContentNetworkSchema,
+  LeadMessageFailureSchema,
+  MessageChannelSchema,
+} from "@huglead/storage-values";
 import * as z from "zod";
 import { profileConstants } from "./profile/constants.js";
 
@@ -143,6 +147,7 @@ export const EngineMessageSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("content.account"), accountId: IdSchema }),
   z.object({ type: z.literal("content.send"), versionId: IdSchema }),
   z.object({ type: z.literal("content.look"), versionId: IdSchema }),
+  z.object({ type: z.literal("sequence.step"), leadStepId: IdSchema }),
   z.object({
     type: z.literal("sending.added"),
     sendingAccountId: IdSchema,
@@ -162,6 +167,14 @@ export const EngineMessageSchema = z.discriminatedUnion("type", [
     failure: LeadMessageFailureSchema.extract(["came_back", "wrong_address"]),
   }),
   z.object({
+    type: z.literal("message.answered"),
+    leadMessageId: IdSchema,
+    unipileAccountId: IdSchema,
+    folderIds: z.array(z.string()),
+    isFromLead: z.boolean(),
+    writtenAt: z.iso.datetime({ offset: true }).nullable(),
+  }),
+  z.object({
     type: z.literal("message.received"),
     answered: z
       .object({
@@ -171,7 +184,18 @@ export const EngineMessageSchema = z.discriminatedUnion("type", [
         sendTo: z.string(),
       })
       .optional(),
-    leadMessageId: IdSchema,
+    leadMessageId: IdSchema.nullable(),
+    reached: z
+      .object({
+        channel: MessageChannelSchema,
+        from: z.union([
+          z.object({ emailAddress: IdSchema }),
+          z.object({ leadId: IdSchema }),
+          z.object({ personId: IdSchema }),
+        ]),
+        sendingAccountId: IdSchema,
+      })
+      .nullish(),
     folderIds: z.array(z.string()),
     message: z.object({
       attachmentCount: z.int().nonnegative(),

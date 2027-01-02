@@ -45,6 +45,11 @@ Huglead runs on your own Cloudflare account, under your own domain and with your
 4. Copy `terraform.tfvars.example` to `terraform.tfvars` and fill it in. The descriptions in `variables.tf` say where each value comes from and which ones are optional. Leave the Paddle values as they are.
 5. Run `./dx.sh bun run --cwd packages/iac apply:prod`, then push to `main` to deploy. The first time, do both twice: your domain can only be attached to an app that is already deployed, so the first round ends with errors. The second time there is nothing to push, so run the **Deploy** workflow by hand on the fork's Actions page.
 
+Campaign sequences, which write to leads on their own, stay hidden until you create the PostHog flag `campaign-sequence`. Only people with both that flag and `send-from-huglead` see them. Both flags work within a minute, without a deploy. Switching `campaign-sequence` off stops every sequence, and leads keep their place, but an answer that comes in meanwhile may not be stored. Before you turn both on for everyone:
+
+- Correct what says that Huglead never writes by itself: the top of this README, the [terms and the privacy policy](apps/web/src/content/legal), the [landing page](apps/web/src/content/marketing-copy.ts), the [docs](apps/docs), the [setup guide](packages/shared/src/setup-guide/index.ts), the [instructions for AI assistants](apps/api/src/mcp/instructions.ts) and the dialog that connects an account. The privacy policy also has to say that a lead's new email can be stored, and that every member sees the connection requests of a sequence.
+- Ask a lawyer about cold email, which often needs an address and a way to opt out. LinkedIn forbids automation and may close an account that uses it.
+
 Without a license key, Huglead stops at 500 people checked for each account and 2 active campaigns for each organization. To lift the limits, email hello@huglead.com with the name of your company.
 
 When someone asks you to delete what Huglead stored about them, run `./dx.sh bun run --cwd apps/api person:remove`. It explains each step, but it needs the setup under [Development](#development) and current builds: run `./dx.sh bun run turbo run build --filter='@huglead/api^...'` before the first time and after every pull.

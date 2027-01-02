@@ -59,7 +59,7 @@ export function useOpenLead({ lead, leadId, organizationId }: UseOpenLeadInput):
     },
   });
   const { isIdle, mutate, reset, variables } = mutation;
-  const purpose = openPurposeOf(lead?.status);
+  const purpose = openPurposeOf(lead);
   const openedFor = lead === undefined ? null : openedForOf(lead);
   const isDue = purpose !== null && isIdle && !exiting;
 

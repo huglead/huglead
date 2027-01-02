@@ -22,6 +22,8 @@ export interface ClaimedPlaces {
   value: string;
 }
 
+export const NO_PLACES: ClaimedPlaces = { keys: [], value: "" };
+
 const SEPARATOR = "|";
 
 function placeKeys({ count, key }: PlaceLimit): string[] {
@@ -51,6 +53,15 @@ export async function tookPlaceAfter(limit: PlaceLimit, id: string, after: Date)
     const claimedAt = claimedAtBy(claim, id);
     return claimedAt !== null && claimedAt > after.getTime();
   });
+}
+
+export async function placeFreesAt(limit: PlaceLimit): Promise<Date> {
+  const places = await readPlaces(limit);
+  const frees = places.map(({ claim }) =>
+    claim === null ? Date.now() : Number(claim.split(SEPARATOR)[1]) + limit.lifetimeMs,
+  );
+
+  return new Date(Math.min(...frees));
 }
 
 async function claimPlace(

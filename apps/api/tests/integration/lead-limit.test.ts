@@ -88,6 +88,7 @@ const JOBS_THAT_FIND_NO_LEADS: JobsRun = {
   "lead.links": "paid",
   "lead.recheck": "paid",
   "rejection.changed": "paid",
+  "sequence.step": "paid",
   "targeting.settle": "paid",
 };
 const web = sessionClient(app, mockGetSession);

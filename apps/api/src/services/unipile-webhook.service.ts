@@ -2,12 +2,10 @@ import { LeadMessageFailure, repositories } from "@huglead/db";
 import * as z from "zod";
 import { enqueue } from "../engine/enqueue.js";
 import { bouncedMessageOf } from "../engine/sending/bounced.js";
-import {
-  answerSearchOf,
-  NewEmailPayloadSchema,
-  receivedJobOf,
-} from "../engine/sending/new-email.js";
+import { NewEmailPayloadSchema, receivedEmailJobOf } from "../engine/sending/new-email.js";
 import { NewMessagePayloadSchema, receivedMessageJobOf } from "../engine/sending/new-message.js";
+import { takeAcceptance } from "../engine/sequences/answers.js";
+import { pauseAbandoned } from "../engine/sequences/pause-abandoned.js";
 import { reportMessage } from "../lib/error-reporting.js";
 import { JsonTextSchema } from "../lib/json-text.js";
 
@@ -109,11 +107,10 @@ async function takeArrivedEmail({
   account_name: accountName,
   payload,
 }: ArrivedEmail): Promise<void> {
-  const ours = await repositories.leadMessage.listAnswerable({
-    ...answerSearchOf(payload),
-    unipileAccountId,
+  const job = await receivedEmailJobOf(unipileAccountId, {
+    ...payload,
+    accountName: accountName ?? null,
   });
-  const job = receivedJobOf({ ...payload, accountName: accountName ?? null }, ours);
 
   if (job !== null) {
     await enqueue(job);
@@ -166,6 +163,7 @@ export class UnipileWebhookService {
       }
 
       await repositories.sendingAccount.forgetAccount(removed.data.payload.account.id, new Date());
+      await pauseAbandoned();
     } else if (ACCOUNT_CHANGED.test(type)) {
       const changed = AccountChangedSchema.safeParse(event.data);
 
@@ -205,11 +203,10 @@ export class UnipileWebhookService {
         return unreadable(type);
       }
 
-      await repositories.leadConnection.accept({
-        acceptedAt: new Date(),
-        personId: added.data.payload.user.id,
-        unipileAccountId: added.data.account_id,
-      });
+      const personId = added.data.payload.user.id;
+      const invited = { personId, unipileAccountId: added.data.account_id };
+      await repositories.leadConnection.accept({ ...invited, acceptedAt: new Date() });
+      await takeAcceptance(invited);
     }
 
     return "taken";

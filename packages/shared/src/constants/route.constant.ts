@@ -66,6 +66,7 @@ export const routes = {
     segments.length === 0 ? `/${organizationSlug}` : `/${organizationSlug}/${segments.join("/")}`,
   organizationProfile: (organizationSlug: string) => `/${organizationSlug}/settings/profile`,
   organizationSending: (organizationSlug: string) => `/${organizationSlug}/settings/sending`,
+  organizationSequence: (organizationSlug: string) => `/${organizationSlug}/settings/sequence`,
   organizationSettings: (organizationSlug: string) => `/${organizationSlug}/settings`,
   organizationSignals: (organizationSlug: string) => `/${organizationSlug}/settings/signals`,
   organizationTargeting: (organizationSlug: string) => `/${organizationSlug}/settings/targeting`,
@@ -75,6 +76,11 @@ export const routes = {
 export const accountQueryParams = {
   EMAIL_CHANGED: "email-changed",
   EMAIL_CHANGED_VALUE: "1",
+} as const;
+
+export const campaignQueryParams = {
+  CAMPAIGN: "campaign",
+  LEAD: "lead",
 } as const;
 
 export const authQueryParams = {

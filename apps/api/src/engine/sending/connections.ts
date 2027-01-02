@@ -2,6 +2,7 @@ import {
   type AccountAtUnipile,
   type ConnectionRead,
   type LeadConnection,
+  type LeadMessage,
   LeadMessageState,
   LeadRelation,
   type LeadWithContext,
@@ -14,6 +15,7 @@ import { claimPlaces, type PlaceLimit, releasePlaces } from "../../lib/claim-pla
 import { leadChannels } from "../drafting/channels.js";
 import { shownAddressOf } from "../lead-links.js";
 import { type LinkedinPerson, readPerson } from "../vendors/unipile-linkedin-people.js";
+import { ownerOf, profileLimitOf } from "./daily-limit.js";
 import type { SendingFrom } from "./message-sender.js";
 
 const KEPT_MS = time.ONE_DAY;
@@ -26,10 +28,14 @@ const NEVER_SENT: ReadonlySet<LeadMessageState> = new Set([
   LeadMessageState.not_found,
 ]);
 
-type LeadProfile = Pick<ConnectionRead, "address" | "leadId" | "organizationId">;
+export type LeadProfile = Pick<ConnectionRead, "address" | "leadId" | "organizationId">;
 
-interface ReadPerson extends LinkedinPerson {
+export interface ReadPerson extends LinkedinPerson {
   read: ConnectionRead;
+}
+
+export function wasNeverSent({ state }: Pick<LeadMessage, "state">): boolean {
+  return NEVER_SENT.has(state);
 }
 
 export function profileAddressOf(lead: LeadWithContext): string | null {
@@ -77,7 +83,7 @@ async function hasAsked(read: ConnectionRead): Promise<boolean> {
     request !== null &&
     request.personId !== null &&
     request.sendTo === read.address &&
-    !NEVER_SENT.has(request.state)
+    !wasNeverSent(request)
   );
 }
 
@@ -128,21 +134,15 @@ export async function readConnection(
 }
 
 function readLimits(
-  { id, providerUserId }: AccountAtUnipile,
+  account: AccountAtUnipile,
   { leadId }: LeadProfile,
-  isWaiting: boolean,
+  { isWaiting, maxPerDay }: { isWaiting: boolean; maxPerDay: number },
 ): PlaceLimit[] {
-  const owner = providerUserId ?? id;
-  const lifetimeMs = time.ONE_DAY;
-  const ofAccount = {
-    count: limits.MAX_LINKEDIN_PROFILES_PER_DAY,
-    key: `sending:profile:${owner}`,
-    lifetimeMs,
-  };
+  const ofAccount = { ...profileLimitOf(account), count: maxPerDay };
   const ofLead = {
     count: MAX_READS_WHILE_ASKED_PER_DAY,
-    key: `sending:profile-asked:${owner}:${leadId}`,
-    lifetimeMs,
+    key: `sending:profile-asked:${ownerOf(account)}:${leadId}`,
+    lifetimeMs: time.ONE_DAY,
   };
 
   return isWaiting ? [ofLead, ofAccount] : [ofAccount];
@@ -151,6 +151,7 @@ function readLimits(
 export async function readConnectionWhenDue(
   account: AccountAtUnipile,
   profile: LeadProfile,
+  maxPerDay: number = limits.MAX_LINKEDIN_PROFILES_PER_DAY,
 ): Promise<void> {
   const { leadConnection } = repositories;
   const read = newRead(account, profile);
@@ -161,7 +162,9 @@ export async function readConnectionWhenDue(
   }
 
   const isWaiting = before?.relation === LeadRelation.asked && before.address === read.address;
-  const places = await claimPlaces(readLimits(account, profile, isWaiting), { id: read.id });
+  const places = await claimPlaces(readLimits(account, profile, { isWaiting, maxPerDay }), {
+    id: read.id,
+  });
 
   if (places === null) {
     if (isWaiting) {

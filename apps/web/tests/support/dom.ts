@@ -214,10 +214,10 @@ export function typeInto(input: HTMLInputElement | HTMLTextAreaElement, text: st
   });
 }
 
-export function press(key: string): void {
+export function press(key: string, modifiers: KeyboardEventInit = {}): void {
   act(() => {
     document.activeElement?.dispatchEvent(
-      new KeyboardEvent("keydown", { bubbles: true, cancelable: true, key }),
+      new KeyboardEvent("keydown", { ...modifiers, bubbles: true, cancelable: true, key }),
     );
   });
 }

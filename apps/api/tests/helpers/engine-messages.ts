@@ -92,6 +92,7 @@ export const messageOfType: MessageOfEachType = {
   "content.account": { type: "content.account", accountId: "content-account-1" },
   "content.send": { type: "content.send", versionId: "content-version-1" },
   "content.look": { type: "content.look", versionId: "content-version-1" },
+  "sequence.step": { type: "sequence.step", leadStepId: "lead-step-1" },
   "sending.added": {
     type: "sending.added",
     sendingAccountId: "sending-account-1",
@@ -108,6 +109,14 @@ export const messageOfType: MessageOfEachType = {
     leadMessageId: "message-1",
     pressId: "press-1",
     failure: "came_back",
+  },
+  "message.answered": {
+    type: "message.answered",
+    leadMessageId: "message-1",
+    unipileAccountId: "acc_1",
+    folderIds: ["folder_1"],
+    isFromLead: true,
+    writtenAt: "2026-12-28T12:00:00.000Z",
   },
   "message.received": {
     type: "message.received",

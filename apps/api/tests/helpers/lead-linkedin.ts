@@ -16,13 +16,14 @@ export interface LinkedinLead {
 }
 
 interface LinkedinLeadSeed extends Partial<FakePerson> {
+  postUrl?: string;
   status?: LeadStatus;
 }
 
 export async function seedLinkedinLead(
   unipile: FakeUnipile,
   organization: Pick<OrganizationRoster, "organizationId">,
-  { status, ...change }: LinkedinLeadSeed = {},
+  { postUrl, status, ...change }: LinkedinLeadSeed = {},
 ): Promise<LinkedinLead> {
   const person = unipile.linkedin.join(change.slug ?? `odalys-${randomUUID()}`, change);
   const address = `https://linkedin.com/in/${encodeURIComponent(person.slug)}`;
@@ -33,7 +34,7 @@ export async function seedLinkedinLead(
       personKey: address,
       ...(status !== undefined && { status }),
     },
-    signal: null,
+    signal: postUrl === undefined ? null : { source: "linkedin", url: postUrl },
   });
 
   return { address, lead, person };

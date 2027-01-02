@@ -101,7 +101,7 @@ export async function requireDecidableLeadOf(
     organizationPlanService.assertAccessible(access);
   }
 
-  return { isPreview, leadId, organizationId };
+  return { isPreview, leadId, organizationId, userId };
 }
 
 export async function requirePreviewOwner(

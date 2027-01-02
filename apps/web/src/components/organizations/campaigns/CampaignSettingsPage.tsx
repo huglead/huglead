@@ -9,7 +9,8 @@ import { useActiveOrganization } from "../../../providers/ActiveOrganizationProv
 import type { SettingsPage } from "../../forms/SaveFailedToast";
 import { LoadErrorRetry } from "../../LoadErrorRetry";
 import { Note } from "../../Note";
-import { ProductSettingsPage, type ProductSection } from "../product/ProductSettingsPage";
+import type { ProductSection } from "../product/ProductGate";
+import { ProductSettingsPage } from "../product/ProductSettingsPage";
 import { CampaignBreadcrumb } from "./CampaignBreadcrumb";
 
 export interface CampaignSection extends ProductSection {

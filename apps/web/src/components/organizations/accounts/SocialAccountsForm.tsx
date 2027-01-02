@@ -16,8 +16,8 @@ import {
 } from "../../../lib/social-accounts-form";
 import { AccountSection } from "../../account/AccountSection";
 import { DraftNote } from "../product/DraftNote";
+import type { ProductSection } from "../product/ProductGate";
 import { ProductSettingsForm } from "../product/ProductSettingsForm";
-import type { ProductSection } from "../product/ProductSettingsPage";
 import { SocialAccountFields } from "./SocialAccountFields";
 
 export function SocialAccountsForm({

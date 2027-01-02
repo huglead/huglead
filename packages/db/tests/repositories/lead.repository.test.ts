@@ -3,9 +3,11 @@ import {
   LeadMessageStateSchema,
   LeadRelationSchema,
   LeadStatusSchema,
+  ShownLeadStatusSchema,
   SignalSourceSchema,
   type LeadMessage,
   type LeadMessages,
+  type LeadStatus,
 } from "@huglead/storage-values";
 import type { Prisma } from "@prisma/client";
 import fc from "fast-check";
@@ -309,6 +311,15 @@ describe("LeadRepository places on D1", () => {
       campaignId: "p_1",
       topScore: 75,
     });
+  });
+
+  it("leaves a lead where it is once a sequence has it", async () => {
+    await seedOwnLead("l_1", { status: "hidden" });
+    await d1.client.sequenceLead.create({
+      data: { campaignId: "p_1", enteredAt: LONG_AGO, leadId: "l_1", outcome: "stopped" },
+    });
+
+    await expect(leads().moveToCampaign("l_1", PLACE)).resolves.toBe(false);
   });
 
   it("keeps every contact detail and search of a lead that it moves", async () => {
@@ -1626,6 +1637,7 @@ describe("LeadRepository.listPage on D1", () => {
     searchKey: string;
     sources: readonly string[];
     status: LeadPageInput["statuses"][number];
+    storedStatus: LeadStatus;
   }
 
   type ShownView = Omit<LeadPageInput, "limit" | "organizationId" | "skip">;
@@ -1639,9 +1651,10 @@ describe("LeadRepository.listPage on D1", () => {
       { below: null, from: 90 },
     ]),
     search: fc.option(fc.constantFrom(...WORDS, "%", "_", "'", "' OR 1=1 --", "a", "nobody")),
+    setsSequencesApart: fc.boolean(),
     sort: fc.constantFrom("company", "contact", "found", "score", "signal", "status"),
     sources: fc.subarray([...SignalSourceSchema.options]),
-    statuses: fc.subarray([...LeadStatusSchema.options], { minLength: 1 }),
+    statuses: fc.subarray([...ShownLeadStatusSchema.options], { minLength: 1 }),
   });
 
   async function seedListed(owner: typeof OWNER, index: number): Promise<ListedLead> {
@@ -1684,11 +1697,48 @@ describe("LeadRepository.listPage on D1", () => {
       });
     }
 
-    return { ...lead, campaignId, id, kind, score, sources: kind === null ? [] : sources };
+    const isInSequence = index % 3 === 1;
+
+    if (isInSequence || index % 3 === 2) {
+      const place = isInSequence ? { stepId: "step" } : { endLine: "root" };
+      await d1.client.sequenceLead.create({
+        data: { campaignId, enteredAt: LONG_AGO, leadId: id, ...place },
+      });
+    }
+
+    const status =
+      isInSequence && ["contacted", "meeting", "ready", "replied"].includes(lead.status)
+        ? "in_sequence"
+        : lead.status;
+
+    return {
+      ...lead,
+      campaignId,
+      id,
+      kind,
+      score,
+      sources: kind === null ? [] : sources,
+      status,
+      storedStatus: lead.status,
+    };
   }
 
-  function sortValue(lead: ListedLead, sort: LeadPageInput["sort"]): number | string | null {
-    switch (sort) {
+  const STATUSES_IN_ORDER = [
+    "new",
+    "ready",
+    "in_sequence",
+    ...LeadStatusSchema.options.slice(2),
+  ] as const;
+
+  function shownStatusOf(
+    { status, storedStatus }: ListedLead,
+    { setsSequencesApart }: Pick<ShownView, "setsSequencesApart">,
+  ): LeadPageInput["statuses"][number] {
+    return setsSequencesApart ? status : storedStatus;
+  }
+
+  function sortValue(lead: ListedLead, view: ShownView): number | string | null {
+    switch (view.sort) {
       case "company":
         return lead.companyKey;
       case "contact":
@@ -1700,21 +1750,19 @@ describe("LeadRepository.listPage on D1", () => {
       case "signal":
         return lead.kind === null ? null : KINDS.indexOf(lead.kind);
       case "status":
-        return LeadStatusSchema.options.indexOf(lead.status);
+        return STATUSES_IN_ORDER.indexOf(shownStatusOf(lead, view));
     }
   }
 
-  function expectedIds(
-    listed: readonly ListedLead[],
-    { campaignIds, direction, scores, search, sort, sources, statuses }: ShownView,
-  ): string[] {
+  function expectedIds(listed: readonly ListedLead[], view: ShownView): string[] {
+    const { campaignIds, direction, scores, search, sources, statuses } = view;
     const sign = direction === "asc" ? 1 : -1;
 
     return idsOf(
       listed
         .filter(
           (lead) =>
-            statuses.includes(lead.status) &&
+            statuses.includes(shownStatusOf(lead, view)) &&
             (campaignIds.length === 0 || campaignIds.includes(lead.campaignId)) &&
             (search === null || lead.searchKey.includes(search)) &&
             (sources.length === 0 || sources.some((source) => lead.sources.includes(source))) &&
@@ -1725,7 +1773,7 @@ describe("LeadRepository.listPage on D1", () => {
               )),
         )
         .toSorted((left, right) => {
-          const [a, b] = [sortValue(left, sort), sortValue(right, sort)];
+          const [a, b] = [sortValue(left, view), sortValue(right, view)];
           const missing = Number(a === null) - Number(b === null);
           const compared = a === b || a === null || b === null ? 0 : a < b ? -sign : sign;
           const newest = right.createdAt.getTime() - left.createdAt.getTime();
@@ -1753,7 +1801,9 @@ describe("LeadRepository.listPage on D1", () => {
             await leads().listPage({ ...page, skip: 0 }),
             await leads().listPage({ ...page, skip: page.limit }),
           ];
-          const counts = await leads().countMatching(page);
+          const counts = shown.setsSequencesApart
+            ? await leads().countShown(page)
+            : { ...(await leads().countMatching(page)), in_sequence: 0 };
           const expected = expectedIds(own, shown);
 
           expect(idsOf(pages.flat())).toEqual(expected);
@@ -1767,6 +1817,47 @@ describe("LeadRepository.listPage on D1", () => {
     PROPERTY_TIMEOUT_MS,
   );
 
+  it("names the leads that a sequence goes on for", async () => {
+    await seedOwnLead("l_on", { status: "contacted" });
+    await seedOwnLead("l_won", { status: "won" });
+    await seedOwnLead("l_over", { status: "ready" });
+    await seedOwnLead("l_never", { status: "ready" });
+    const place = { campaignId: "p_1", enteredAt: LONG_AGO };
+    await d1.client.sequenceLead.createMany({
+      data: [
+        { ...place, leadId: "l_on", stepId: "step" },
+        { ...place, leadId: "l_won", stepId: "step" },
+        { ...place, endLine: "root", leadId: "l_over" },
+      ],
+    });
+
+    await expect(
+      leads().listInSequence(["l_on", "l_won", "l_over", "l_never", "l_gone"]),
+    ).resolves.toEqual(["l_on"]);
+  });
+
+  it("names a lead who replied only once they have moved on to the next step", async () => {
+    await seedOwnLead("l_1", { status: "replied" });
+    const own = { campaignId: "p_1", leadId: "l_1" };
+    await d1.client.sequenceLead.create({ data: { ...own, enteredAt: LONG_AGO, stepId: "step" } });
+    const { id } = await d1.client.leadStep.create({
+      data: {
+        ...own,
+        answer: "replied",
+        arrivedAt: LONG_AGO,
+        dueAt: LONG_AGO,
+        state: "done",
+        stepId: "step",
+        type: "email",
+        waitsUntil: LONG_AGO,
+      },
+    });
+    await expect(leads().listInSequence(["l_1"])).resolves.toEqual([]);
+
+    await d1.client.leadStep.update({ where: { id }, data: { leftAt: LONG_AGO } });
+    await expect(leads().listInSequence(["l_1"])).resolves.toEqual(["l_1"]);
+  });
+
   it("leaves out a lead that is deleted while a page is read", async () => {
     await seedOwnLead("l_gone", { status: "ready" });
     await seedOwnLead("l_kept", { status: "ready" });
@@ -1774,7 +1865,7 @@ describe("LeadRepository.listPage on D1", () => {
     const filters = { campaignIds: [], scores: [], sources: [], statuses: ["ready"] } as const;
 
     const listed = await leads().listPage(
-      { ...page, ...filters, organizationId: "t_1" },
+      { ...page, ...filters, organizationId: "t_1", setsSequencesApart: false },
       {
         $executeRaw: async (query) => d1.client.$executeRaw(query),
         $queryRaw: async <T>(query: Prisma.Sql): Promise<T> => {
@@ -1801,14 +1892,16 @@ describe("LeadRepository.listPage on D1", () => {
       for (const sort of ["company", "contact", "found", "score", "signal", "status"] as const) {
         for (const direction of ["asc", "desc"] as const) {
           const page = { direction, limit: 25, skip: 25, sort, statuses: ["new", "won"] } as const;
-          await leads().listPage({ ...match, ...page });
+          await leads().listPage({ ...match, ...page, setsSequencesApart: false });
+          await leads().listPage({ ...match, ...page, setsSequencesApart: true });
         }
       }
 
       await leads().countMatching(match);
+      await leads().countShown(match);
     });
 
-    expect(plans).toHaveLength(13);
+    expect(plans).toHaveLength(26);
     for (const plan of plans) {
       expect(plan[0]).toMatch(
         /^SEARCH l USING .*INDEX lead_organizationId_\w+ \(organizationId=\?/,

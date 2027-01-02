@@ -5,7 +5,13 @@ const MAX_ID_LENGTH = 200;
 
 const ReturnedIdSchema = z.string().min(1).max(MAX_ID_LENGTH);
 
-export const StartSendingConnectionBodySchema = z.object({ kind: SendingAccountKindSchema });
+export const StartSendingConnectionBodySchema = z.object({
+  campaignId: z
+    .uuid()
+    .optional()
+    .describe("The login ends on this campaign's sequence, not on the sending settings"),
+  kind: SendingAccountKindSchema,
+});
 
 export type StartSendingConnectionBody = z.infer<typeof StartSendingConnectionBodySchema>;
 

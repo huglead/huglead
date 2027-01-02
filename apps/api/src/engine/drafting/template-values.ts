@@ -50,6 +50,19 @@ const NO_COMPANY = new Set([
   "various",
 ]);
 
+export function knownCounts(leads: readonly TemplateValues[]): Record<TemplateVariable, number> {
+  const count = (variable: TemplateVariable): number =>
+    leads.filter((values) => values[variable] !== null).length;
+
+  return {
+    first_name: count("first_name"),
+    last_name: count("last_name"),
+    company: count("company"),
+    job_title: count("job_title"),
+    sender_name: count("sender_name"),
+  };
+}
+
 export function plainValue(value: string | null | undefined): string | null {
   const text = cleanUntrustedField(value)?.replace(/\s+/g, " ") ?? "";
   const isPlain =
@@ -77,7 +90,7 @@ function companyIn(lead: TemplateLead, company: Pick<Company, "name"> | undefine
 export function templateValuesOf(
   lead: TemplateLead,
   company: Pick<Company, "name"> | undefined,
-  senderName: string | null,
+  senderName: string | null | undefined,
 ): TemplateValues {
   const { first, last } = addressedNameOf(lead);
 

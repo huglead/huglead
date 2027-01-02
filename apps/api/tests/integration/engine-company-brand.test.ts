@@ -107,8 +107,12 @@ async function seedOwnerOf({ id, name }: Company) {
   });
 }
 
+function viewerOf({ id: leadId, organizationId }: { id: string; organizationId: string }) {
+  return { leadId, organizationId, userId: randomUUID() };
+}
+
 async function open({ id, organizationId }: { id: string; organizationId: string }) {
-  return leadService.open(organizationId, id, { retry: false });
+  return leadService.open(viewerOf({ id, organizationId }), { retry: false });
 }
 
 async function runJobs(attempt = 1) {
@@ -606,7 +610,7 @@ describe("looking up the company of an opened lead on D1 (integration)", () => {
     });
     const lead = await seedColleague(company);
 
-    await expect(leadService.find(lead.organizationId, lead.id)).resolves.toMatchObject({
+    await expect(leadService.find(viewerOf(lead))).resolves.toMatchObject({
       companyLookup: null,
     });
     await open(lead);

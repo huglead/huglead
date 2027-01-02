@@ -242,6 +242,7 @@ describe("the sidebar", () => {
         activeOrganization: { ...ORGANIZATION, ...organization },
         draftCount: 0,
         isSendingOffered: false,
+        isSequenceOffered: false,
         onNavigate: vi.fn(),
         ref: () => undefined,
       });

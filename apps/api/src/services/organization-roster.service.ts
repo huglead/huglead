@@ -38,6 +38,7 @@ export interface SendInviteEmailParams {
 
 export interface OrganizationRosterServiceDeps {
   deleteSendingAccounts: (removed: SendingAccountScope) => void;
+  pauseAbandonedSequences: () => Promise<void>;
   sendInviteEmail: (params: SendInviteEmailParams) => Promise<void>;
 }
 
@@ -285,6 +286,7 @@ export class OrganizationRosterService {
 
   private async endMembership(organizationId: string, userId: string): Promise<void> {
     await runNonAtomicSequence((tx) => this.removeMembershipAndRepoint(organizationId, userId, tx));
+    await this.deps.pauseAbandonedSequences();
     this.deps.deleteSendingAccounts({ organizationId, userId });
   }
 

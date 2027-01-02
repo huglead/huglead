@@ -601,6 +601,7 @@ describe("one lead (integration)", () => {
           text: "In public",
         },
       ],
+      sequence: null,
       signals: [
         {
           id: event.id,

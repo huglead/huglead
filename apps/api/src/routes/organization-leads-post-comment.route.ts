@@ -40,7 +40,9 @@ export const organizationLeadsPostCommentRoute = createRoute({
     [httpStatus.NOT_FOUND]: organizationLeadConversationNotFoundResponse,
     [httpStatus.CONFLICT]: {
       content: { "application/json": { schema: ErrorResponseSchema } },
-      description: "The message or the address isn't the one the caller saw. Nothing was posted",
+      description:
+        "Nothing was posted: the message or the address isn't the one the caller saw " +
+        "(`MESSAGE_CHANGED`), or a sequence sends to the lead right now (`SEQUENCE_SENDING`)",
     },
     [httpStatus.SERVICE_UNAVAILABLE]: organizationSendingUnavailableResponse,
   },

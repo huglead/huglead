@@ -6,6 +6,7 @@ import {
   type StoredUnderLink,
 } from "./person-lookup.js";
 import { addToRemovedList, deletePerson, type PersonRecords } from "./person.js";
+import { forgetInSequences } from "./sequences/forget-person.js";
 
 async function isUsedByOthers(
   { leadKeys, profileUrl }: StoredUnderLink,
@@ -41,6 +42,7 @@ export async function removeStoredPerson({
     idsOf(rows, "message"),
   ];
   await Promise.all(stored.map(async ({ profileUrl }) => addToRemovedList(profileUrl)));
+  await forgetInSequences(addresses);
   await personRemoval.keepApproaches([...connectionIds, ...mentionIds, ...messageIds]);
   const typedEmails = await personRemoval.forgetTypedEmails(addresses, idsOf(rows, "typed_email"));
   const cleaned = await personRemoval.takeOutMentions(addresses, [...mentionIds, ...messageIds]);

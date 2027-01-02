@@ -12,7 +12,7 @@ import { ownPosts } from "../grading/copied-posts.js";
 import { isRuledOut, withLinkedInNames } from "./employer.js";
 import { isExcluded, isExcludedEmployer, isSameExclusion } from "./exclusions.js";
 import { isFitting } from "./mismatch.js";
-import { candidatesOf, findProvenLead, leadIn, placeLead, provenLead } from "./place-lead.js";
+import { candidatesOf, findProvenLead, leadsIn, placeLead } from "./place-lead.js";
 import { unnamedExclusionsOf } from "./recheck.js";
 import { findSettledProduct } from "./settle-targeting.js";
 import { isThrowaway, wasNewAtPost } from "./throwaway.js";
@@ -36,12 +36,7 @@ async function fittingOf(
   leads: readonly LeadWithContext[],
   product: CampaignProduct,
 ): Promise<LeadWithContext[]> {
-  const grades = await repositories.signalGrade.listByLeadIds(leads.map(({ id }) => id));
-  const byLead = Map.groupBy(grades, ({ leadId }) => leadId);
-  const here = leads.flatMap((lead) => {
-    const linked = byLead.get(lead.id) ?? [];
-    return leadIn(product.campaignId, provenLead(lead, linked), linked) ?? [];
-  });
+  const here = await leadsIn(product.campaignId, leads);
   const companies = await companiesOf(here);
   const fitting = new Set(
     here.flatMap((lead) =>

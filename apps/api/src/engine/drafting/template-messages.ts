@@ -27,7 +27,7 @@ function inOrder(channels: readonly LeadChannel[]): LeadChannel[] {
   );
 }
 
-function filledWith(
+export function filledWith(
   template: string,
   values: TemplateValues,
 ): { missing: TemplateVariable[]; text: string } {
@@ -55,6 +55,19 @@ function knownSubject(subject: string | null, values: TemplateValues): string | 
   return missing.length === 0 ? text : null;
 }
 
+export function templateDisclosure(
+  template: string,
+  values: TemplateValues,
+  product: OwnTemplate["product"],
+): string | null {
+  return disclosureFor(
+    fillTemplate(template, (variable, fallback) =>
+      values[variable] === null && fallback !== null ? fallback : VALUE_PLACE,
+    ),
+    product,
+  );
+}
+
 export function templateMessagesOf(
   lead: TemplateLead,
   company: Pick<Company, "name"> | undefined,
@@ -71,12 +84,7 @@ export function templateMessagesOf(
     };
   }
 
-  const disclosure = disclosureFor(
-    fillTemplate(template, (variable, fallback) =>
-      values[variable] === null && fallback !== null ? fallback : VALUE_PLACE,
-    ),
-    product,
-  );
+  const disclosure = templateDisclosure(template, values, product);
   const written = inOrder(leadChannels(lead)).map(({ channel, maxLength, sendTo }) => ({
     channel,
     maxLength,

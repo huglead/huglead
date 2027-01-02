@@ -42,10 +42,9 @@ export const organizationLeadsMarkSentHandler: RouteHandler<
 > = async (c) => {
   const { leadId, organizationId } = c.req.valid("param");
   const sent = c.req.valid("json");
-  await requirePaidOrganizationActionOf("decideLeads", organizationId, requireUser(c).id);
+  const { id: userId } = requireUser(c);
+  await requirePaidOrganizationActionOf("decideLeads", organizationId, userId);
+  const data = await leadService.markSent({ leadId, organizationId, userId }, sent);
 
-  return c.json(
-    { success: true, data: await leadService.markSent(organizationId, leadId, sent) },
-    httpStatus.OK,
-  );
+  return c.json({ success: true, data }, httpStatus.OK);
 };

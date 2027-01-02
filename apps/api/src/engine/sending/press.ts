@@ -12,18 +12,22 @@ import {
   SendingAccountStatus,
   type SentFacts,
 } from "@huglead/db";
-import { time } from "@huglead/shared/constants";
 import { runInBackground } from "../../lib/background.js";
 import {
   type ClaimedPlaces,
   claimPlaces,
+  NO_PLACES,
   type PlaceLimit,
   releasePlaces,
 } from "../../lib/claim-places.js";
 import { reportError } from "../../lib/error-reporting.js";
 import { enqueue } from "../enqueue.js";
 import { reportFailure } from "../report-failure.js";
+import { areSequencesUsed } from "../sequences/are-sequences-used.js";
+import { sequenceConstants } from "../sequences/constants.js";
+import { isLimitReached } from "../vendors/unipile-linkedin-people.js";
 import { isAccountGone } from "../vendors/unipile.js";
+import { dailyLimitOf } from "./daily-limit.js";
 import { enqueueLooks, isLostOneThere } from "./look-up.js";
 import { isToSamePlace, pressesBefore } from "./lost-presses.js";
 import { isSameAddress } from "./mail-identity.js";
@@ -38,6 +42,7 @@ interface Press {
 }
 
 export interface FirstPress extends Press {
+  leadStepId: string | null;
   previous: LeadMessage | null;
 }
 
@@ -49,31 +54,52 @@ export interface AnswerPress extends Press {
   unsureSince: Date | null;
 }
 
+export interface StepPress extends Press {
+  claimedAt: Date;
+  leadStepId: string;
+  repliesTo: LeadMessage | null;
+}
+
+export type PressResult = "failed" | "out" | "refused";
+
 interface Refusal {
   account: AccountAtUnipile;
   err: unknown;
   startedAt: Date;
 }
 
-function dailyLimits(
-  message: OutgoingMessage,
-  { id, providerUserId }: AccountAtUnipile,
-): PlaceLimit[] {
-  const { count, name } = senderOf(message).dailyLimit;
-  const key = `sending:${name}:${providerUserId ?? id}`;
+async function placesFor({ account, message, userId }: Press): Promise<ClaimedPlaces | null> {
+  const { kind, organizationId, pressId: id } = message;
+  const ofToday: PlaceLimit[] = [dailyLimitOf(account, senderOf(message).dailyLimit)];
 
-  return message.kind === LeadMessageKind.answer ? [] : [{ count, key, lifetimeMs: time.ONE_DAY }];
+  if (kind !== LeadMessageKind.answer && kind !== LeadMessageKind.step) {
+    return claimPlaces(ofToday, { id });
+  }
+
+  const places =
+    kind === LeadMessageKind.answer && (await areSequencesUsed({ organizationId, userId }))
+      ? await claimPlaces(ofToday, { id })
+      : null;
+
+  return places ?? NO_PLACES;
 }
 
-async function prepare(
-  message: OutgoingMessage,
-  account: AccountAtUnipile,
-): Promise<ClaimedPlaces | null> {
-  const places = await claimPlaces(dailyLimits(message, account), { id: message.pressId });
+function sequenceFreeSince(): Date {
+  return new Date(Date.now() - sequenceConstants.settledAfterMs);
+}
+
+function refusalOf({ kind }: OutgoingMessage, err: unknown): LeadMessageFailure | null {
+  return kind === LeadMessageKind.step && isLimitReached(err)
+    ? LeadMessageFailure.limit_reached
+    : failureOf(err);
+}
+
+async function prepare(press: Press): Promise<ClaimedPlaces | null> {
+  const places = await placesFor(press);
 
   if (places !== null) {
     try {
-      await enqueueLooks(message);
+      await enqueueLooks(press.message);
     } catch (err) {
       await releasePlaces(places);
       throw err;
@@ -83,7 +109,7 @@ async function prepare(
   return places;
 }
 
-async function learnFromRefusal(
+export async function learnFromRefusal(
   failure: LeadMessageFailure,
   { account, err, startedAt }: Refusal,
 ): Promise<void> {
@@ -139,25 +165,25 @@ async function isThereAlready(
 }
 
 async function sendOnce(
-  message: OutgoingMessage,
-  account: AccountAtUnipile,
+  press: Press,
   repliesTo: ProviderIds | null,
   lostPresses: readonly LostPress[] = [],
-): Promise<void> {
+): Promise<PressResult> {
+  const { account, message } = press;
   const { leadMessage } = repositories;
   let places: ClaimedPlaces | null;
 
   try {
-    places = await prepare(message, account);
+    places = await prepare(press);
   } catch (err) {
     reportError(err, { extra: { leadMessageId: message.id, phase: "lead_message_prepare" } });
     await leadMessage.markFailed(message, LeadMessageFailure.unavailable);
-    return;
+    return "failed";
   }
 
   if (places === null) {
     await leadMessage.markFailed(message, LeadMessageFailure.limit_reached);
-    return;
+    return "failed";
   }
 
   const startedAt = new Date();
@@ -168,12 +194,12 @@ async function sendOnce(
       isThereAlready(message, account, lostPresses),
     );
   } catch (err) {
-    const failure = failureOf(err);
+    const failure = refusalOf(message, err);
 
     if (failure === null) {
       reportError(err, { extra: { leadMessageId: message.id, phase: "lead_message_send" } });
       await leadMessage.markUnsure(message, LeadMessageState.unconfirmed);
-      return;
+      return "out";
     }
 
     await leadMessage.markFailed(message, failure);
@@ -181,49 +207,60 @@ async function sendOnce(
       await releasePlaces(places);
       await learnFromRefusal(failure, { account, err, startedAt });
     });
-    return;
+    return "failed";
   }
 
   if (facts === null) {
     await reportFailure("lead_message_found", async () => releasePlaces(places), {
       leadMessageId: message.id,
     });
-    return;
+    return "out";
   }
 
   await settleSent(message, facts);
   completeInBackground(message, account, facts);
+  return "out";
+}
+
+export async function isSequenceSending(leadId: string): Promise<boolean> {
+  return repositories.leadMessage.isHeldBySequence(leadId, {
+    sequenceFreeSince: sequenceFreeSince(),
+  });
 }
 
 export async function pressFirst({
   account,
+  leadStepId,
   message,
   previous,
   userId,
-}: FirstPress): Promise<void> {
+}: FirstPress): Promise<PressResult> {
   const before = pressesBefore(previous, message);
   const isClaimed = await repositories.leadMessage.claimFirst({
     ...message,
     ...before,
     after: previous,
     isElsewhere: previous !== null && !isToSamePlace(previous, message.sendTo),
+    leadStepId,
     occurredAt: new Date(),
     providerUserId: account.providerUserId,
     sendingAccountId: account.id,
+    sequenceFreeSince: sequenceFreeSince(),
     userId,
   });
 
   if (!isClaimed) {
-    return;
+    return "refused";
   }
 
   const bounce = previous?.bounces.findLast(({ sendTo }) => isSameAddress(sendTo, message.sendTo));
 
   if (bounce === undefined) {
-    await sendOnce(message, account, null, before.lostPresses);
-  } else {
-    await repositories.leadMessage.markBounced(message, bounce.failure);
+    return sendOnce({ account, message, userId }, null, before.lostPresses);
   }
+
+  await repositories.leadMessage.markBounced(message, bounce.failure);
+  return "failed";
 }
 
 export async function pressAnswer({
@@ -235,7 +272,7 @@ export async function pressAnswer({
   sentBefore,
   unsureSince,
   userId,
-}: AnswerPress): Promise<void> {
+}: AnswerPress): Promise<PressResult> {
   const isClaimed = await repositories.leadMessage.claimAnswer({
     ...message,
     after,
@@ -243,12 +280,35 @@ export async function pressAnswer({
     providerUserId: account.providerUserId,
     sendingAccountId: account.id,
     sentBefore,
+    sequenceFreeSince: sequenceFreeSince(),
     threadId: message.channel === MessageChannel.direct ? repliesTo.threadId : null,
     unsureSince,
     userId,
   });
 
+  return isClaimed ? sendOnce({ account, message, userId }, repliesTo) : "refused";
+}
+
+export async function pressStep({
+  account,
+  claimedAt,
+  leadStepId,
+  message,
+  repliesTo,
+  userId,
+}: StepPress): Promise<void> {
+  const isClaimed = await repositories.leadMessage.claimStep({
+    ...message,
+    claimedAt,
+    leadStepId,
+    occurredAt: new Date(),
+    providerUserId: account.providerUserId,
+    sendingAccountId: account.id,
+    threadId: repliesTo?.threadId ?? null,
+    userId,
+  });
+
   if (isClaimed) {
-    await sendOnce(message, account, repliesTo);
+    await sendOnce({ account, message, userId }, repliesTo);
   }
 }

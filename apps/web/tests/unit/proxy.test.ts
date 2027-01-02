@@ -52,3 +52,13 @@ describe("coming back from a login without a session cookie", () => {
     expect(answerTo(address, true)).toEqual({ goesTo: null, shows: null });
   });
 });
+
+describe("coming back from a login that failed", () => {
+  it.each(["sending", "sequence"])("keeps somebody else's account out of %s", (page) => {
+    const address = `/acme/settings/${page}?campaign=c_1&error_type=refused&error_detail=acc_2`;
+
+    expect(answerTo(address, true).goesTo).toBe(
+      `${ORIGIN}/acme/settings/${page}?campaign=c_1&error_type=refused`,
+    );
+  });
+});

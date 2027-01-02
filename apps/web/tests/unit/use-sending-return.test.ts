@@ -25,7 +25,7 @@ function Returned() {
   return null;
 }
 
-function comeBack(...refusals: Response[]): unknown[] {
+function comeBack(refusals: Response[], page = "sending?"): unknown[] {
   const confirmed: unknown[] = [];
   const answer: typeof fetch = async (_input, init) => {
     if (init?.method !== "POST") {
@@ -38,7 +38,7 @@ function comeBack(...refusals: Response[]): unknown[] {
   window.history.replaceState(
     null,
     "",
-    `/acme/settings/sending?account_id=${LOGIN.accountId}&state=${LOGIN.state}`,
+    `/acme/settings/${page}account_id=${LOGIN.accountId}&state=${LOGIN.state}`,
   );
   mount(
     createElement(
@@ -66,22 +66,38 @@ afterEach(() => {
 
 describe("useSendingReturn", () => {
   it("confirms the login again when the feature looked off for a moment", async () => {
-    const confirmed = comeBack(refusal(httpStatus.NOT_FOUND, errors.NOT_FOUND));
+    const confirmed = comeBack([refusal(httpStatus.NOT_FOUND, errors.NOT_FOUND)]);
 
     await wait(0);
     expect(window.location.search).toBe("");
-    expect(returned).toEqual({ isConfirming: true, problem: null });
+    expect(returned).toEqual({ isConfirming: true, isReturning: true, problem: null });
 
     await wait(time.ONE_MINUTE);
-    expect(returned).toEqual({ isConfirming: false, problem: null });
+    expect(returned).toEqual({ isConfirming: false, isReturning: true, problem: null });
     expect(confirmed).toEqual([LOGIN, LOGIN]);
   });
 
   it("says at once that a login which is over didn't work", async () => {
-    const confirmed = comeBack(refusal(httpStatus.CONFLICT, errors.CONFLICT));
+    const confirmed = comeBack([refusal(httpStatus.CONFLICT, errors.CONFLICT)]);
 
     await wait(0);
-    expect(returned).toEqual({ isConfirming: false, problem: "That didn't work. Try again." });
+    expect(returned).toEqual({
+      isConfirming: false,
+      isReturning: true,
+      problem: "That didn't work. Try again.",
+    });
+    expect(confirmed).toEqual([LOGIN]);
+  });
+
+  it("keeps the campaign whose sequence the login started from", async () => {
+    const confirmed = comeBack([], "sequence?campaign=c_1&");
+
+    await wait(0);
+    expect(window.location.pathname + window.location.search).toBe(
+      "/acme/settings/sequence?campaign=c_1",
+    );
+    await wait(1);
+    expect(returned.isConfirming).toBe(false);
     expect(confirmed).toEqual([LOGIN]);
   });
 });

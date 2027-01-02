@@ -40,7 +40,7 @@ interface Ranking {
 
 export type Placement = LeadWithContext | "fitting" | "hidden" | null;
 
-export function provenLead(lead: LeadWithContext, linked: readonly LeadGrade[]): LeadWithContext {
+function provenLead(lead: LeadWithContext, linked: readonly LeadGrade[]): LeadWithContext {
   const { person } = lead;
   return person === null
     ? lead
@@ -102,7 +102,7 @@ function placedIn(
   return { ...lead, ...place, topSignal: top?.id === topSignalId ? top : null };
 }
 
-export function leadIn(
+function leadIn(
   campaignId: string,
   lead: LeadWithContext,
   linked: readonly LeadGrade[],
@@ -111,6 +111,19 @@ export function leadIn(
   const place = placeIn(campaignId, lead, grades);
 
   return place === null ? null : placedIn(lead, { grades, place });
+}
+
+export async function leadsIn(
+  campaignId: string,
+  leads: readonly LeadWithContext[],
+): Promise<LeadWithContext[]> {
+  const grades = await repositories.signalGrade.listByLeadIds(leads.map(({ id }) => id));
+  const byLead = Map.groupBy(grades, ({ leadId }) => leadId);
+
+  return leads.flatMap((lead) => {
+    const linked = byLead.get(lead.id) ?? [];
+    return leadIn(campaignId, provenLead(lead, linked), linked) ?? [];
+  });
 }
 
 export async function candidatesOf(lead: LeadWithContext): Promise<Candidate[]> {

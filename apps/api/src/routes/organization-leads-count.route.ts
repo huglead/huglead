@@ -35,10 +35,9 @@ export const organizationLeadsCountHandler: RouteHandler<
   AppEnv
 > = async (c) => {
   const { organizationId } = c.req.valid("param");
-  await requireOrganizationActionOf("readLeads", organizationId, requireUser(c).id);
+  const { id: userId } = requireUser(c);
+  await requireOrganizationActionOf("readLeads", organizationId, userId);
+  const count = await leadService.countWaiting(organizationId, userId);
 
-  return c.json(
-    { success: true, data: { count: await leadService.countWaiting(organizationId) } },
-    httpStatus.OK,
-  );
+  return c.json({ success: true, data: { count } }, httpStatus.OK);
 };

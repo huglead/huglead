@@ -13,12 +13,14 @@ export type OpenPurpose = "company" | "message";
 const RUNNING_REFRESH_MS = time.ONE_SECOND * 2;
 const NOT_OPENED: ReadonlySet<LeadStatus> = new Set(["hidden", "new", "rejected"]);
 
-export function openPurposeOf(status: LeadStatus | undefined): OpenPurpose | null {
-  if (status === undefined || NOT_OPENED.has(status)) {
+type LeadToOpen = Pick<LeadDetailsDto, "sequence" | "status">;
+
+export function openPurposeOf(lead: LeadToOpen | undefined): OpenPurpose | null {
+  if (lead === undefined || NOT_OPENED.has(lead.status)) {
     return null;
   }
 
-  return status === "ready" ? "message" : "company";
+  return lead.status === "ready" && lead.sequence?.isRunning !== true ? "message" : "company";
 }
 
 export function openedForOf({

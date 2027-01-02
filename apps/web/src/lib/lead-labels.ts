@@ -1,8 +1,11 @@
 import type {
   AiScoreLevel,
+  LeadDetailsDto,
   LeadMessageDto,
   LeadStatus,
+  LeadSummaryDto,
   MessageChannel,
+  ShownLeadStatus,
   SignalKind,
   SignalSource,
 } from "@huglead/shared/dtos";
@@ -20,9 +23,10 @@ export const sourceNames: Record<SignalSource, string> = {
   x: "X",
 };
 
-export const leadStatusLabels: Record<LeadStatus, string> = {
+export const leadStatusLabels: Record<ShownLeadStatus, string> = {
   new: "Preparing",
   ready: "Ready",
+  in_sequence: "In sequence",
   contacted: "Contacted",
   replied: "Replied",
   meeting: "Meeting",
@@ -31,9 +35,10 @@ export const leadStatusLabels: Record<LeadStatus, string> = {
   hidden: "Hidden",
 };
 
-export const leadStatusColors: Record<LeadStatus, NonNullable<ChipProps["color"]>> = {
+export const leadStatusColors: Record<ShownLeadStatus, NonNullable<ChipProps["color"]>> = {
   new: "neutral",
   ready: "accent",
+  in_sequence: "accent",
   contacted: "neutral",
   replied: "success",
   meeting: "success",
@@ -41,6 +46,19 @@ export const leadStatusColors: Record<LeadStatus, NonNullable<ChipProps["color"]
   rejected: "danger",
   hidden: "neutral",
 };
+
+export interface StatusOfLead
+  extends Partial<Pick<LeadDetailsDto, "sequence">>, Partial<Pick<LeadSummaryDto, "isInSequence">> {
+  status: LeadStatus;
+}
+
+export function shownStatusOf({
+  isInSequence = false,
+  sequence,
+  status,
+}: StatusOfLead): ShownLeadStatus {
+  return (sequence?.isRunning ?? isInSequence) ? "in_sequence" : status;
+}
 
 export const aiScoreLabels: Record<AiScoreLevel, string> = {
   "1": "Possible fit",

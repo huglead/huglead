@@ -57,6 +57,10 @@ function sharesTenWords(text: string, original: string): boolean {
   );
 }
 
+function isPartOf(sentence: string, name: string): boolean {
+  return ` ${spoken(sentence).join(" ")} `.includes(` ${spoken(name).join(" ")} `);
+}
+
 function passageOf(text: string): fc.Arbitrary<string> {
   const words = text.replace(/[“”"]/g, "").split(/\s+/);
 
@@ -150,10 +154,13 @@ describe.each(contentNetworks)("the name of any publisher, for %s", (network) =>
       ["invented_quote", INVENTED_QUOTE],
       ["begs", "Repost if so"],
     );
+    const besideIt = fc
+      .tuple(publisherName(), wrong)
+      .filter(([publisher, [, sentence = ""]]) => !isPartOf(sentence, publisher));
 
     fc.assert(
-      fc.property(publisherName(), wrong, (publisher, [code, sentence]) => {
-        expect(codesOf(publisher, publisher, `\n\n${sentence ?? ""}`)).toContain(code);
+      fc.property(besideIt, ([publisher, [code, sentence = ""]]) => {
+        expect(codesOf(publisher, publisher, `\n\n${sentence}`)).toContain(code);
       }),
       { numRuns: 300 },
     );

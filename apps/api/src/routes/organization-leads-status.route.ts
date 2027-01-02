@@ -48,10 +48,9 @@ export const organizationLeadsStatusHandler: RouteHandler<
 > = async (c) => {
   const { leadId, organizationId } = c.req.valid("param");
   const { status } = c.req.valid("json");
-  await requirePaidOrganizationActionOf("decideLeads", organizationId, requireUser(c).id);
+  const { id: userId } = requireUser(c);
+  await requirePaidOrganizationActionOf("decideLeads", organizationId, userId);
+  const data = await leadService.setStatus({ leadId, organizationId, userId }, status);
 
-  return c.json(
-    { success: true, data: await leadService.setStatus(organizationId, leadId, status) },
-    httpStatus.OK,
-  );
+  return c.json({ success: true, data }, httpStatus.OK);
 };

@@ -9,6 +9,13 @@ export const HTML_TOKENS =
   /<!--[\s\S]*?(?:-->|$)|<(script|style)\b[\s\S]*?(?:<\/\1\s*>|$)|<[a-z/!?][^>]*(?:>|$)|[^<]+|</gi;
 const TITLE_START = /^<title[\s>]/i;
 const LINK_START = /^<a\s/i;
+const LINK_END = /^<\/a\s*>/i;
+const WEB_ADDRESS = /^https?:/i;
+const HEAD = /<head\b[\s\S]*?<\/head\s*>/i;
+const BLOCK = /^<\/?(?:blockquote|div|h[1-6]|hr|ol|p|section|table|ul)\b/i;
+const LINE = /^<(?:br|li|tr)\b/i;
+const SPACES_AT_LINE_ENDS = /[^\S\n]*\n[^\S\n]*/g;
+const EMPTY_LINES = /\n{3,}/g;
 const SKIPPED = /^<(?:!|\?|script\b|style\b)/i;
 const HREF = /(?<![\w:-])href\s*=\s*(?:"(?<double>[^"]*)"|'(?<single>[^']*)'|(?<bare>[^\s"'>]+))/i;
 const CLOUDFLARE_ADDRESS = /(?<![\w:-])data-cfemail\s*=\s*["']?(?<hidden>[\da-f]+)/i;
@@ -82,4 +89,26 @@ export function parseHtml(html: string): HtmlPage {
 
   page.text = words.join(" ");
   return page;
+}
+
+export function plainTextOf(html: string): string {
+  let link: string | undefined;
+  let text = "";
+
+  for (const [token] of html.replace(HEAD, "").matchAll(HTML_TOKENS)) {
+    if (!token.startsWith("<")) {
+      text += decodeEntities(token.replace(WHITESPACE, " "));
+    } else if (LINK_START.test(token)) {
+      [link] = linkIn(token);
+    } else if (LINK_END.test(token)) {
+      text += link !== undefined && WEB_ADDRESS.test(link) ? ` (${link})` : "";
+      link = undefined;
+    } else if (BLOCK.test(token)) {
+      text += "\n\n";
+    } else if (LINE.test(token)) {
+      text += "\n";
+    }
+  }
+
+  return text.replace(SPACES_AT_LINE_ENDS, "\n").replace(EMPTY_LINES, "\n\n").trim();
 }

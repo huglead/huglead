@@ -26,6 +26,10 @@ export const OrganizationCampaignParamsSchema = z.object({
   campaignId: z.uuid(),
 });
 
+export const OrganizationCampaignLeadParamsSchema = OrganizationCampaignParamsSchema.extend({
+  leadId: z.uuid(),
+});
+
 export const CampaignQuerySchema = z.object({
   campaign: z
     .uuid()
@@ -103,6 +107,13 @@ export const organizationLeadConversationNotFoundResponse = {
     "which isn't on for every user",
 } as const;
 
+export const organizationLeadSendConflictResponse = {
+  content: { "application/json": { schema: ErrorResponseSchema } },
+  description:
+    "Nothing was sent: the message or the address isn't the one the caller saw " +
+    "(`MESSAGE_CHANGED`), or a sequence sends to the lead right now (`SEQUENCE_SENDING`)",
+} as const;
+
 export const organizationSendingNotFoundResponse = {
   content: { "application/json": { schema: ErrorResponseSchema } },
   description:
@@ -159,6 +170,32 @@ export const organizationContentWritingLimitResponse = {
   description:
     "The organization had all of today's posts written (`CONTENT_WRITING_LIMIT_REACHED`) or has " +
     "used up its 30 days (`CONTENT_MONTHLY_LIMIT_REACHED`), or the caller sent too many requests",
+} as const;
+
+export const organizationSequenceNotFoundResponse = {
+  content: { "application/json": { schema: ErrorResponseSchema } },
+  description:
+    "Not found: the organization, one the caller is a member of, the campaign, or the whole " +
+    "feature, which isn't on for every user",
+} as const;
+
+export const organizationSequenceLeadNotFoundResponse = {
+  content: { "application/json": { schema: ErrorResponseSchema } },
+  description:
+    "Not found: the organization, one the caller is a member of, a lead who came into the " +
+    "sequence, or the whole feature, which isn't on for every user",
+} as const;
+
+export const organizationSequenceConflictResponse = {
+  content: { "application/json": { schema: ErrorResponseSchema } },
+  description:
+    "Somebody else changed the steps since that version (`SEQUENCE_CHANGED`); it is started and " +
+    "nobody edits it (`SEQUENCE_STARTED`), or it isn't started yet (`SEQUENCE_NOT_STARTED`); " +
+    "somebody still edits it (`SEQUENCE_EDITING`); leads came to a step that would move " +
+    "(`SEQUENCE_STEP_PASSED`); a step has problems (`SEQUENCE_HAS_PROBLEMS`); the caller's own " +
+    "accounts aren't signed in (`SEQUENCE_ACCOUNTS_NEEDED`); or it sends from the accounts of " +
+    "somebody else, who alone can resume it, while the caller can start it from theirs " +
+    "(`SEQUENCE_OTHER_SENDER`)",
 } as const;
 
 export const organizationUnpaidResponse = {

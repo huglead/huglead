@@ -6,6 +6,7 @@ import { cn } from "@huglead/ui";
 import type { Ref } from "react";
 import { useDraftCount } from "../../hooks/useDraftCount";
 import { useIsSendingOffered } from "../../hooks/useIsSendingOffered";
+import { useIsSequenceOffered } from "../../hooks/useIsSequenceOffered";
 import { SidebarAccount } from "./SidebarAccount";
 import { SidebarBetaRow } from "./SidebarBetaRow";
 import { SidebarNav } from "./SidebarNav";
@@ -36,10 +37,11 @@ export function AppSidebar({
   const popover = useSidebarPopover(mobileOpen, onNavigate);
   const draftCount = useDraftCount(activeOrganization);
   const isSendingOffered = useIsSendingOffered(activeOrganization);
-  const { areaRef, footerRef, hasFooterRoom, listRef } = useSidebarList(
-    mobileOpen,
+  const isSequenceOffered = useIsSequenceOffered(activeOrganization.id);
+  const { areaRef, footerRef, hasFooterRoom, listRef } = useSidebarList(mobileOpen, {
     isSendingOffered,
-  );
+    isSequenceOffered,
+  });
 
   return (
     <div
@@ -102,6 +104,7 @@ export function AppSidebar({
               activeOrganization={activeOrganization}
               draftCount={draftCount}
               isSendingOffered={isSendingOffered}
+              isSequenceOffered={isSequenceOffered}
               onNavigate={popover.handleNavigate}
               ref={listRef}
             />

@@ -14,6 +14,7 @@ type ButtonIconVariant =
   | "bare"
   | "elevated"
   | "accent"
+  | "add"
   | "bordered"
   | "danger-hover"
   | "day"
@@ -74,6 +75,11 @@ const quietHover = cn("hover:bg-bg-hover hover:text-fg active:bg-bg-press active
 
 const variantStyles: Record<ButtonIconVariant, string> = {
   accent: cn("bg-accent-fill text-accent-fg hover:bg-accent-hover active:bg-accent-hover"),
+  add: cn(
+    "rounded-control-sm bg-accent-fill text-accent-fg shadow-solid ring-3 ring-canvas",
+    "hover:bg-accent-hover pointer-coarse:bg-bg-control pointer-coarse:text-fg-soft",
+    "pointer-coarse:shadow-none pointer-coarse:ring pointer-coarse:ring-border-strong",
+  ),
   bare: cn("hover:text-fg active:text-fg data-popup-open:text-fg"),
   bordered: cn("inset-ring inset-ring-border-strong", quietHover),
   "danger-hover": cn(
@@ -95,12 +101,16 @@ const variantStyles: Record<ButtonIconVariant, string> = {
   ),
   overlay: cn("rounded-full bg-fg text-bg hover:bg-fg-soft active:bg-fg-soft [&_svg]:size-3"),
   plain: quietHover,
-  row: cn("hover:bg-bg-press hover:text-fg active:bg-bg-press active:text-fg"),
+  row: cn(
+    "hover:bg-bg-press hover:text-fg active:bg-bg-press active:text-fg",
+    "data-popup-open:bg-bg-press data-popup-open:text-fg",
+  ),
   sky: cn("text-sidebar-muted", quietHover),
 };
 
 const activeStyles: Record<ButtonIconVariant, string> = {
   accent: "",
+  add: "",
   bare: cn("text-fg"),
   bordered: cn("bg-bg-press text-fg"),
   "danger-hover": cn("bg-danger-tint text-danger-ink"),

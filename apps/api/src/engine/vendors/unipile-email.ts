@@ -59,6 +59,7 @@ const FolderSchema = FolderRoleSchema.extend({
 });
 
 export interface EmailToSend {
+  html: string | null;
   repliesTo: string | null;
   sendTo: string;
   subject: string;
@@ -89,7 +90,7 @@ function factsOf(email: Partial<z.infer<typeof EmailSchema>>): SentFacts {
 
 export async function sendEmail(
   accountId: string,
-  { repliesTo, sendTo, subject, text }: EmailToSend,
+  { html, repliesTo, sendTo, subject, text }: EmailToSend,
 ): Promise<SentFacts> {
   const sent = await callUnipile(
     {
@@ -100,6 +101,7 @@ export async function sendEmail(
         to: [{ email: sendTo }],
         subject,
         plain_text: text,
+        ...(html !== null && { html }),
         ...(repliesTo !== null && { reply_to_provider_id: repliesTo }),
       },
       timeoutMs: SEND_TIMEOUT_MS,

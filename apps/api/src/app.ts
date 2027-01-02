@@ -62,6 +62,28 @@ import {
   organizationCampaignCreateRoute,
   organizationCampaignListHandler,
   organizationCampaignListRoute,
+  organizationCampaignSequenceChangeHandler,
+  organizationCampaignSequenceChangeRoute,
+  organizationCampaignSequenceDoneHandler,
+  organizationCampaignSequenceDoneRoute,
+  organizationCampaignSequenceEditHandler,
+  organizationCampaignSequenceEditRoute,
+  organizationCampaignSequenceGetHandler,
+  organizationCampaignSequenceGetRoute,
+  organizationCampaignSequenceLeadHandler,
+  organizationCampaignSequenceLeadRoute,
+  organizationCampaignSequencePeopleHandler,
+  organizationCampaignSequencePeopleRoute,
+  organizationCampaignSequencePickHandler,
+  organizationCampaignSequencePickRoute,
+  organizationCampaignSequenceRedoHandler,
+  organizationCampaignSequenceRedoRoute,
+  organizationCampaignSequenceStartHandler,
+  organizationCampaignSequenceStartRoute,
+  organizationCampaignSequenceStatusHandler,
+  organizationCampaignSequenceStatusRoute,
+  organizationCampaignSequenceUndoHandler,
+  organizationCampaignSequenceUndoRoute,
   organizationCampaignStatusHandler,
   organizationCampaignStatusRoute,
   organizationCampaignUpdateHandler,
@@ -158,6 +180,8 @@ import {
   organizationLeadsSendEmailRoute,
   organizationLeadsSendMessageHandler,
   organizationLeadsSendMessageRoute,
+  organizationLeadsSequenceHandler,
+  organizationLeadsSequenceRoute,
   organizationLeadsStatusHandler,
   organizationLeadsStatusRoute,
   organizationLeadsUndoRejectionHandler,
@@ -219,6 +243,8 @@ import {
   organizationSendingDisconnectRoute,
   organizationSendingGetHandler,
   organizationSendingGetRoute,
+  organizationSequenceListHandler,
+  organizationSequenceListRoute,
   organizationsCreateHandler,
   organizationsCreateRoute,
   organizationsDeleteHandler,
@@ -251,6 +277,7 @@ import { registerOrganizationAccessE2eRoute } from "./routes/organization-access
 import { registerOrganizationContentE2eRoute } from "./routes/organization-content-e2e.route.js";
 import { registerOrganizationLeadsE2eRoute } from "./routes/organization-leads-e2e.route.js";
 import { registerOrganizationProductE2eRoute } from "./routes/organization-product-e2e.route.js";
+import { registerOrganizationSequenceE2eRoutes } from "./routes/organization-sequence-e2e.route.js";
 import { registerAdaptlyPostWebhookRoute } from "./routes/webhooks-adaptlypost.route.js";
 import { registerContextDevWebhookRoute } from "./routes/webhooks-context-dev.route.js";
 import { registerPaddleWebhookRoute } from "./routes/webhooks-paddle.route.js";
@@ -320,7 +347,10 @@ baseApp.on(
 );
 baseApp.use(
   "/api/*",
-  except(httpRequest.UNIPILE_WEBHOOK_PATH, bodyLimit({ maxSize: httpRequest.BODY_LIMIT_BYTES })),
+  except(
+    [httpRequest.SEQUENCE_STEPS_PATH, httpRequest.UNIPILE_WEBHOOK_PATH],
+    bodyLimit({ maxSize: httpRequest.BODY_LIMIT_BYTES }),
+  ),
 );
 
 baseApp.post(magicLink.SEND_PATH, (c) => c.notFound());
@@ -361,6 +391,7 @@ registerOrganizationAccessE2eRoute(baseApp);
 registerOrganizationContentE2eRoute(baseApp);
 registerOrganizationLeadsE2eRoute(baseApp);
 registerOrganizationProductE2eRoute(baseApp);
+registerOrganizationSequenceE2eRoutes(baseApp);
 
 const accountDeps = { accountService };
 const avatarDeps = { avatarService };
@@ -459,6 +490,19 @@ export const app = baseApp
   .openapi(organizationSendingConnectRoute, organizationSendingConnectHandler)
   .openapi(organizationSendingConfirmRoute, organizationSendingConfirmHandler)
   .openapi(organizationSendingDisconnectRoute, organizationSendingDisconnectHandler)
+  .openapi(organizationSequenceListRoute, organizationSequenceListHandler)
+  .openapi(organizationCampaignSequenceGetRoute, organizationCampaignSequenceGetHandler)
+  .openapi(organizationCampaignSequencePickRoute, organizationCampaignSequencePickHandler)
+  .openapi(organizationCampaignSequenceChangeRoute, organizationCampaignSequenceChangeHandler)
+  .openapi(organizationCampaignSequenceUndoRoute, organizationCampaignSequenceUndoHandler)
+  .openapi(organizationCampaignSequenceRedoRoute, organizationCampaignSequenceRedoHandler)
+  .openapi(organizationCampaignSequenceStartRoute, organizationCampaignSequenceStartHandler)
+  .openapi(organizationCampaignSequenceStatusRoute, organizationCampaignSequenceStatusHandler)
+  .openapi(organizationCampaignSequenceEditRoute, organizationCampaignSequenceEditHandler)
+  .openapi(organizationCampaignSequenceDoneRoute, organizationCampaignSequenceDoneHandler)
+  .openapi(organizationCampaignSequencePeopleRoute, organizationCampaignSequencePeopleHandler)
+  .openapi(organizationCampaignSequenceLeadRoute, organizationCampaignSequenceLeadHandler)
+  .openapi(organizationLeadsSequenceRoute, organizationLeadsSequenceHandler)
   .openapi(organizationContentGetRoute, organizationContentGetHandler)
   .openapi(organizationContentUpdateRoute, organizationContentUpdateHandler)
   .openapi(organizationContentNewsRoute, organizationContentNewsHandler)

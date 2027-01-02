@@ -78,7 +78,7 @@ async function hasEmailElsewhere(lead: LeadWithContext): Promise<boolean> {
   return emailAt?.kind === "other_company";
 }
 
-function otherActionsOf(
+export function otherActionsOf(
   { campaignId, topSignalId }: LeadWithContext,
   grades: readonly LeadGrade[],
 ): LeadGrade[] {

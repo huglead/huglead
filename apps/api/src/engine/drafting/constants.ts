@@ -19,6 +19,12 @@ export const draftingConstants = {
     previewStartsPerDay: 4,
     startsPerDay: 5,
   },
+  step: {
+    maxCostMicros: WRITER_TRIES * WRITER_CALL_MAX_COST_MICROS,
+    monthlyMaxMicros: 15_000_000,
+    operation: "sequence.write",
+  },
+  stepMaxLength: { comment: 400, email: 900, followup: 900, message: 400, note: 200 },
   replyMaxLength: { reddit: 1000, x: 280, linkedin: 1000 },
   directMaxLength: { reddit: 1000, x: 1000, linkedin: 200 },
   unaddressedDirectMaxLength: 200,

@@ -11,6 +11,7 @@ import {
   type LostPress,
   type NewAnswer,
   type NewPress,
+  type NewStepMessage,
   type ReceivedMessage,
   type SentFacts,
 } from "../../src/repositories/lead-message.repository.js";
@@ -40,6 +41,7 @@ const PRESS: NewPress = {
   id: "m_1",
   kind: "first",
   leadId: "l_1",
+  leadStepId: null,
   lostPresses: [],
   occurredAt: NOW,
   organizationId: "o_1",
@@ -49,6 +51,7 @@ const PRESS: NewPress = {
   providerUserId: "ada",
   sendTo: "tobin@example.com",
   sendingAccountId: "a_1",
+  sequenceFreeSince: new Date("2026-12-28T11:40:00.000Z"),
   subject: "Hello",
   text: "Hi Tobin",
   unsureSince: null,
@@ -128,6 +131,15 @@ async function inState(
   await d1.client.leadMessage.update({ where: { id }, data: { state, ...data } });
 
   return stored();
+}
+
+async function seedSequence(senderId: string): Promise<void> {
+  const { id: changeId } = await d1.client.sequenceChange.create({
+    data: { campaignId: "p_1", steps: [], template: "blank" },
+  });
+  await d1.client.campaignSequence.create({
+    data: { campaignId: "p_1", changeId, senderId, status: "running" },
+  });
 }
 
 function pressAfter(state: LeadMessageState, change: Partial<NewPress> = {}): NewPress {
@@ -583,6 +595,7 @@ describe("an email that was looked up", () => {
       after: _after,
       isElsewhere: _isElsewhere,
       lostPresses: _lostPresses,
+      sequenceFreeSince: _sequenceFreeSince,
       userId: _userId,
       ...press
     } = PRESS;
@@ -757,6 +770,7 @@ describe("the messages an email may answer", () => {
         accountName: null,
         accountUserId: null,
         id: "m_1",
+        isHandedOver: false,
         kind: "first",
         leadId: "l_1",
         messageId: IDS.messageId,
@@ -765,6 +779,7 @@ describe("the messages an email may answer", () => {
         sendTo: PRESS.sendTo,
         sentFrom: IDS.sentFrom,
         subject: PRESS.subject,
+        takenOverBy: null,
         threadId: IDS.threadId,
       },
     ]);
@@ -778,6 +793,64 @@ describe("the messages an email may answer", () => {
     await d1.client.leadMessage.updateMany({ data: { state: "sent" } });
     await d1.client.sendingAccount.updateMany({ data: { connectedAt: null, removedAt: NOW } });
     await expect(messages().listAnswerable(SEARCH)).resolves.toEqual([]);
+  });
+
+  it("are also the emails of a sequence from the account that its member had before", async () => {
+    await seedUser(d1.client, "u_2");
+    await seedAccount({ id: "a_old", connectedAt: null, removedAt: NOW, unipileAccountId: null });
+    await seedAccount({ id: "a_of_ben", userId: "u_2" });
+    const sent = [
+      { id: "m_old", senderId: "u_1", sendingAccountId: "a_old" },
+      { id: "m_deleted", senderId: "u_1", sendingAccountId: null },
+      { id: "m_by_hand", senderId: null, sendingAccountId: "a_old" },
+      { id: "m_of_ben", senderId: "u_2", sendingAccountId: "a_of_ben" },
+      { channel: "direct", id: "m_in_chat", senderId: "u_1", sendingAccountId: "a_old" },
+      { id: "m_failed", senderId: "u_1", sendingAccountId: "a_old", state: "failed" },
+    ] as const;
+
+    for (const { senderId, ...message } of sent) {
+      const leadStepId = senderId === null ? null : `s_${message.id}`;
+
+      if (leadStepId !== null) {
+        const step = { arrivedAt: NOW, campaignId: "p_1", dueAt: NOW, leadId: "l_1", senderId };
+        await d1.client.leadStep.create({
+          data: { ...step, id: leadStepId, stepId: leadStepId, type: "email", waitsUntil: NOW },
+        });
+      }
+
+      await d1.client.leadMessage.create({
+        data: {
+          channel: "email",
+          direction: "outgoing",
+          kind: "step",
+          leadId: "l_1",
+          occurredAt: NOW,
+          organizationId: "o_1",
+          pressId: message.id,
+          sendTo: PRESS.sendTo,
+          state: "sent",
+          text: "Hi",
+          threadId: IDS.threadId,
+          ...message,
+          leadStepId,
+        },
+      });
+    }
+
+    const found = await messages().listAnswerable(SEARCH);
+    expect(found.map(({ id, takenOverBy }) => [id, takenOverBy])).toEqual([
+      ["m_old", "a_1"],
+      ["m_deleted", "a_1"],
+    ]);
+    const ofBen = await messages().listAnswerable({ ...SEARCH, unipileAccountId: "acc_a_of_ben" });
+    expect(ofBen.map(({ id, takenOverBy }) => [id, takenOverBy])).toEqual([["m_of_ben", null]]);
+
+    const handedOver = async (): Promise<string[]> =>
+      (await messages().listAnswerable(SEARCH)).flatMap((one) => (one.isHandedOver ? one.id : []));
+    await seedSequence("u_1");
+    await expect(handedOver()).resolves.toEqual([]);
+    await d1.client.campaignSequence.updateMany({ data: { senderId: "u_2" } });
+    await expect(handedOver()).resolves.toEqual(["m_old", "m_deleted"]);
   });
 
   it("are also what its mailbox sent from an earlier account, for one account only", async () => {
@@ -855,6 +928,66 @@ describe("the messages an email may answer", () => {
     await d1.client.sendingAccount.update({ data: { status: "errored" }, where: { id: "a_2" } });
     await expect(foundBy("a_2")).resolves.toEqual(byLast);
     await expect(foundBy("a_1")).resolves.toEqual(byLast.map(([, id]) => ["a_1", id]));
+  });
+
+  it("go to who sent them for a sequence, also from a new account of a shared mailbox", async () => {
+    const foundBy = async (id: string) => {
+      const found = await messages().listAnswerable({ ...SEARCH, unipileAccountId: `acc_${id}` });
+      return found.map(({ id: messageId, takenOverBy }) => [messageId, takenOverBy]);
+    };
+    await seedUser(d1.client, "u_2");
+    await seedAccount({ id: "a_0", providerUserId: "ada", userId: "u_2" });
+    await d1.client.sendingAccount.update({
+      data: { providerUserId: "ada" },
+      where: { id: "a_1" },
+    });
+    await d1.client.leadStep.create({
+      data: {
+        arrivedAt: NOW,
+        campaignId: "p_1",
+        dueAt: NOW,
+        id: "s_1",
+        leadId: "l_1",
+        senderId: "u_1",
+        stepId: "s_1",
+        type: "email",
+        waitsUntil: NOW,
+      },
+    });
+    await d1.client.leadMessage.create({
+      data: {
+        channel: "email",
+        direction: "outgoing",
+        id: "m_step",
+        kind: "step",
+        leadId: "l_1",
+        leadStepId: "s_1",
+        occurredAt: NOW,
+        organizationId: "o_1",
+        pressId: "press_step",
+        providerUserId: "ada",
+        sendTo: PRESS.sendTo,
+        state: "sent",
+        text: "Hi",
+        threadId: IDS.threadId,
+      },
+    });
+
+    await seedSequence("u_1");
+    await expect(foundBy("a_1")).resolves.toEqual([["m_step", null]]);
+    await expect(foundBy("a_0")).resolves.toEqual([]);
+
+    await d1.client.campaignSequence.updateMany({ data: { senderId: "u_2" } });
+    await expect(foundBy("a_1"), "somebody else sends by now").resolves.toEqual([
+      ["m_step", "a_1"],
+    ]);
+    await expect(foundBy("a_0")).resolves.toEqual([]);
+
+    await d1.client.sendingAccount.update({
+      data: { connectedAt: null, removedAt: NOW },
+      where: { id: "a_1" },
+    });
+    await expect(foundBy("a_0")).resolves.toEqual([["m_step", null]]);
   });
 
   it("are all those to the leads that a full search would match, and no others", async () => {
@@ -1107,6 +1240,206 @@ describe("claiming a connection request", () => {
   });
 });
 
+describe("a request that a step of a sequence makes", () => {
+  const STEP = "ls_1";
+  const request = { ...PRESS, channel: "direct", kind: "request", leadStepId: STEP } as const;
+  const stepOf = async (id: string = request.id) => (await messages().findById(id))?.leadStepId;
+
+  beforeEach(async () => {
+    await d1.client.sequenceLead.create({
+      data: { campaignId: "p_1", enteredAt: NOW, leadId: "l_1", stepId: STEP },
+    });
+    await d1.client.leadStep.create({
+      data: {
+        arrivedAt: NOW,
+        campaignId: "p_1",
+        dueAt: NOW,
+        id: STEP,
+        leadId: "l_1",
+        stepId: STEP,
+        type: "connect",
+        waitsUntil: NOW,
+      },
+    });
+  });
+
+  it("belongs to its step, until somebody asks again by hand", async () => {
+    const press = async (pressId: string, leadStepId: string | null) => {
+      const after = await messages().findById(request.id);
+      await messages().claimFirst({ ...request, after, leadStepId, pressId });
+    };
+
+    await press("press_1", STEP);
+    await expect(stepOf()).resolves.toBe(STEP);
+    await messages().markUnsure(request, "not_found");
+    await press("press_2", null);
+    await expect(stepOf()).resolves.toBeNull();
+  });
+
+  it("goes to nobody whom the sequence was stopped for just before", async () => {
+    await d1.client.sequenceLead.updateMany({ data: { outcome: "stopped", stepId: null } });
+    await expect(messages().claimFirst(request)).resolves.toBe(false);
+    await expect(messages().claimFirst({ ...request, leadStepId: null })).resolves.toBe(true);
+  });
+
+  it("leaves its step to another account when it is refused", async () => {
+    await messages().claimFirst(request);
+    await messages().markFailed(request, "request_limit");
+    await expect(stepOf()).resolves.toBeNull();
+
+    await d1.client.sendingAccount.update({
+      where: { id: "a_1" },
+      data: { connectedAt: null, removedAt: NOW },
+    });
+    await seedAccount({ id: "a_new" });
+    const anew = { ...request, id: "m_new", pressId: "press_new", sendingAccountId: "a_new" };
+
+    await expect(messages().claimFirst(anew)).resolves.toBe(true);
+    await expect(stepOf("m_new")).resolves.toBe(STEP);
+  });
+
+  it("forgets the note that it went out without, once", async () => {
+    await messages().claimFirst(request);
+    await messages().forgetNote({ ...request, pressId: "press_older" });
+    await expect(messages().findById(request.id)).resolves.toMatchObject({ text: "Hi Tobin" });
+    await messages().forgetNote(request);
+    await expect(messages().findById(request.id)).resolves.toMatchObject({ text: "" });
+  });
+});
+
+describe("the text of a step", () => {
+  const STEP = "ls_1";
+  const TEXT: NewStepMessage = {
+    channel: "email",
+    claimedAt: NOW,
+    html: "<p>Hi Tobin</p>",
+    id: "m_step",
+    kind: "step",
+    leadId: "l_1",
+    leadStepId: STEP,
+    occurredAt: minutesAfter(1),
+    organizationId: "o_1",
+    pressId: "press_step",
+    providerUserId: "ada",
+    sendTo: "tobin@example.com",
+    sendingAccountId: "a_1",
+    subject: "Hello",
+    text: "Hi Tobin",
+    threadId: "thread_1",
+    userId: "u_1",
+  };
+  const ANSWER: NewAnswer = {
+    ...PRESS,
+    after: null,
+    kind: "answer",
+    sentBefore: 0,
+    threadId: null,
+  };
+
+  beforeEach(async () => {
+    await d1.client.sequenceLead.create({
+      data: { campaignId: "p_1", enteredAt: NOW, leadId: "l_1", stepId: STEP },
+    });
+    await d1.client.leadStep.create({
+      data: {
+        arrivedAt: NOW,
+        campaignId: "p_1",
+        claimedAt: NOW,
+        dueAt: NOW,
+        id: STEP,
+        leadId: "l_1",
+        state: "doing",
+        stepId: STEP,
+        type: "email",
+        waitsUntil: NOW,
+      },
+    });
+  });
+
+  it("is taken once, with its HTML and thread, and found by its step", async () => {
+    const claimed = await Promise.all(
+      Array.from({ length: 6 }, async (_, press) =>
+        messages().claimStep({ ...TEXT, id: `m_${String(press)}` }),
+      ),
+    );
+
+    expect(claimed.filter(Boolean)).toHaveLength(1);
+    await expect(messages().findOfStep({ leadId: "l_1", stepId: STEP })).resolves.toMatchObject({
+      direction: "outgoing",
+      html: "<p>Hi Tobin</p>",
+      kind: "step",
+      leadStepId: STEP,
+      occurredAt: minutesAfter(1),
+      state: "sending",
+      subject: "Hello",
+      threadId: "thread_1",
+    });
+    await expect(messages().findOfStep({ leadId: "l_1", stepId: "other" })).resolves.toBeNull();
+  });
+
+  it("has no HTML when it is plain", async () => {
+    const { html: _html, ...plain } = TEXT;
+    await expect(messages().claimStep(plain)).resolves.toBe(true);
+    await expect(messages().findById(TEXT.id)).resolves.toMatchObject({ html: null });
+  });
+
+  it.each<[string, () => Promise<unknown>]>([
+    [
+      "another job took the step",
+      async () => d1.client.leadStep.updateMany({ data: { claimedAt: minutesAfter(20) } }),
+    ],
+    [
+      "the step went back",
+      async () => d1.client.leadStep.updateMany({ data: { state: "waiting" } }),
+    ],
+    [
+      "the lead moved on",
+      async () => d1.client.sequenceLead.updateMany({ data: { stepId: "other" } }),
+    ],
+    [
+      "the lead replied",
+      async () => d1.client.leadStep.updateMany({ data: { answer: "replied" } }),
+    ],
+    [
+      "the account was removed",
+      async () =>
+        d1.client.sendingAccount.updateMany({ data: { connectedAt: null, removedAt: NOW } }),
+    ],
+  ])("isn't taken when %s", async (_reason, happen) => {
+    await happen();
+    await expect(messages().claimStep(TEXT)).resolves.toBe(false);
+  });
+
+  it("holds back what a member sends in the same minutes", async () => {
+    await expect(messages().claimFirst(PRESS)).resolves.toBe(false);
+    await expect(messages().claimAnswer(ANSWER)).resolves.toBe(false);
+    await expect(messages().isHeldBySequence("l_1", PRESS)).resolves.toBe(true);
+
+    const later = { sequenceFreeSince: NOW };
+    await expect(messages().isHeldBySequence("l_1", later)).resolves.toBe(false);
+    await expect(messages().claimAnswer({ ...ANSWER, ...later })).resolves.toBe(true);
+    await d1.client.leadStep.updateMany({ data: { state: "done" } });
+    await expect(messages().claimFirst({ ...PRESS, id: "m_first" })).resolves.toBe(true);
+  });
+
+  it("is the only contact until something else reached the lead", async () => {
+    await messages().claimStep(TEXT);
+    await messages().claimFirst({
+      ...PRESS,
+      channel: "direct",
+      id: "m_request",
+      kind: "request",
+      leadStepId: STEP,
+    });
+    await expect(messages().hasOtherContact(TEXT)).resolves.toBe(false);
+
+    await messages().claimAnswer({ ...ANSWER, id: "m_answer", sequenceFreeSince: NOW });
+    await expect(messages().hasOtherContact(TEXT)).resolves.toBe(true);
+    await d1.client.leadMessage.update({ where: { id: "m_answer" }, data: { state: "bounced" } });
+    await expect(messages().hasOtherContact(TEXT)).resolves.toBe(false);
+  });
+});
+
 describe("the message someone on LinkedIn answers", () => {
   const WRITTEN = {
     channel: "direct" as const,
@@ -1168,6 +1501,90 @@ describe("the message someone on LinkedIn answers", () => {
     await expect(find()).resolves.toBe("m_1");
     await d1.client.sendingAccount.updateMany({ data: { connectedAt: null, removedAt: NOW } });
     await expect(find()).resolves.toBeNull();
+  });
+
+  describe("for a sequence that somebody else sends by now", () => {
+    const ARRIVED = {
+      personId: "p_1",
+      unipileAccountId: "acc_a_1",
+      writtenBefore: minutesAfter(10),
+    };
+    const findHandedOver = async (change: Partial<typeof ARRIVED> = {}) =>
+      (await messages().findHandedOver({ ...ARRIVED, ...change }))?.id ?? null;
+
+    async function seedSent(
+      id: string,
+      minutes: number,
+      message: Partial<Prisma.LeadMessageUncheckedCreateInput> = {},
+    ): Promise<void> {
+      const at = { arrivedAt: NOW, dueAt: NOW, waitsUntil: NOW };
+      const { id: leadStepId } = await d1.client.leadStep.create({
+        data: {
+          ...at,
+          campaignId: "p_1",
+          leadId: "l_1",
+          personId: "p_1",
+          senderId: "u_1",
+          stepId: id,
+          type: "message",
+        },
+      });
+      await d1.client.leadMessage.create({
+        data: {
+          ...WRITTEN,
+          id,
+          kind: "step",
+          leadStepId,
+          occurredAt: minutesAfter(minutes),
+          pressId: id,
+          sendingAccountId: null,
+          ...message,
+        },
+      });
+    }
+
+    beforeEach(async () => {
+      await seedUser(d1.client, "u_2");
+      await seedSequence("u_2");
+    });
+
+    it("is the last one that the member behind the account sent them", async () => {
+      await seedSent("m_asked", 1, { kind: "request" });
+      await seedSent("m_text", 2);
+      await seedSent("m_lost", 3, { state: "not_found" });
+      await seedSent("m_email", 4, { channel: "email" });
+
+      await expect(findHandedOver()).resolves.toBe("m_text");
+      await expect(findHandedOver({ writtenBefore: minutesAfter(2) })).resolves.toBe("m_asked");
+      await expect(findHandedOver({ writtenBefore: minutesAfter(1) })).resolves.toBeNull();
+      await expect(findHandedOver({ personId: "p_2" })).resolves.toBeNull();
+      await expect(findHandedOver({ unipileAccountId: "acc_other" })).resolves.toBeNull();
+    });
+
+    it.each<[string, () => Promise<unknown>]>([
+      [
+        "the member sends it still",
+        async () => d1.client.campaignSequence.updateMany({ data: { senderId: "u_1" } }),
+      ],
+      [
+        "somebody else sent the message",
+        async () => d1.client.leadStep.updateMany({ data: { senderId: "u_2" } }),
+      ],
+      [
+        "the account is gone",
+        async () =>
+          d1.client.sendingAccount.updateMany({ data: { connectedAt: null, removedAt: NOW } }),
+      ],
+      [
+        "the account belongs to another organization",
+        async () => d1.client.sendingAccount.updateMany({ data: { organizationId: null } }),
+      ],
+    ])("is none when %s", async (_why, change) => {
+      await seedSent("m_text", 1);
+      await expect(findHandedOver()).resolves.toBe("m_text");
+      await change();
+      await expect(findHandedOver()).resolves.toBeNull();
+    });
   });
 });
 

@@ -24,6 +24,11 @@ type LeadAtAccount = Pick<LeadConnection, "leadId" | "sendingAccountId">;
 
 type ConnectionOwner = Pick<LeadConnection, "organizationId"> & { userId: string };
 
+interface AcceptedConnections extends ConnectionOwner {
+  leavesOutSequences: boolean;
+  limit: number;
+}
+
 interface AcceptInput {
   acceptedAt: Date;
   personId: string;
@@ -142,7 +147,7 @@ export class LeadConnectionRepository {
   }
 
   public async listAccepted(
-    { limit, organizationId, userId }: ConnectionOwner & { limit: number },
+    { leavesOutSequences, limit, organizationId, userId }: AcceptedConnections,
     tx: LeadConnectionRepositoryParams = this.prisma,
   ): Promise<LeadConnection[]> {
     const { direct } = MessageChannel;
@@ -160,6 +165,7 @@ export class LeadConnectionRepository {
             },
           },
           OR: [{ sentChannel: null }, { sentChannel: { not: direct } }],
+          ...(leavesOutSequences && { NOT: { sequence: { stepId: { not: null } } } }),
           status: { in: MAY_BE_WRITTEN_TO },
         },
         organizationId,

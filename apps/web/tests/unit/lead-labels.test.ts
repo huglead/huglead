@@ -3,9 +3,28 @@ import {
   mailtoHref,
   messageLink,
   shortSignalLabels,
+  shownStatusOf,
   signalLabel,
   sourceLinkLabel,
 } from "../../src/lib/lead-labels";
+
+describe("shownStatusOf", () => {
+  const sequence = { campaignId: "studios", isRunning: true, turn: null };
+
+  it("says that a lead is in a sequence while they are on a step, in the list and the panel", () => {
+    expect(shownStatusOf({ isInSequence: true, status: "ready" })).toBe("in_sequence");
+    expect(shownStatusOf({ sequence, status: "contacted" })).toBe("in_sequence");
+  });
+
+  it("is their own status before and after", () => {
+    expect(shownStatusOf({ status: "ready" })).toBe("ready");
+    expect(shownStatusOf({ isInSequence: false, status: "replied" })).toBe("replied");
+    expect(shownStatusOf({ sequence: null, status: "ready" })).toBe("ready");
+    expect(shownStatusOf({ sequence: { ...sequence, isRunning: false }, status: "won" })).toBe(
+      "won",
+    );
+  });
+});
 
 describe("signalLabel", () => {
   it("names the place of what a person wrote, and not of an event", () => {

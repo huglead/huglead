@@ -2,6 +2,7 @@ import {
   LeadStatusSchema,
   MessageChannelSchema,
   RejectionCodeSchema,
+  SequenceStepTypeSchema,
   SignalKindSchema,
   SignalSourceSchema,
 } from "@huglead/storage-values";
@@ -14,12 +15,14 @@ export {
   foundLeadStatuses,
   LeadStatusSchema,
   RejectionCodeSchema,
+  ShownLeadStatusSchema,
   SignalSourceSchema,
 } from "@huglead/storage-values";
 export type {
   LeadStatus,
   MessageChannel,
   RejectionCode,
+  ShownLeadStatus,
   SignalKind,
   SignalSource,
 } from "@huglead/storage-values";
@@ -43,7 +46,7 @@ const LeadCampaignSchema = z.object({ id: z.uuid(), name: z.string() });
 
 export type LeadCampaignDto = z.infer<typeof LeadCampaignSchema>;
 
-const LeadHeadSchema = z.object({
+export const LeadHeadSchema = z.object({
   id: z.uuid(),
   campaign: LeadCampaignSchema,
   status: LeadStatusSchema,
@@ -63,6 +66,10 @@ const LeadHeadSchema = z.object({
 export type LeadHeadDto = z.infer<typeof LeadHeadSchema>;
 
 const LeadSummarySchema = LeadHeadSchema.extend({
+  isInSequence: z
+    .boolean()
+    .optional()
+    .describe("Left out without a sequence, or while sequences are off"),
   lacksMessage: z.boolean(),
   signal: z.object({ kind: SignalKindSchema, source: SignalSourceSchema }).nullable(),
   signalCount: z.int().nonnegative(),
@@ -138,13 +145,21 @@ export const AiScoreLevelSchema = z.enum(["1", "2", "3"]);
 
 export type AiScoreLevel = z.infer<typeof AiScoreLevelSchema>;
 
-const LeadCountsSchema = z.record(LeadStatusSchema, z.int().nonnegative());
+const LeadCountSchema = z.int().nonnegative();
+
+const LeadCountsSchema = z.record(LeadStatusSchema, LeadCountSchema);
 
 const LeadListSchema = z.object({
   activity: LeadActivitySchema,
   setupIssue: SetupIssueSchema.nullable(),
   counts: LeadCountsSchema.describe("Every lead of the organization"),
   matching: LeadCountsSchema.describe("The leads that fit the search, score, source and campaign"),
+  inSequence: z
+    .object({ count: LeadCountSchema, matching: LeadCountSchema })
+    .optional()
+    .describe(
+      "The leads on a step, in no other count. Left out without a sequence, or while sequences are off",
+    ),
   campaigns: z.array(LeadCampaignSchema).describe("Every campaign, oldest first"),
   leads: z.array(LeadSummarySchema),
   page: z.int().positive(),
@@ -197,7 +212,7 @@ export const LeadUsageResponseSchema = z.object({
 
 export type LeadUsageResponse = z.infer<typeof LeadUsageResponseSchema>;
 
-const LeadSignalSchema = z.object({
+export const LeadSignalSchema = z.object({
   id: z.uuid(),
   kind: SignalKindSchema,
   source: SignalSourceSchema,
@@ -338,6 +353,28 @@ const LeadContactSchema = z.object({
 
 export type LeadContactDto = z.infer<typeof LeadContactSchema>;
 
+export const LeadTurnSchema = z.object({
+  type: SequenceStepTypeSchema.describe("The step that the lead is on"),
+  isAsked: z.boolean().describe("Whether it is done and waits for an answer until `at`"),
+  at: z.iso.datetime(),
+});
+
+export type LeadTurnDto = z.infer<typeof LeadTurnSchema>;
+
+export const SequenceHoldSchema = z.enum(["paused", "signed_out", "unavailable", "editing"]);
+
+export type SequenceHold = z.infer<typeof SequenceHoldSchema>;
+
+const LeadSequenceSchema = z.object({
+  campaignId: z.uuid(),
+  isRunning: z.boolean().describe("Whether the lead is on a step"),
+  turn: LeadTurnSchema.extend({
+    heldBy: SequenceHoldSchema.nullable().describe("What stops everybody, in place of the time"),
+  }).nullable(),
+});
+
+export type LeadSequenceDto = z.infer<typeof LeadSequenceSchema>;
+
 const LeadDetailsSchema = LeadHeadSchema.extend({
   companyDetails: LeadCompanySchema.nullable(),
   companyLookup: CompanyLookupStateSchema.nullable(),
@@ -347,6 +384,11 @@ const LeadDetailsSchema = LeadHeadSchema.extend({
   location: z.string().nullable(),
   messages: z.array(LeadMessageSchema),
   profiles: LeadProfilesSchema,
+  sequence: LeadSequenceSchema.nullable()
+    .optional()
+    .describe(
+      "`null` for a lead who never came into one. Left out for others while sequences are off",
+    ),
   signals: z.array(LeadSignalSchema),
   templateIssue: TemplateIssueSchema.nullable(),
 });

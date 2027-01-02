@@ -41,6 +41,9 @@ export {
   LeadMessageState,
   LeadRelation,
   LeadStatus,
+  LeadStepAnswer,
+  LeadStepSkip,
+  LeadStepState,
   MessageChannel,
   MessageMode,
   OrganizationPlan,
@@ -52,6 +55,10 @@ export {
   RejectionCode,
   SendingAccountKind,
   SendingAccountStatus,
+  SequenceOutcome,
+  SequenceStatus,
+  SequenceStepType,
+  SequenceTemplate,
   SignalKind,
   SignalQueryStatus,
   SignalSource,
@@ -64,6 +71,7 @@ export * from "./d1-columns.js";
 export * from "./parse-env.js";
 export * from "./repositories/index.js";
 
+export type { CampaignSequence } from "./repositories/campaign-sequence.repository.js";
 export type { Campaign } from "./repositories/campaign.repository.js";
 export type { ContentAccount } from "./repositories/content-account.repository.js";
 export type { ContentPost } from "./repositories/content-post.repository.js";
@@ -71,6 +79,7 @@ export type { ContentSettings } from "./repositories/content-settings.repository
 export type { ContentVersion } from "./repositories/content-version.repository.js";
 export type { LeadConnection } from "./repositories/lead-connection.repository.js";
 export type { LeadMessage } from "./repositories/lead-message.repository.js";
+export type { LeadStep } from "./repositories/lead-step.repository.js";
 export type { Lead } from "./repositories/lead.repository.js";
 export type { NewsStory } from "./repositories/news-story.repository.js";
 export type { OrganizationInvite } from "./repositories/organization-invite.repository.js";

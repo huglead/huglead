@@ -38,6 +38,8 @@ export {
   templateProblem,
   templateToken,
   templateVariablesIn,
+  unknownTokensIn,
+  unknownTokensInHtml,
 } from "./message-template.util.js";
 export {
   canBePublicAddress,

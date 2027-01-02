@@ -31,6 +31,7 @@ const {
   mockReplaceRejectedSearches,
   mockRestartClocks,
   mockResumeStoppedSearches,
+  mockRunSequences,
   mockSendDuePosts,
   mockSendLeadsWithoutFacts,
   mockSendLeadsWithUncheckedLinks,
@@ -63,6 +64,7 @@ const {
   mockReplaceRejectedSearches: vi.fn(async () => undefined),
   mockRestartClocks: vi.fn(async () => undefined),
   mockResumeStoppedSearches: vi.fn(async () => undefined),
+  mockRunSequences: vi.fn(async () => undefined),
   mockSendDuePosts: vi.fn(async () => undefined),
   mockSendLeadsWithoutFacts: vi.fn(async () => undefined),
   mockSendLeadsWithUncheckedLinks: vi.fn(async () => undefined),
@@ -127,6 +129,9 @@ vi.mock("../../src/engine/sending/missed-events.js", () => ({
 vi.mock("../../src/engine/sending/removed-accounts.js", () => ({
   finishRemovedAccounts: mockFinishRemovedAccounts,
 }));
+vi.mock("../../src/engine/sequences/run-sequences.js", () => ({
+  runSequences: mockRunSequences,
+}));
 vi.mock("../../src/engine/signals.js", () => ({ releaseOverdueGrades: mockReleaseOverdueGrades }));
 vi.mock("../../src/engine/stuck-leads.js", () => ({ sendStuckLeads: mockSendStuckLeads }));
 vi.mock("../../src/engine/unchecked-links.js", () => ({
@@ -170,7 +175,7 @@ describe("runCron", () => {
     expect(wranglerCrons().toSorted()).toEqual(Object.values(cronExpressions).toSorted());
   });
 
-  it("applies due plan changes, dispatches and replaces searches, finishes paid onboardings, lifts lead limits, starts campaigns that did not start, refreshes lead names, sends leads without facts or stuck ones again, has the links of Reddit leads checked, ends old logins, asks for missed Unipile events, removes disconnected accounts to post from, sends due posts and looks at unconfirmed ones every five minutes", async () => {
+  it("applies due plan changes, dispatches and replaces searches, finishes paid onboardings, lifts lead limits, starts campaigns that did not start, refreshes lead names, sends leads without facts or stuck ones again, has the links of Reddit leads checked, ends old logins, asks for missed Unipile events, runs the sequences, removes disconnected accounts to post from, sends due posts and looks at unconfirmed ones every five minutes", async () => {
     await expect(runCron(cronExpressions.everyFiveMinutes)).resolves.toBeUndefined();
 
     expect(mockOrganizationPlanBillingService.applyDuePendingChanges).toHaveBeenCalledTimes(1);
@@ -186,6 +191,7 @@ describe("runCron", () => {
     expect(mockSendStuckLeads).toHaveBeenCalledExactlyOnceWith();
     expect(mockEndOldAttempts).toHaveBeenCalledExactlyOnceWith();
     expect(mockAskForMissedEvents).toHaveBeenCalledExactlyOnceWith();
+    expect(mockRunSequences).toHaveBeenCalledExactlyOnceWith();
     expect(mockFinishRemovedContentAccounts).toHaveBeenCalledExactlyOnceWith();
     expect(mockSendDuePosts).toHaveBeenCalledExactlyOnceWith();
     expect(mockCheckUnconfirmedPosts).toHaveBeenCalledExactlyOnceWith();

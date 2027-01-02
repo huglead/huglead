@@ -20,6 +20,7 @@ export async function expectInCampaign(page: Page, name: string): Promise<void> 
 export async function openCampaign(page: Page, name: string): Promise<void> {
   await sidebarLink(page, "Campaigns").click();
   await campaignRow(page, name).click();
+  await sidebarLink(page, "Goals").click();
   await expect(page.getByRole("heading", { exact: true, level: 1, name: "Goals" })).toBeVisible();
   await expectInCampaign(page, name);
 }

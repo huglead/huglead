@@ -14,6 +14,7 @@ export function Row({ lead }: Readonly<RowProps>) {
     <div className="@container">
       <div className={LEAD_GRID_CLASS}>
         <LeadRow
+          hasSequences={false}
           href={leadsHref(organization.slug, { ...defaultLeadsView, leadId: lead.id })}
           lead={lead}
           onChanged={refuseInteraction}

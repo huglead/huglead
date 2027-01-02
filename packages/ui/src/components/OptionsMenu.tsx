@@ -4,21 +4,24 @@ import { Menu } from "@base-ui/react/menu";
 import { EllipsisHorizontalIcon } from "@heroicons/react/24/outline";
 import { type ReactElement, type ReactNode, useRef, useState } from "react";
 import { cn } from "../utils.js";
+import { ActionHint } from "./ActionHint.js";
 import { ButtonIcon } from "./ButtonIcon.js";
 import { listOptionStyles, listPopupStyles } from "./popup-styles.js";
 
 const SCREEN_EDGE_GAP = 16;
 
 interface BaseMenuOption {
-  icon: ReactNode;
+  icon?: ReactNode;
   label: string;
 }
 
 interface MenuAction extends BaseMenuOption {
+  hint?: string;
   href?: never;
   isDanger?: boolean;
   isDisabled?: boolean;
   onPick: () => void;
+  reasonAgainst?: string | null;
 }
 
 interface MenuLink extends BaseMenuOption {
@@ -34,11 +37,15 @@ export interface MenuOptionGroup {
 }
 
 export interface OptionsMenuProps {
-  "aria-label": string;
+  align?: "center" | "end" | "start";
+  "aria-label"?: string;
+  className?: string;
   focusAfterPick?: () => HTMLElement | null;
   groups?: readonly MenuOptionGroup[];
+  isOpen?: boolean;
   onOpenChange?: (isOpen: boolean) => void;
   options?: readonly MenuOption[];
+  sideOffset?: number;
   trigger?: ReactElement;
 }
 
@@ -52,55 +59,81 @@ const optionStyles = cn(
   "[&>[data-slot=icon]]:size-4.5 [&>[data-slot=icon]]:shrink-0",
 );
 
+function ActionItem({
+  hint,
+  icon,
+  isDanger = false,
+  isDisabled = false,
+  label,
+  onPick,
+  reasonAgainst = null,
+}: Readonly<MenuAction>) {
+  const item = (
+    <Menu.Item
+      className={cn(optionStyles, isDanger ? "text-danger data-highlighted:bg-danger-note" : "")}
+      disabled={isDisabled || reasonAgainst !== null}
+      onClick={onPick}
+    >
+      {icon}
+      <span className="whitespace-nowrap">{label}</span>
+      {hint === undefined ? null : (
+        <span className="ml-auto min-w-0 truncate pl-3 text-dense text-fg-muted">{hint}</span>
+      )}
+      {reasonAgainst === null ? null : <span className="sr-only">{reasonAgainst}</span>}
+    </Menu.Item>
+  );
+
+  return reasonAgainst === null ? (
+    item
+  ) : (
+    <ActionHint className="flex *:w-full" hint={reasonAgainst}>
+      {item}
+    </ActionHint>
+  );
+}
+
 function OptionItems({ onPicked, options }: Readonly<OptionItemsProps>) {
-  return options.map((option) => {
-    const { icon, label } = option;
-
-    if (option.href !== undefined) {
-      return (
-        <Menu.LinkItem className={optionStyles} closeOnClick href={option.href} key={label}>
-          {icon}
-          {label}
-        </Menu.LinkItem>
-      );
-    }
-
-    const { isDanger = false, isDisabled = false, onPick } = option;
-
-    return (
-      <Menu.Item
-        className={cn(optionStyles, isDanger ? "text-danger data-highlighted:bg-danger-note" : "")}
-        disabled={isDisabled}
-        key={label}
-        onClick={() => {
+  return options.map((option) =>
+    option.href === undefined ? (
+      <ActionItem
+        key={option.label}
+        {...option}
+        onPick={() => {
           onPicked();
-          onPick();
+          option.onPick();
         }}
-      >
-        {icon}
-        {label}
-      </Menu.Item>
-    );
-  });
+      />
+    ) : (
+      <Menu.LinkItem className={optionStyles} closeOnClick href={option.href} key={option.label}>
+        {option.icon}
+        {option.label}
+      </Menu.LinkItem>
+    ),
+  );
 }
 
 export function OptionsMenu({
+  align = "end",
   "aria-label": ariaLabel,
+  className,
   focusAfterPick,
   groups = [],
+  isOpen: isHeldOpen,
   onOpenChange,
   options = [],
+  sideOffset = 4,
   trigger,
 }: Readonly<OptionsMenuProps>) {
-  const [isOpen, setIsOpen] = useState(false);
+  const [isOwnOpen, setIsOwnOpen] = useState(false);
   const hasPicked = useRef(false);
+  const isOpen = isHeldOpen ?? isOwnOpen;
 
   const changeOpen = (nextOpen: boolean) => {
     if (nextOpen) {
       hasPicked.current = false;
     }
 
-    setIsOpen(nextOpen);
+    setIsOwnOpen(nextOpen);
     onOpenChange?.(nextOpen);
   };
 
@@ -122,13 +155,13 @@ export function OptionsMenu({
       />
       <Menu.Portal>
         <Menu.Positioner
-          align="end"
+          align={align}
           className="z-200 outline-none"
           collisionPadding={SCREEN_EDGE_GAP}
-          sideOffset={4}
+          sideOffset={sideOffset}
         >
           <Menu.Popup
-            className={cn(listPopupStyles, "min-w-46")}
+            className={cn(listPopupStyles, "min-w-46", className)}
             finalFocus={() => (hasPicked.current ? focusAfterPick?.() : null) ?? true}
           >
             {groups.map(({ heading, id, options: grouped }) => (

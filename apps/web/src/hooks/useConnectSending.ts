@@ -15,7 +15,10 @@ interface UseConnectSendingResult {
   leavingFor: SendingAccountKind | null;
 }
 
-export function useConnectSending(organizationId: string): UseConnectSendingResult {
+export function useConnectSending(
+  organizationId: string,
+  campaignId?: string,
+): UseConnectSendingResult {
   const apiClient = useApiClient();
   const queryClient = useQueryClient();
   const [leavingFor, setLeavingFor] = useState<SendingAccountKind | null>(null);
@@ -28,7 +31,7 @@ export function useConnectSending(organizationId: string): UseConnectSendingResu
         () =>
           apiClient.api.organizations[":organizationId"].sending.connections.$post({
             param: { organizationId },
-            json: { kind },
+            json: { campaignId, kind },
           }),
         SENDING_FAILED,
       );

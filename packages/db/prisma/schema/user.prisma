@@ -20,7 +20,9 @@ model User {
   paddleAddresses         PaddleAddress[]
   scheduledContentPosts   ContentPost[]        @relation("ContentPostScheduledBy")
   sendingAccounts         SendingAccount[]
+  sendingSequences        CampaignSequence[]
   sentOrganizationInvites OrganizationInvite[] @relation("OrganizationInviteInvitedBy")
+  sequenceChanges         SequenceChange[]
   sessions                Session[]
   organizationMemberships OrganizationMember[]
 

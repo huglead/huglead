@@ -1,7 +1,12 @@
 import { errors, httpStatus } from "@huglead/shared/constants";
 import { ErrorResponseSchema } from "@huglead/shared/dtos";
+import { templateSteps } from "@huglead/shared/sequence";
 import { readJsonBodyOrNull } from "@huglead/shared/utils";
-import type { SetPasswordBody } from "@huglead/shared/validators";
+import type {
+  ChangeSequenceBody,
+  SetPasswordBody,
+  StartSequenceBody,
+} from "@huglead/shared/validators";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import * as z from "zod";
@@ -49,9 +54,17 @@ const GUEST_ROUTES: Readonly<Record<string, string>> = {
 };
 
 const setPassword: SetPasswordBody = { newPassword: PASSWORD, confirmPassword: PASSWORD };
+const changeSequence: ChangeSequenceBody = { steps: templateSteps("emails"), version: 1 };
+const startSequence: StartSequenceBody = { timeZone: "Europe/Berlin", version: 1 };
 
 const REQUEST_OVERRIDES: Readonly<Record<string, RequestOverride>> = {
   "POST /api/account/password/set": { body: setPassword },
+  "POST /api/organizations/{organizationId}/campaigns/{campaignId}/sequence/start": {
+    body: startSequence,
+  },
+  "PUT /api/organizations/{organizationId}/campaigns/{campaignId}/sequence/steps": {
+    body: changeSequence,
+  },
 };
 
 function templateOf(honoPath: string): string {

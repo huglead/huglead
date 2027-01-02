@@ -5,6 +5,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   addComment,
   findOwnComment,
+  likePost,
+  listPostsOf,
   readPost,
 } from "../../../../src/engine/vendors/unipile-linkedin.js";
 import { env } from "../../../../src/env.js";
@@ -59,8 +61,15 @@ describe("readPost", () => {
     answer(() => Response.json({ id: "post/1", permissions: { can_post_comments: true } }));
 
     await expect(readPost("acc_1", "activity:73")).resolves.toEqual({
+      authorId: null,
+      createdAt: null,
       id: "post/1",
+      isLiked: false,
+      isRepost: false,
+      shareUrl: "",
       takesComments: true,
+      takesReactions: false,
+      text: "",
     });
     expect(requests[0]?.url).toBe("https://api.unipile.com/v2/acc_1/posts/activity%3A73");
   });
@@ -74,6 +83,53 @@ describe("readPost", () => {
     answer(() => Response.json(post));
 
     await expect(readPost("acc_1", "activity:73")).rejects.toThrow("can't be read");
+  });
+});
+
+describe("listPostsOf", () => {
+  it("reads whose posts they are, how old, where, and whether they can be liked", async () => {
+    const post = {
+      author: { id: "p_1" },
+      created_at: AFTER,
+      id: "post_1",
+      is_repost: true,
+      permissions: { can_post_comments: false, can_react: true },
+      share_url: "https://www.linkedin.com/feed/update/urn:li:activity:73",
+      text: "How do you invoice?",
+      user_reacted: "linkedin_like",
+    };
+    answer(() => Response.json({ data: [post, { ...post, id: "post_2", user_reacted: false }] }));
+
+    const read = {
+      authorId: "p_1",
+      createdAt: new Date(AFTER),
+      id: "post_1",
+      isLiked: true,
+      isRepost: true,
+      shareUrl: "https://www.linkedin.com/feed/update/urn:li:activity:73",
+      takesComments: false,
+      takesReactions: true,
+      text: "How do you invoice?",
+    };
+    await expect(listPostsOf("acc_1", "p/1")).resolves.toEqual([
+      read,
+      { ...read, id: "post_2", isLiked: false },
+    ]);
+    expect(requests[0]?.url).toBe("https://api.unipile.com/v2/acc_1/users/p%2F1/posts?limit=10");
+  });
+});
+
+describe("likePost", () => {
+  it("leaves a like, and waits thirty seconds for an answer", async () => {
+    const timeout = vi.spyOn(AbortSignal, "timeout");
+    answer(() => Response.json({ object: "PostReactionAdded" }));
+
+    await likePost("acc_1", "post/1");
+
+    expect(timeout).toHaveBeenCalledExactlyOnceWith(time.THIRTY_SECONDS);
+    expect(requests[0]?.url).toBe("https://api.unipile.com/v2/acc_1/posts/post%2F1/reactions");
+    await expect(requests[0]?.json()).resolves.toEqual({ reaction: "linkedin_like" });
+    timeout.mockRestore();
   });
 });
 

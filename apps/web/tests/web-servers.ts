@@ -41,7 +41,7 @@ const apiVars: Readonly<Record<string, string>> = {
   COOKIE_DOMAIN: "localhost",
   CORS_ORIGIN: webOrigin,
   E2E: "true",
-  FEATURE_FLAGS_ON: "send-from-huglead",
+  FEATURE_FLAGS_ON: "campaign-sequence,send-from-huglead",
   GOOGLE_OAUTH_CLIENT_ID: "e2e-google-client-id",
   GOOGLE_OAUTH_CLIENT_SECRET: "e2e-google-client-secret",
   LICENSE_KEY: "",

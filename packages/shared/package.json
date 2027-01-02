@@ -26,6 +26,10 @@
       "types": "./dist/error-tracking/async-scope.d.ts",
       "default": "./dist/error-tracking/async-scope.js"
     },
+    "./sequence": {
+      "types": "./dist/sequence/index.d.ts",
+      "default": "./dist/sequence/index.js"
+    },
     "./setup-guide": {
       "types": "./dist/setup-guide/index.d.ts",
       "default": "./dist/setup-guide/index.js"

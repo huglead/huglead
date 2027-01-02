@@ -131,4 +131,26 @@ export type {
   ConfirmSendingConnectionBody,
   StartSendingConnectionBody,
 } from "./sending.validator.js";
+export {
+  ChangeSequenceBodySchema,
+  LeadSequenceBodySchema,
+  PickSequenceBodySchema,
+  RunLeadStepE2eBodySchema,
+  SeedSequenceE2eBodySchema,
+  SequencePeopleQuerySchema,
+  SequenceStatusBodySchema,
+  SequenceVersionBodySchema,
+  StartSequenceBodySchema,
+} from "./sequence.validator.js";
+export type {
+  ChangeSequenceBody,
+  LeadSequenceBody,
+  PickSequenceBody,
+  RunLeadStepE2eBody,
+  SeedSequenceE2eBody,
+  SequencePeopleQuery,
+  SequenceStatusBody,
+  SequenceVersionBody,
+  StartSequenceBody,
+} from "./sequence.validator.js";
 export { visibleTextListSchema, visibleTextSchema } from "./visible-text.validator.js";

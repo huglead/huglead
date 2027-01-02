@@ -2,6 +2,7 @@ import { MessageChannel, RejectionCode } from "@huglead/db";
 import { productLimits } from "@huglead/shared/constants";
 import * as z from "zod";
 import { type Outcome, type RecordedOutcome, recordOutcome } from "../outcomes.js";
+import { takeOver } from "../sequences/take-over.js";
 import { cleanUntrustedText } from "../untrusted-text.js";
 import { defineTool } from "./define-tool.js";
 
@@ -97,6 +98,7 @@ export const recordOutcomesTool = defineTool({
         .flatMap(({ leadId, outcome }) => (leadId === entry.leadId ? [outcome] : []));
 
       recorded.push(await recordOutcome(organizationId, entry, later));
+      await takeOver({ leadId: entry.leadId, organizationId });
     }
 
     return {

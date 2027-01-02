@@ -1,0 +1,98 @@
+model LeadStep {
+  id                  String           @id @default(uuid())
+  campaignId          String
+  leadId              String
+  stepId              String
+  type                SequenceStepType
+  wait                Json?
+  state               LeadStepState    @default(waiting)
+  skippedFor          LeadStepSkip?
+  arrivedAt           DateTime
+  waitsUntil          DateTime
+  dueAt               DateTime
+  handedOutAt         DateTime?
+  tries               Int              @default(0)
+  postId              String?
+  words               Json?
+  wordsFailedAt       DateTime?
+  isNoteRefused       Boolean          @default(false)
+  senderId            String?
+  emailAddress        String?
+  personAddress       String?
+  knownEmailAddress   String?
+  knownProfileAddress String?
+  personId            String?
+  heldSince           DateTime?
+  claimedAt           DateTime?
+  doneAt              DateTime?
+  answerBy            DateTime?
+  answerDays          Int?
+  answer              LeadStepAnswer?
+  answeredAt          DateTime?
+  leftAt              DateTime?
+
+  campaign Campaign     @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  lead     Lead         @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  message  LeadMessage?
+
+  @@unique([leadId, stepId])
+  @@index([campaignId, state, dueAt])
+  @@index([campaignId, stepId])
+  @@index([heldSince])
+  @@index([emailAddress])
+  @@index([knownEmailAddress])
+  @@index([knownProfileAddress])
+  @@index([personId])
+  @@map("lead_step")
+}
+
+enum SequenceStepType {
+  visit
+  like
+  follow
+  withdraw
+  comment
+  connect
+  message
+  email
+  followup
+
+  @@map("sequence_step_type")
+}
+
+enum LeadStepState {
+  waiting
+  doing
+  done
+  known
+  skipped
+
+  @@map("lead_step_state")
+}
+
+enum LeadStepSkip {
+  no_profile
+  no_post
+  no_invitation
+  connected
+  not_invitable
+  refused
+  unavailable
+  no_address
+  came_back
+  not_connected
+  no_thread
+  not_written
+  not_sent
+
+  @@map("lead_step_skip")
+}
+
+enum LeadStepAnswer {
+  accepted
+  replied
+  expired
+  bounced
+
+  @@map("lead_step_answer")
+}

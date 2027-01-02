@@ -33,8 +33,12 @@ import { HTTPException } from "hono/http-exception";
 import { shownAddressOf } from "../engine/lead-links.js";
 import { currentMessagesOf } from "../engine/lead-messages.js";
 import { reportFailure } from "../engine/report-failure.js";
-import { profileAddressOf, readConnectionWhenDue } from "../engine/sending/connections.js";
-import { momentAfter, withoutQuotes } from "../engine/sending/conversation.js";
+import {
+  profileAddressOf,
+  readConnectionWhenDue,
+  wasNeverSent,
+} from "../engine/sending/connections.js";
+import { answerSubject, momentAfter, withoutQuotes } from "../engine/sending/conversation.js";
 import {
   accountOf,
   currentStateOf,
@@ -45,25 +49,25 @@ import {
 } from "../engine/sending/look-up.js";
 import { isToSamePlace } from "../engine/sending/lost-presses.js";
 import { isSameAddress } from "../engine/sending/mail-identity.js";
-import { pressAnswer, pressFirst } from "../engine/sending/press.js";
+import {
+  isSequenceSending,
+  pressAnswer,
+  pressFirst,
+  type PressResult,
+} from "../engine/sending/press.js";
 import { senderOf } from "../engine/sending/senders.js";
 import { settleUnclear } from "../engine/sending/settle-sent.js";
+import { takeOverAfterSending } from "../engine/sequences/take-over.js";
 import { hasOwnWords } from "../engine/sources/engagement.js";
-import { requestedLead } from "./requested-lead.js";
+import { type LeadViewer, requestedLead } from "./requested-lead.js";
 
 const FAILURE_SHOWN_MS = time.ONE_HOUR;
-const REPLY_PREFIX = /^re\s*:/iu;
 
 const LASTING_FAILURES: ReadonlySet<LeadMessageFailure> = new Set([
   LeadMessageFailure.asked_recently,
   LeadMessageFailure.refused,
   LeadMessageFailure.post_gone,
   LeadMessageFailure.comments_closed,
-]);
-
-const NOT_SENT: ReadonlySet<LeadMessageState> = new Set([
-  LeadMessageState.failed,
-  LeadMessageState.not_found,
 ]);
 
 const HOLDS_NEXT_UP: ReadonlySet<LeadMessageState> = new Set([
@@ -78,12 +82,6 @@ const MAY_BE_SENT: ReadonlySet<LeadStatus> = new Set([
   LeadStatus.replied,
   LeadStatus.meeting,
 ]);
-
-export interface LeadViewer {
-  leadId: string;
-  organizationId: string;
-  userId: string;
-}
 
 interface SeenMessage {
   address: string;
@@ -100,6 +98,7 @@ function shownFailureOf(
 ): LeadConversationMessageDto["failure"] {
   if (
     failure === null ||
+    failure === LeadMessageFailure.note_refused ||
     failure === LeadMessageFailure.relation_changed ||
     failure === LeadMessageFailure.signed_out
   ) {
@@ -169,6 +168,10 @@ function isShownTo(
 
   if (kind === LeadMessageKind.request) {
     return sendingAccount?.userId === userId && sendingAccount.removedAt === null;
+  }
+
+  if (kind === LeadMessageKind.step) {
+    return !wasNeverSent(message);
   }
 
   if (!isOurAnswer(message) || isSettled) {
@@ -302,7 +305,7 @@ function answerOf(
     organizationId,
     pressId: crypto.randomUUID(),
     sendTo,
-    subject: subject === null || REPLY_PREFIX.test(subject) ? subject : `Re: ${subject}`,
+    subject: answerSubject(subject),
     text,
   };
 }
@@ -327,6 +330,14 @@ function triesBefore(
   );
 
   return { last: tries.at(-1) ?? null, same: same ?? null };
+}
+
+async function afterPress(viewer: LeadViewer, result: PressResult): Promise<void> {
+  if (result === "out") {
+    await takeOverAfterSending(viewer);
+  } else if (result === "refused" && (await isSequenceSending(viewer.leadId))) {
+    throw new HTTPException(httpStatus.CONFLICT, { message: errors.SEQUENCE_SENDING });
+  }
 }
 
 export class LeadMessageService {
@@ -386,8 +397,9 @@ export class LeadMessageService {
       const last = await lastRequestBefore(previous, address, account);
 
       if (last !== undefined) {
-        await pressFirst({
+        const pressed = await pressFirst({
           account,
+          leadStepId: null,
           message: {
             ...place,
             id: last?.id ?? crypto.randomUUID(),
@@ -401,6 +413,7 @@ export class LeadMessageService {
           previous: last,
           userId,
         });
+        await afterPress(viewer, pressed);
       }
     }
 
@@ -418,7 +431,7 @@ export class LeadMessageService {
     ]);
     const isWritten =
       (lead.sentText !== null && lead.sentChannel === place.channel) ||
-      (first !== null && !NOT_SENT.has(first.state));
+      (first !== null && !wasNeverSent(first));
 
     if (account !== null && address !== null && !isWritten && MAY_BE_SENT.has(lead.status)) {
       await reportFailure(
@@ -487,7 +500,7 @@ export class LeadMessageService {
       (same === last || (await mayPressAgain(same, account))) &&
       (await mayPressAgain(last, account))
     ) {
-      await pressAnswer({
+      const pressed = await pressAnswer({
         account,
         after: seen.findLast(isOurAnswer)?.id ?? null,
         message,
@@ -497,6 +510,7 @@ export class LeadMessageService {
         unsureSince: same?.unsureSince ?? null,
         userId,
       });
+      await afterPress(viewer, pressed);
     }
 
     return this.conversationFor(viewer);
@@ -516,6 +530,7 @@ export class LeadMessageService {
 
     if (isTheirs && currentStateOf(message, new Date()) === LeadMessageState.unchecked) {
       await settleUnclear(message);
+      await takeOverAfterSending(viewer);
     }
 
     return this.conversationFor(viewer);
@@ -543,7 +558,8 @@ export class LeadMessageService {
         const pressId = crypto.randomUUID();
         const place = { channel, id, kind, leadId, organizationId, pressId };
         const message = { ...place, sendTo, subject, text };
-        await pressFirst({ account, message, previous: last, userId });
+        const press = { account, leadStepId: null, message, previous: last, userId };
+        await afterPress(viewer, await pressFirst(press));
       }
     }
 

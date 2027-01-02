@@ -13,6 +13,7 @@ interface SidebarNavProps {
   activeOrganization: OrganizationDto;
   draftCount: number;
   isSendingOffered: boolean;
+  isSequenceOffered: boolean;
   onNavigate: () => void;
   ref: Ref<HTMLElement>;
 }
@@ -43,12 +44,13 @@ export function SidebarNav({
   activeOrganization,
   draftCount,
   isSendingOffered,
+  isSequenceOffered,
   onNavigate,
   ref,
 }: Readonly<SidebarNavProps>) {
   const pathname = usePathname();
   const campaignsLinkRef = useKeepElementFocus<HTMLAnchorElement>();
-  const viewer = { ...activeOrganization, isSendingOffered };
+  const viewer = { ...activeOrganization, isSendingOffered, isSequenceOffered };
   const campaignPages = isCampaignPage(pathname) ? openCampaignPages(viewer) : [];
 
   return (

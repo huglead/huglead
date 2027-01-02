@@ -1,5 +1,5 @@
 import { repositories, type SendingAccount, type SendingAccountKind } from "@huglead/db";
-import { errors, httpStatus, routes } from "@huglead/shared/constants";
+import { campaignQueryParams, errors, httpStatus, routes } from "@huglead/shared/constants";
 import type { AcceptedLeadDto, SendingAccountDto } from "@huglead/shared/dtos";
 import type { ConfirmSendingConnectionBody } from "@huglead/shared/validators";
 import { HTTPException } from "hono/http-exception";
@@ -9,6 +9,8 @@ import { connectIfProven, openAttemptsSince } from "../engine/sending/attempts.j
 import { profileAddressOf } from "../engine/sending/connections.js";
 import { lookAtAccount } from "../engine/sending/look-at-account.js";
 import { deleteRemovedInBackground } from "../engine/sending/removed-accounts.js";
+import { areSequencesUsed } from "../engine/sequences/are-sequences-used.js";
+import { pauseAbandoned } from "../engine/sequences/pause-abandoned.js";
 import { createAuthLink, isAccountGone } from "../engine/vendors/unipile.js";
 import { env } from "../env.js";
 import { isSignedOut, toSendingAccountDtos } from "./sending-view.js";
@@ -22,6 +24,7 @@ export interface SendingMember {
 }
 
 interface StartConnectionInput extends SendingMember {
+  campaignId: string | undefined;
   kind: SendingAccountKind;
   organizationSlug: string;
 }
@@ -36,6 +39,17 @@ function conflict(): HTTPException {
   return new HTTPException(httpStatus.CONFLICT, { message: errors.CONFLICT });
 }
 
+function returnUrl(organizationSlug: string, campaignId: string | undefined): string {
+  if (campaignId === undefined) {
+    return new URL(routes.organizationSending(organizationSlug), env.APP_URL).href;
+  }
+
+  const url = new URL(routes.organizationSequence(organizationSlug), env.APP_URL);
+  url.searchParams.set(campaignQueryParams.CAMPAIGN, campaignId);
+
+  return url.href;
+}
+
 function notFound(): HTTPException {
   return new HTTPException(httpStatus.NOT_FOUND, { message: errors.NOT_FOUND });
 }
@@ -48,6 +62,7 @@ export class SendingService {
   public async listAccepted(member: SendingMember): Promise<AcceptedLeadDto[]> {
     const accepted = await repositories.leadConnection.listAccepted({
       ...member,
+      leavesOutSequences: await areSequencesUsed(member),
       limit: MAX_ACCEPTED_READ,
     });
     const leads = await repositories.lead.listByIds(
@@ -67,6 +82,7 @@ export class SendingService {
   }
 
   public async startConnection({
+    campaignId,
     kind,
     organizationId,
     organizationSlug,
@@ -94,12 +110,13 @@ export class SendingService {
       return await createAuthLink({
         accountId,
         kind,
-        redirectUrl: new URL(routes.organizationSending(organizationSlug), env.APP_URL).href,
+        redirectUrl: returnUrl(organizationSlug, campaignId),
         state: attempt.state,
       });
     } catch (err) {
       if (accountId !== undefined && isAccountGone(err)) {
         await repositories.sendingAccount.forgetAccount(accountId, new Date());
+        await pauseAbandoned();
         throw conflict();
       }
 
@@ -168,6 +185,7 @@ export class SendingService {
 
     const login = { kind: account.kind, organizationId, userId };
     await repositories.sendingAccount.release(login, new Date());
+    await pauseAbandoned();
     deleteRemovedInBackground(login);
   }
 

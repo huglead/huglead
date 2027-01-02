@@ -1,5 +1,6 @@
 import { deleteContentOf } from "../engine/news/cleanup.js";
 import { deleteRemovedInBackground } from "../engine/sending/removed-accounts.js";
+import { pauseAbandoned } from "../engine/sequences/pause-abandoned.js";
 import { paddleProvider } from "../lib/payments/paddle-provider.js";
 import { AdaptlyPostWebhookService } from "./adaptlypost-webhook.service.js";
 import { CampaignService } from "./campaign.service.js";
@@ -28,6 +29,8 @@ import { PreviewService } from "./preview.service.js";
 import { ProductDraftService } from "./product-draft.service.js";
 import { ProductService } from "./product.service.js";
 import { SendingService } from "./sending.service.js";
+import { SequencePeopleService } from "./sequence-people.service.js";
+import { SequenceService } from "./sequence.service.js";
 import { storageService } from "./storage.service.js";
 import { UnipileWebhookService } from "./unipile-webhook.service.js";
 
@@ -80,12 +83,15 @@ export const deletedOrganizationService = new DeletedOrganizationService({
 export const organizationService = new OrganizationService({
   deleteSendingAccounts: deleteRemovedInBackground,
   finishDeletion: (organizationId) => deletedOrganizationService.finish(organizationId),
+  pauseAbandonedSequences: pauseAbandoned,
 });
 export const productService = new ProductService({
   nameOrganizationAfter: (organizationId, companyName) =>
     organizationService.nameAfterCompany(organizationId, companyName),
 });
 export const sendingService = new SendingService();
+export const sequencePeopleService = new SequencePeopleService();
+export const sequenceService = new SequenceService();
 export const unipileWebhookService = new UnipileWebhookService();
 const paddleAccountService = new PaddleAccountService(paddleProvider);
 
@@ -111,6 +117,7 @@ export const paddleWebhookService = new PaddleWebhookService({
 
 export const organizationRosterService = new OrganizationRosterService({
   deleteSendingAccounts: deleteRemovedInBackground,
+  pauseAbandonedSequences: pauseAbandoned,
   sendInviteEmail: (params) => emailService.sendOrganizationInvite(params),
 });
 

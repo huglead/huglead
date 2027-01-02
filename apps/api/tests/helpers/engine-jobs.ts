@@ -1,4 +1,4 @@
-import type { CampaignProduct } from "@huglead/db";
+import { type CampaignProduct, prisma } from "@huglead/db";
 import { consumeEngineBatch } from "../../src/engine/consumer.js";
 import type { EngineMessage, EngineMessageType } from "../../src/engine/messages.js";
 import { currentUnpaidRun, type UnpaidRun } from "../../src/engine/preview/unpaid-run.js";
@@ -40,6 +40,7 @@ export async function deliverEach(messages: readonly EngineMessage[]): Promise<J
     "rejection.changed": load,
     "searches.extend": load,
     "searches.replan": load,
+    "sequence.step": load,
     "signals.grade": load,
     "targeting.apply": load,
     "targeting.settle": load,
@@ -52,6 +53,17 @@ export async function jobsOf(product: CampaignProduct): Promise<EngineMessage[]>
   const { campaignId, id: productId, organizationId } = product;
   const { query } = await subscribeProduct(phraseQuery(product, `rival ${campaignId}`), new Date());
   const { id: leadId } = await seedLead(product, { grade: { queryId: query.id } });
+  const { id: leadStepId } = await prisma.leadStep.create({
+    data: {
+      arrivedAt: new Date(),
+      campaignId,
+      dueAt: new Date(),
+      leadId,
+      stepId: "s",
+      type: "visit",
+      waitsUntil: new Date(),
+    },
+  });
   const changedAt = product.updatedAt.toISOString();
   sentJobs.length = 0;
 
@@ -92,6 +104,7 @@ export async function jobsOf(product: CampaignProduct): Promise<EngineMessage[]>
     { type: "company.brand", companyId: "company-1", leadId },
     { type: "rejection.changed", leadId },
     { type: "digest.send", organizationId },
+    { type: "sequence.step", leadStepId },
     { type: "content.look", versionId: "version-1" },
     { type: "content.send", versionId: "version-1" },
     { type: "content.news", organizationId, requestedAt: changedAt },

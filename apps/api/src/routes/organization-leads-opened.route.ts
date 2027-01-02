@@ -44,10 +44,9 @@ export const organizationLeadsOpenedHandler: RouteHandler<
 > = async (c) => {
   const { leadId, organizationId } = c.req.valid("param");
   const opened = c.req.valid("json");
-  await requirePaidOrganizationActionOf("readLeads", organizationId, requireUser(c).id);
+  const { id: userId } = requireUser(c);
+  await requirePaidOrganizationActionOf("readLeads", organizationId, userId);
+  const data = await leadService.open({ leadId, organizationId, userId }, opened);
 
-  return c.json(
-    { success: true, data: await leadService.open(organizationId, leadId, opened) },
-    httpStatus.OK,
-  );
+  return c.json({ success: true, data }, httpStatus.OK);
 };

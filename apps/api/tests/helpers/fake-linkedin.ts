@@ -6,13 +6,18 @@ import type { FakeAccount, FakePartOptions, UnipileFailure } from "./fake-unipil
 
 const ProfileQuerySchema = z.strictObject({ variant: z.literal("linkedin_classic") });
 
-const RequestBodySchema = z.strictObject({ user_id: z.string().min(1) });
+const RequestBodySchema = z.strictObject({
+  message: z.string().min(1).max(300).optional(),
+  user_id: z.string().min(1),
+});
 
 const RequestsQuerySchema = z.strictObject({
   limit: z.coerce.number().int().min(1).default(20),
   offset: z.coerce.number().int().min(0).default(0),
   type: z.enum(["received", "sent"]),
 });
+
+const VisitQuerySchema = z.strictObject({ token: z.string().min(1) });
 
 const NewChatBodySchema = z.strictObject({ text: z.string().min(1), users_ids: z.string().min(1) });
 
@@ -35,6 +40,7 @@ export interface FakePerson extends Relation {
   id: string;
   name: string;
   slug: string;
+  takesVisits: boolean;
 }
 
 interface FakeChat {
@@ -55,10 +61,17 @@ export interface FakeLinkedinMessage {
   timestamp: string;
 }
 
-interface FakeRequest {
+export interface FakeAct {
   accountId: string;
+  at: number;
   personId: string;
 }
+
+interface FakeRequest extends FakeAct {
+  note: string | null;
+}
+
+const VISIT_TOKEN = "visit-token of ";
 
 type LostAnswer = () => Promise<Response>;
 
@@ -67,7 +80,13 @@ export class FakeLinkedin {
 
   public readonly messages: FakeLinkedinMessage[] = [];
 
+  public readonly follows: FakeAct[] = [];
+
   public readonly requests: FakeRequest[] = [];
+
+  public readonly visits: FakeAct[] = [];
+
+  public readonly withdrawals: FakeAct[] = [];
 
   private readonly chats: FakeChat[] = [];
 
@@ -85,6 +104,11 @@ export class FakeLinkedin {
     this.options = options;
     app.get("/v2/:accountId/users/me/relation-requests", (c) => this.listRequests(c));
     app.post("/v2/:accountId/users/me/relation-requests", async (c) => this.ask(c));
+    app.post("/v2/:accountId/users/me/relation-requests/:requestId/cancel", async (c) =>
+      this.withdraw(c),
+    );
+    app.post("/v2/:accountId/users/me/follow/:userId", async (c) => this.follow(c));
+    app.post("/v2/:accountId/users/visit-profile", async (c) => this.visit(c));
     app.get("/v2/:accountId/users/:userId", (c) => this.readProfile(c));
     app.get("/v2/:accountId/users/:userId/chat", (c) => this.findChat(c));
     app.post("/v2/:accountId/inboxes/CLASSIC_PRIMARY/chats/send", async (c) => this.startChat(c));
@@ -100,6 +124,7 @@ export class FakeLinkedin {
       name: slug,
       request: null,
       slug,
+      takesVisits: true,
       ...change,
     };
     this.people.push(person);
@@ -182,21 +207,27 @@ export class FakeLinkedin {
     return person;
   }
 
-  public accountsThatKnow({ id }: FakePerson): string[] {
-    const asking = this.requests.filter(({ personId }) => personId === id);
-    const writing = this.chats.filter(({ personIds }) => personIds.includes(id));
+  public accountsThatKnow(person: FakePerson): string[] {
+    const asking = this.requests.filter(({ personId }) => personId === person.id);
+    const writing = this.chatsWith(person);
 
     return [...new Set([...asking, ...writing].map(({ accountId }) => accountId))];
   }
 
-  public textsTo(person: FakePerson): string[] {
-    const chatIds = this.chats
-      .filter(({ personIds }) => personIds.includes(person.id))
-      .map(({ id }) => id);
+  public chatsWith(person: FakePerson): FakeChat[] {
+    return this.chats.filter(({ personIds }) => personIds.includes(person.id));
+  }
 
-    return this.messages
-      .filter(({ chatId, senderId }) => chatIds.includes(chatId) && senderId !== person.id)
-      .map(({ text }) => text);
+  public messagesTo(person: FakePerson): FakeLinkedinMessage[] {
+    const chatIds = this.chatsWith(person).map(({ id }) => id);
+
+    return this.messages.filter(
+      ({ chatId, senderId }) => chatIds.includes(chatId) && senderId !== person.id,
+    );
+  }
+
+  public textsTo(person: FakePerson): string[] {
+    return this.messagesTo(person).map(({ text }) => text);
   }
 
   public loseNextAnswer(answer: LostAnswer): void {
@@ -295,12 +326,90 @@ export class FakeLinkedin {
       public_identifier: person.slug,
       specifics: {
         ...(distance !== null && { network_distance: distance }),
+        notify_visit_token: person.takesVisits ? `${VISIT_TOKEN}${person.id}` : null,
         ...(request !== null && {
           relation_request: { object: "RelationRequest", type: request, id: `rr_${person.id}` },
           relation_request_status: "PENDING",
         }),
       },
     });
+  }
+
+  private async act(
+    c: Context,
+    find: () => FakePerson | undefined,
+    run: (account: FakeAccount, person: FakePerson) => UnipileFailure | null,
+  ): Promise<Response> {
+    const account = this.options.accountIn(c);
+
+    if (account instanceof Response) {
+      return account;
+    }
+
+    const person = find();
+    const failure = this.refusals.shift() ?? null;
+
+    if (failure !== null || person === undefined) {
+      return failure === null ? this.refuseUnknown(c) : this.options.refuse(c, failure);
+    }
+
+    const refusal = run(account, person);
+
+    if (refusal !== null) {
+      return this.options.refuse(c, refusal);
+    }
+
+    return this.lost.shift()?.() ?? c.json({ object: "Done" });
+  }
+
+  private async visit(c: Context): Promise<Response> {
+    const token = VisitQuerySchema.safeParse(c.req.query()).data?.token;
+
+    return this.act(
+      c,
+      () => this.people.find(({ id }) => token === `${VISIT_TOKEN}${id}`),
+      ({ id: accountId }, { id: personId }) => {
+        this.visits.push({ accountId, at: Date.now(), personId });
+        return null;
+      },
+    );
+  }
+
+  private async follow(c: Context): Promise<Response> {
+    return this.act(
+      c,
+      () => this.personIn(c),
+      ({ id: accountId }, { id: personId }) => {
+        const isFollowed = this.follows.some(
+          (one) => one.accountId === accountId && one.personId === personId,
+        );
+
+        if (isFollowed) {
+          return { status: httpStatus.CONFLICT, type: "provider/conflict" };
+        }
+
+        this.follows.push({ accountId, at: Date.now(), personId });
+        return null;
+      },
+    );
+  }
+
+  private async withdraw(c: Context): Promise<Response> {
+    return this.act(
+      c,
+      () => this.people.find(({ id }) => c.req.param("requestId") === `rr_${id}`),
+      ({ id: accountId }, { id: personId }) => {
+        const relation = this.relationOf(accountId, personId);
+
+        if (relation.request !== "sent") {
+          return { status: httpStatus.NOT_FOUND, type: "provider/resource_not_found" };
+        }
+
+        relation.request = null;
+        this.withdrawals.push({ accountId, at: Date.now(), personId });
+        return null;
+      },
+    );
   }
 
   private async ask(c: Context): Promise<Response> {
@@ -333,7 +442,12 @@ export class FakeLinkedin {
       });
     }
 
-    this.requests.push({ accountId: account.id, personId: person.id });
+    this.requests.push({
+      accountId: account.id,
+      at: Date.now(),
+      note: body.data?.message ?? null,
+      personId: person.id,
+    });
     relation.request = relation.distance === "FIRST_DEGREE" ? null : "sent";
 
     return (

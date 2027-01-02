@@ -14,8 +14,17 @@ const CLOCK_DRIFT_MS = time.TWO_MINUTES;
 
 type SearchedMessage = Pick<LeadMessage, "channel" | "id" | "kind" | "leadId" | "organizationId">;
 
-export async function otherAnswersWithoutCopy(message: SearchedMessage): Promise<LeadMessage[]> {
-  if (message.kind !== LeadMessageKind.answer) {
+const TOLD_APART_FROM: Readonly<Record<LeadMessageKind, ReadonlySet<LeadMessageKind>>> = {
+  answer: new Set([LeadMessageKind.answer, LeadMessageKind.step]),
+  first: new Set(),
+  request: new Set(),
+  step: new Set([LeadMessageKind.answer, LeadMessageKind.first, LeadMessageKind.step]),
+};
+
+export async function othersWithoutCopy(message: SearchedMessage): Promise<LeadMessage[]> {
+  const kinds = TOLD_APART_FROM[message.kind];
+
+  if (kinds.size === 0) {
     return [];
   }
 
@@ -25,7 +34,7 @@ export async function otherAnswersWithoutCopy(message: SearchedMessage): Promise
     ({ channel, direction, id, kind, messageId, state, unipileMessageId }) =>
       id !== message.id &&
       channel === message.channel &&
-      kind === LeadMessageKind.answer &&
+      kinds.has(kind) &&
       direction === LeadMessageDirection.outgoing &&
       state !== LeadMessageState.failed &&
       messageId === null &&
@@ -38,7 +47,7 @@ export async function searchFor(
   account: AccountIdentity,
   { since, until }: Pick<MessageSearch, "since" | "until">,
 ): Promise<MessageSearch> {
-  const others = await otherAnswersWithoutCopy(message);
+  const others = await othersWithoutCopy(message);
 
   return {
     isTaken: async ({ messageId, unipileMessageId }) =>

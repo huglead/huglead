@@ -1,5 +1,6 @@
 import { errors, httpStatus, time } from "@huglead/shared/constants";
 import { ErrorResponseSchema } from "@huglead/shared/dtos";
+import { templateSteps } from "@huglead/shared/sequence";
 import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { addCampaign, createProduct } from "../helpers/campaign-product.js";
@@ -12,6 +13,7 @@ import {
   urlFor,
 } from "../helpers/openapi-requests.js";
 import { setUpSending } from "../helpers/sending.js";
+import { stepsRightAway } from "../helpers/sequence-steps.js";
 import { sessionClient, type SessionTestUser } from "../helpers/session-client.js";
 import { leastWebRoles, webCounterparts } from "../helpers/web-roles.js";
 
@@ -27,6 +29,7 @@ vi.mock("../../src/lib/auth.js", () => ({
 }));
 
 const { app } = await import("../../src/app.js");
+const { env } = await import("../../src/env.js");
 const { prisma } = await import("@huglead/db");
 const { seedLead } = await import("../helpers/engine-leads.js");
 const { endPlan, removeSeededOrganizations, seedPaidOrganization } =
@@ -34,14 +37,30 @@ const { endPlan, removeSeededOrganizations, seedPaidOrganization } =
 
 const web = sessionClient(app, mockGetSession);
 
-const tomorrow = { scheduledAt: new Date(Date.now() + time.ONE_DAY).toISOString() };
+const SEQUENCE_PATH = "/api/organizations/{organizationId}/campaigns/{campaignId}/sequence";
+const LEAD_SEQUENCE_PATH = "/api/organizations/{organizationId}/leads/{leadId}/sequence";
+
+const possibleBodies: Readonly<Record<string, object>> = {
+  [`POST ${SEQUENCE_PATH}/done`]: { version: 1 },
+  [`POST ${SEQUENCE_PATH}/redo`]: { version: 1 },
+  [`POST ${SEQUENCE_PATH}/start`]: { timeZone: "Europe/Berlin", version: 1 },
+  [`POST ${SEQUENCE_PATH}/undo`]: { version: 1 },
+  [`PUT ${SEQUENCE_PATH}/steps`]: { steps: templateSteps("emails"), version: 1 },
+  [`POST ${SEQUENCE_PATH}`]: {
+    template: "blank",
+    version: 0,
+  },
+  [`PUT ${LEAD_SEQUENCE_PATH}`]: { isStopped: true },
+  "POST /api/organizations/{organizationId}/content/posts/{postId}/schedule": {
+    scheduledAt: new Date(Date.now() + time.ONE_DAY).toISOString(),
+  },
+};
 
 const organizationRoutes = [...documentedRoutes(app)]
   .filter(([, { path }]) => path.includes("{organizationId}"))
   .map(([key, definition]) => {
     const { method, path } = definition;
-    const override = path.endsWith("/schedule") ? { body: tomorrow } : {};
-    const request = requestFor(definition, override);
+    const request = requestFor(definition, { body: possibleBodies[key] });
     const route = { method: method.toUpperCase(), path, request };
 
     return [key, route, leastWebRoles[key]] as const;
@@ -118,6 +137,18 @@ async function seedTarget() {
     }),
     seedPost(organizationId, { linkedin: "A village keeps its clock wrong." }),
   ]);
+  await prisma.campaignSequence.create({
+    data: {
+      campaign: { connect: { id: campaignId } },
+      change: {
+        create: {
+          campaign: { connect: { id: campaignId } },
+          steps: stepsRightAway("visit"),
+          template: "blank",
+        },
+      },
+    },
+  });
 
   return {
     admin,
@@ -156,6 +187,24 @@ async function failSending({ postId }: TargetIds): Promise<void> {
   });
 }
 
+const routesOfStarted = ["done", "edit", "status"].map((action) => `${SEQUENCE_PATH}/${action}`);
+
+async function startSequenceOf(
+  { campaignId }: TargetIds,
+  { id: senderId }: SessionTestUser,
+): Promise<void> {
+  await prisma.campaignSequence.update({
+    where: { campaignId },
+    data: { senderId, status: "paused" },
+  });
+}
+
+async function enterSequence({ campaignId, leadId }: TargetIds): Promise<void> {
+  await prisma.sequenceLead.create({
+    data: { campaignId, enteredAt: new Date(), leadId, stepId: randomUUID() },
+  });
+}
+
 async function call(
   user: SessionTestUser,
   ids: TargetIds,
@@ -173,7 +222,10 @@ async function stored({ organizationId }: TargetIds) {
     where: { id: organizationId },
     include: {
       billingAddress: true,
-      campaigns: { orderBy: { id: "asc" } },
+      campaigns: {
+        include: { sequence: true, sequenceChanges: true },
+        orderBy: { id: "asc" },
+      },
       contentAccounts: true,
       contentPosts: { include: { versions: true } },
       contentSettings: true,
@@ -194,6 +246,7 @@ const FORBIDDEN = { message: errors.FORBIDDEN, status: httpStatus.FORBIDDEN };
 
 beforeEach(() => {
   setUpSending();
+  env.FEATURE_FLAGS_ON = [...env.FEATURE_FLAGS_ON, "campaign-sequence"];
 });
 
 afterEach(async () => {
@@ -219,6 +272,10 @@ describe("who may call the routes of an organization (integration)", () => {
       const { ids, owner } = await seedTarget();
       if (route.path.endsWith("/send")) {
         await failSending(ids);
+      } else if (routesOfStarted.includes(route.path)) {
+        await startSequenceOf(ids, owner);
+      } else if ([LEAD_SEQUENCE_PATH, `${SEQUENCE_PATH}/leads/{leadId}`].includes(route.path)) {
+        await enterSequence(ids);
       }
 
       await expect(call(owner, ids, route)).resolves.toMatchObject({ status: httpStatus.OK });

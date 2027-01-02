@@ -7,8 +7,8 @@ import { useXAccountsNotFound } from "../../../hooks/useXAccountsNotFound";
 import { useActiveOrganization } from "../../../providers/ActiveOrganizationProvider";
 import { AutosaveField } from "../../forms/AutosaveField";
 import { GroupError } from "../../forms/GroupError";
+import type { ProductSection } from "../product/ProductGate";
 import { ProductSettingsFields } from "../product/ProductSettingsForm";
-import type { ProductSection } from "../product/ProductSettingsPage";
 import { CompetitorsField } from "./CompetitorsField";
 import { SingleFieldSection } from "./SingleFieldSection";
 

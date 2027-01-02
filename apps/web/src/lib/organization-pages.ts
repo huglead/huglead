@@ -1,5 +1,5 @@
 import { launchStage, routes } from "@huglead/shared/constants";
-import type { OrganizationDto, SendingDto } from "@huglead/shared/dtos";
+import type { OrganizationDto, SendingDto, SequencesDto } from "@huglead/shared/dtos";
 import { canManageOrganization } from "./organization-permissions";
 import { hasPathPrefix } from "./path-prefix";
 
@@ -8,6 +8,7 @@ type OrganizationPlanFacts = Pick<OrganizationDto, "accessState" | "onboardingRe
 type OrganizationViewer = OrganizationPlanFacts &
   Pick<OrganizationDto, "viewerRole"> & {
     isSendingOffered?: boolean;
+    isSequenceOffered?: boolean;
   };
 
 export type OrganizationPageId =
@@ -26,6 +27,7 @@ export type OrganizationPageId =
   | "organization"
   | "profile"
   | "sending"
+  | "sequence"
   | "signals"
   | "targeting";
 
@@ -62,6 +64,10 @@ export function offersSending(
   }
 
   return sending?.status === "on" && sending.accounts.some(({ id }) => id !== null);
+}
+
+export function offersSequence(sequences: SequencesDto | undefined): boolean {
+  return sequences?.status === "on";
 }
 
 function canOpenBilling(viewer: OrganizationViewer): boolean {
@@ -162,6 +168,12 @@ const pageGroups: ReadonlyArray<OrganizationPageGroup> = [
 ];
 
 const campaignPages: ReadonlyArray<OrganizationPage> = [
+  {
+    canOpen: ({ isSequenceOffered = false }) => isSequenceOffered,
+    href: routes.organizationSequence,
+    id: "sequence",
+    label: "Sequence",
+  },
   { href: routes.organizationGoals, id: "goals", label: "Goals" },
   { href: routes.organizationMessages, id: "messages", label: "Messages" },
   { href: routes.organizationTargeting, id: "targeting", label: "Targeting" },
@@ -178,15 +190,19 @@ export function isCampaignPage(pathname: string): boolean {
   );
 }
 
+function openPages(
+  pages: ReadonlyArray<OrganizationPage>,
+  viewer: OrganizationViewer,
+): ReadonlyArray<OrganizationPage> {
+  return pages.filter(({ canOpen }) => canOpen?.(viewer) ?? true);
+}
+
 export function openCampaignPages(viewer: OrganizationViewer): ReadonlyArray<OrganizationPage> {
-  return canOpenAfterOnboarding(viewer) ? campaignPages : [];
+  return canOpenAfterOnboarding(viewer) ? openPages(campaignPages, viewer) : [];
 }
 
 export function openPageGroups(viewer: OrganizationViewer): OrganizationPageGroup[] {
   return pageGroups
-    .map(({ label, pages }) => ({
-      label,
-      pages: pages.filter(({ canOpen }) => canOpen?.(viewer) ?? true),
-    }))
+    .map(({ label, pages }) => ({ label, pages: openPages(pages, viewer) }))
     .filter(({ pages }) => pages.length > 0);
 }

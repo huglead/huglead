@@ -7,8 +7,8 @@ import { useWrittenProfile } from "../../../hooks/useWrittenProfile";
 import { finishSaves } from "../../../lib/unsaved-changes";
 import { AccountSection } from "../../account/AccountSection";
 import { AutosaveField, autosavedRows, savesOnEnter } from "../../forms/AutosaveField";
+import type { ProductSection } from "../product/ProductGate";
 import { ProductSettingsFields } from "../product/ProductSettingsForm";
-import type { ProductSection } from "../product/ProductSettingsPage";
 import {
   CompanyNameRow,
   DescriptionField,

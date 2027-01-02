@@ -12,8 +12,8 @@ const LeadConversationMessageSchema = z.object({
   id: z.uuid(),
   direction: LeadMessageDirectionSchema,
   kind: LeadMessageKindSchema.describe(
-    "`request` is a connection request on LinkedIn, `first` what Huglead suggested, and `answer` " +
-      "everything after it",
+    "`request` is a connection request on LinkedIn, `first` what Huglead suggested, `step` what a " +
+      "sequence sent by itself, and `answer` everything after it",
   ),
   channel: MessageChannelSchema,
   subject: z.string().nullable(),
@@ -29,7 +29,7 @@ const LeadConversationMessageSchema = z.object({
     "`unconfirmed` while Huglead looks for it at the provider, `not_found` once it wasn't there, " +
       "`unchecked` when the look-up itself failed, and `received` for what the lead wrote",
   ),
-  failure: LeadMessageFailureSchema.exclude(["relation_changed", "signed_out"])
+  failure: LeadMessageFailureSchema.exclude(["note_refused", "relation_changed", "signed_out"])
     .nullable()
     .describe(
       "Why the caller's own last press sent nothing, for as long as that still matters, or why a " +

@@ -427,6 +427,12 @@ describe("offersUndo", () => {
     expect(offersUndo({ conversation: undefined, sending }, MESSAGE)).toBe(false);
   });
 
+  it("is no longer there once a sequence sent it", () => {
+    const conversation = conversationWith({ kind: "step", state: "sent" });
+
+    expect(offersUndo({ conversation, sending }, MESSAGE)).toBe(false);
+  });
+
   it("is there for what was sent by hand", () => {
     const conversation = conversationWith({ state: "failed" });
 
@@ -492,6 +498,15 @@ describe("a press that failed", () => {
     expect(mayHaveSent(tooMany)).toBe(false);
     expect(sendNotice(tooMany, "email")).toBe("Sending isn't available right now.");
     expect(sendNotice(null, "email")).toBeNull();
+  });
+
+  it("says that the sequence is sending to them, and not that the message changed", () => {
+    const sending = new ApiError(errors.SEQUENCE_SENDING, httpStatus.CONFLICT);
+
+    expect(mayHaveSent(sending)).toBe(false);
+    expect(sendNotice(sending, "direct")).toBe(
+      "Huglead is sending to this lead right now. Try again in a minute.",
+    );
   });
 
   it("is unconfirmed until the api says what became of it", () => {

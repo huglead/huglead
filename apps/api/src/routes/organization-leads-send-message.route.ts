@@ -1,7 +1,7 @@
 import type { RouteHandler } from "@hono/zod-openapi";
 import { createRoute } from "@hono/zod-openapi";
 import { httpStatus, time } from "@huglead/shared/constants";
-import { ErrorResponseSchema, LeadConversationResponseSchema } from "@huglead/shared/dtos";
+import { LeadConversationResponseSchema } from "@huglead/shared/dtos";
 import { SendLeadMessageBodySchema } from "@huglead/shared/validators";
 import { keepAlive } from "../lib/background.js";
 import type { AppEnv } from "../lib/factory.js";
@@ -12,6 +12,7 @@ import {
   invalidRequestResponse,
   organizationLeadConversationNotFoundResponse,
   OrganizationLeadParamsSchema,
+  organizationLeadSendConflictResponse,
   organizationSendingUnavailableResponse,
   organizationUnpaidResponse,
 } from "./organization-route-common.js";
@@ -39,10 +40,7 @@ export const organizationLeadsSendMessageRoute = createRoute({
     [httpStatus.BAD_REQUEST]: invalidRequestResponse,
     [httpStatus.PAYMENT_REQUIRED]: organizationUnpaidResponse,
     [httpStatus.NOT_FOUND]: organizationLeadConversationNotFoundResponse,
-    [httpStatus.CONFLICT]: {
-      content: { "application/json": { schema: ErrorResponseSchema } },
-      description: "The message or the address isn't the one the caller saw. Nothing was sent",
-    },
+    [httpStatus.CONFLICT]: organizationLeadSendConflictResponse,
     [httpStatus.SERVICE_UNAVAILABLE]: organizationSendingUnavailableResponse,
   },
 });

@@ -1,14 +1,14 @@
 "use client";
 
 import { routes } from "@huglead/shared/constants";
-import type { LeadDetailsDto, LeadStatus, TemplateIssueDto } from "@huglead/shared/dtos";
-import { cn, Heading, Link, Text } from "@huglead/ui";
+import type { LeadDetailsDto, TemplateIssueDto } from "@huglead/shared/dtos";
+import { Button, cn, Heading, Link, Text } from "@huglead/ui";
 import type { LeadAnswers } from "../../hooks/useAnswerLead";
 import type { ChangeLead } from "../../hooks/useChangeLead";
 import { useKeepFocus } from "../../hooks/useKeepFocus";
 import type { LeadSender } from "../../hooks/useLeadSender";
 import type { OpenLead } from "../../hooks/useOpenLead";
-import { campaignHref } from "../../lib/campaigns";
+import { campaignHref, leadInSequenceHref } from "../../lib/campaigns";
 import { type AnswerChannel, preferredChannel } from "../../lib/lead-conversation";
 import { shownDraft } from "../../lib/lead-draft";
 import { messageChannelLabels } from "../../lib/lead-labels";
@@ -34,14 +34,17 @@ interface LeadMessagesProps {
 
 const ANSWERED_HERE: readonly AnswerChannel[] = ["email", "direct"];
 
-function noMessageNote(status: LeadStatus): string {
+function noMessageNote({
+  sequence,
+  status,
+}: Pick<LeadDetailsDto, "sequence" | "status">): string | null {
   switch (status) {
     case "hidden":
       return "This lead works at your company or a competitor, doesn't match your targeting, or has a throwaway or suspended Reddit account, so there is no message.";
     case "new":
       return "Huglead is still looking this person up.";
     default:
-      return "There is no message for this lead.";
+      return sequence == null ? "There is no message for this lead." : null;
   }
 }
 
@@ -63,23 +66,43 @@ function TemplateIssueNote({ campaignId, issue }: Readonly<TemplateIssueNoteProp
   );
 }
 
+interface OpenInSequenceLinkProps {
+  campaignId: string;
+  leadId: string;
+}
+
+function OpenInSequenceLink({ campaignId, leadId }: Readonly<OpenInSequenceLinkProps>) {
+  const { slug } = useActiveOrganization();
+
+  return (
+    <Button
+      className="mt-4 flex w-fit"
+      href={leadInSequenceHref(slug, campaignId, leadId)}
+      size="sm"
+      variant="link"
+    >
+      Open in sequence
+    </Button>
+  );
+}
+
 interface NoMessageProps {
   changeLead: ChangeLead;
   lead: LeadDetailsDto;
   onSent: () => void;
 }
 
-function NoMessage({
-  changeLead,
-  lead: { campaign, status, templateIssue },
-  onSent,
-}: Readonly<NoMessageProps>) {
+function NoMessage({ changeLead, lead, onSent }: Readonly<NoMessageProps>) {
+  const { campaign, status, templateIssue } = lead;
+  const note = noMessageNote(lead);
+
   return (
     <>
-      {templateIssue === null ? (
-        <Text className="text-fg-muted">{noMessageNote(status)}</Text>
-      ) : (
+      {templateIssue === null ? null : (
         <TemplateIssueNote campaignId={campaign.id} issue={templateIssue} />
+      )}
+      {templateIssue !== null || note === null ? null : (
+        <Text className="text-fg-muted">{note}</Text>
       )}
       {status === "ready" ? (
         <MarkSentButton
@@ -168,6 +191,9 @@ export function LeadMessages({
             ) : null}
           </LeadDraft>
         </div>
+      )}
+      {lead.sequence == null ? null : (
+        <OpenInSequenceLink campaignId={lead.sequence.campaignId} leadId={lead.id} />
       )}
       {status === "contacted" && !messages.some(({ sent }) => sent) && offersUndo(sender.facts) ? (
         <UndoSentRow changeLead={changeLead} onUndone={keepFocus} />

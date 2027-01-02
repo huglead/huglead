@@ -5,6 +5,7 @@ import { LeadSearch } from "./LeadSearch";
 
 interface LeadToolbarProps {
   campaigns: LeadListDto["campaigns"];
+  hasSequences: boolean;
   onFilter: (
     change: Partial<Pick<LeadsView, "campaigns" | "scores" | "sources" | "statuses">>,
   ) => void;
@@ -12,11 +13,22 @@ interface LeadToolbarProps {
   view: LeadsView;
 }
 
-export function LeadToolbar({ campaigns, onFilter, onSearch, view }: Readonly<LeadToolbarProps>) {
+export function LeadToolbar({
+  campaigns,
+  hasSequences,
+  onFilter,
+  onSearch,
+  view,
+}: Readonly<LeadToolbarProps>) {
   return (
     <div className="flex items-center gap-2">
       <LeadSearch onSearch={onSearch} search={view.search} />
-      <LeadFilters campaigns={campaigns} onChange={onFilter} view={view} />
+      <LeadFilters
+        campaigns={campaigns}
+        hasSequences={hasSequences}
+        onChange={onFilter}
+        view={view}
+      />
     </div>
   );
 }

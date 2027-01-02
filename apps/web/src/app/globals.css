@@ -136,6 +136,10 @@
   --color-skeleton: light-dark(rgb(28 60 122 / 0.06), rgb(160 190 255 / 0.08));
   --color-skeleton-sheen: light-dark(rgb(255 255 255 / 0.7), rgb(200 218 255 / 0.07));
 
+  --color-canvas: light-dark(#f8fafe, #111a2c);
+  --color-canvas-dot: light-dark(#d5deed, #26334d);
+  --color-canvas-line: light-dark(#b4c2da, #47597a);
+
   --color-scene-glow: #e6efff;
   --color-scene-ink-dark: #0e1c33;
   --color-scene-ink-light: #ffffff;
@@ -159,6 +163,10 @@
   --shadow-control:
     0 0 0 1px light-dark(rgb(28 60 122 / 0.13), rgb(160 190 255 / 0.15)),
     0 1px 2px light-dark(rgb(28 60 122 / 0.08), rgb(0 0 0 / 0.3));
+  --shadow-step: 0 6px 16px -12px light-dark(rgb(28 60 122 / 0.45), rgb(0 0 0));
+  --shadow-step-hover: 0 10px 22px -12px light-dark(rgb(28 60 122 / 0.5), rgb(0 0 0));
+  --shadow-step-selected: 0 0 0 6px color-mix(in srgb, var(--color-accent) 16%, transparent);
+  --shadow-step-held: 0 22px 44px -16px light-dark(rgb(28 60 122 / 0.55), rgb(0 0 0));
   --shadow-nav: 0 1px 2px light-dark(rgb(28 60 122 / 0.14), rgb(0 0 0 / 0.4));
   --shadow-thumb: 0 1px 2px rgb(14 28 51 / 0.3);
 
@@ -212,6 +220,9 @@
   --animate-drawer-in: drawer-in 260ms var(--ease-arrival);
   --animate-backdrop-in: fade-in 200ms var(--ease-quick);
   --animate-panel-in: panel-in 200ms var(--ease-arrival);
+  --animate-card-in: card-in 240ms var(--ease-arrival);
+  --animate-count-in: count-in 240ms var(--ease-arrival);
+  --animate-travel: travel 900ms var(--ease-travel) both;
   --animate-swap-in: swap-in 180ms var(--ease-quick) 40ms both;
   --animate-swap-out: swap-out 120ms var(--ease-quick) forwards;
 
@@ -265,6 +276,37 @@
     from {
       opacity: 0;
       transform: translateY(4px);
+    }
+  }
+
+  @keyframes card-in {
+    from {
+      opacity: 0;
+      scale: 0.94;
+    }
+  }
+
+  @keyframes count-in {
+    from {
+      opacity: 0;
+      transform: translateY(4px);
+    }
+  }
+
+  @keyframes travel {
+    0% {
+      offset-distance: 0%;
+      opacity: 0;
+    }
+
+    15%,
+    80% {
+      opacity: 1;
+    }
+
+    100% {
+      offset-distance: 100%;
+      opacity: 0;
     }
   }
 
@@ -440,6 +482,30 @@
   );
 }
 
+@utility canvas-dots {
+  background-color: var(--color-canvas);
+  background-image: radial-gradient(
+    circle at 1px 1px,
+    var(--color-canvas-dot) 1px,
+    transparent 1.5px
+  );
+  background-size: var(--canvas-dot-gap, 24px) var(--canvas-dot-gap, 24px);
+}
+
+@utility canvas-glide {
+  transition:
+    translate 220ms var(--ease-travel),
+    box-shadow 150ms var(--ease-quick),
+    opacity 200ms;
+}
+
+@utility wire-glide {
+  transition:
+    d 220ms var(--ease-travel),
+    stroke 200ms,
+    opacity 200ms;
+}
+
 @utility scrollbar-subtle {
   scrollbar-width: thin;
   scrollbar-color: var(--color-border-strong) transparent;
@@ -557,6 +623,8 @@
   .animate-drawer-in,
   .animate-backdrop-in,
   .animate-panel-in,
+  .animate-card-in,
+  .animate-count-in,
   .animate-swap-in,
   .animate-ping,
   .animate-pulse,

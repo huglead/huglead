@@ -107,9 +107,14 @@ const baseUser: User = {
 
 const deleteSendingAccounts = vi.fn<OrganizationServiceDeps["deleteSendingAccounts"]>();
 const finishDeletion = vi.fn<OrganizationServiceDeps["finishDeletion"]>();
+const pauseAbandonedSequences = vi.fn<OrganizationServiceDeps["pauseAbandonedSequences"]>();
 
 function makeOrganizationService(): InstanceType<typeof OrganizationService> {
-  return new OrganizationService({ deleteSendingAccounts, finishDeletion });
+  return new OrganizationService({
+    deleteSendingAccounts,
+    finishDeletion,
+    pauseAbandonedSequences,
+  });
 }
 
 beforeEach(() => {

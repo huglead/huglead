@@ -101,6 +101,12 @@ export type { MenuItemProps, MenuPanelProps, MenuPanelSide } from "./components/
 export { OptionsMenu } from "./components/OptionsMenu.js";
 export type { MenuOption, MenuOptionGroup, OptionsMenuProps } from "./components/OptionsMenu.js";
 
+export { SegmentedControl } from "./components/SegmentedControl.js";
+export type { SegmentOption, SegmentedControlProps } from "./components/SegmentedControl.js";
+
+export { Stepper } from "./components/Stepper.js";
+export type { StepperProps } from "./components/Stepper.js";
+
 export { Switch } from "./components/Switch.js";
 export type { SwitchProps } from "./components/Switch.js";
 

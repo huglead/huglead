@@ -43,6 +43,44 @@ export {
   organizationCampaignListRoute,
 } from "./organization-campaign-list.route.js";
 export {
+  organizationCampaignSequenceChangeHandler,
+  organizationCampaignSequenceChangeRoute,
+} from "./organization-campaign-sequence-change.route.js";
+export {
+  organizationCampaignSequenceDoneHandler,
+  organizationCampaignSequenceDoneRoute,
+  organizationCampaignSequenceEditHandler,
+  organizationCampaignSequenceEditRoute,
+} from "./organization-campaign-sequence-edit.route.js";
+export {
+  organizationCampaignSequenceGetHandler,
+  organizationCampaignSequenceGetRoute,
+} from "./organization-campaign-sequence-get.route.js";
+export {
+  organizationCampaignSequenceRedoHandler,
+  organizationCampaignSequenceRedoRoute,
+  organizationCampaignSequenceUndoHandler,
+  organizationCampaignSequenceUndoRoute,
+} from "./organization-campaign-sequence-history.route.js";
+export {
+  organizationCampaignSequenceLeadHandler,
+  organizationCampaignSequenceLeadRoute,
+  organizationCampaignSequencePeopleHandler,
+  organizationCampaignSequencePeopleRoute,
+} from "./organization-campaign-sequence-people.route.js";
+export {
+  organizationCampaignSequencePickHandler,
+  organizationCampaignSequencePickRoute,
+} from "./organization-campaign-sequence-pick.route.js";
+export {
+  organizationCampaignSequenceStartHandler,
+  organizationCampaignSequenceStartRoute,
+} from "./organization-campaign-sequence-start.route.js";
+export {
+  organizationCampaignSequenceStatusHandler,
+  organizationCampaignSequenceStatusRoute,
+} from "./organization-campaign-sequence-status.route.js";
+export {
   organizationCampaignStatusHandler,
   organizationCampaignStatusRoute,
 } from "./organization-campaign-status.route.js";
@@ -229,6 +267,10 @@ export {
   organizationLeadsSendMessageRoute,
 } from "./organization-leads-send-message.route.js";
 export {
+  organizationLeadsSequenceHandler,
+  organizationLeadsSequenceRoute,
+} from "./organization-leads-sequence.route.js";
+export {
   organizationLeadsStatusHandler,
   organizationLeadsStatusRoute,
 } from "./organization-leads-status.route.js";
@@ -346,6 +388,10 @@ export {
   organizationSendingGetHandler,
   organizationSendingGetRoute,
 } from "./organization-sending-get.route.js";
+export {
+  organizationSequenceListHandler,
+  organizationSequenceListRoute,
+} from "./organization-sequence-list.route.js";
 export {
   organizationsCreateHandler,
   organizationsCreateRoute,

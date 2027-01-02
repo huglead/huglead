@@ -7,6 +7,7 @@ export type ButtonVariant =
   | "link"
   | "bare"
   | "inline"
+  | "inset"
   | "row"
   | "secondary"
   | "tint"
@@ -21,6 +22,7 @@ export type ButtonVariant =
   | "marketing-tint";
 export type ButtonColor = "primary" | "neutral" | "strong" | "danger";
 export type ButtonSize =
+  | "inset"
   | "xs"
   | "compact"
   | "sm"
@@ -39,6 +41,7 @@ export type ButtonShape = "pill";
 const pillStyles = cn("rounded-full px-4");
 
 const sizeStyles: Record<ButtonSize, string> = {
+  inset: cn("h-5.25 gap-1.25 rounded-chip px-1.75 text-dense/4.5 [&_[data-slot=icon]]:size-3.5"),
   xs: cn("h-6 gap-1 rounded-chip px-2 text-xs/5 [&_[data-slot=icon]]:size-3.5"),
   compact: cn("h-7 gap-1.5 rounded-control-sm px-2 text-chip/4.5 [&_[data-slot=icon]]:size-4"),
   sm: cn("h-8 rounded-control-sm px-3 text-label/5"),
@@ -75,6 +78,7 @@ const sizeStyles: Record<ButtonSize, string> = {
 };
 
 const linkSizeStyles: Record<ButtonSize, string> = {
+  inset: cn("text-dense"),
   xs: cn("text-xs"),
   compact: cn("text-xs"),
   sm: cn("text-label/5"),
@@ -110,6 +114,10 @@ const dangerTintStyles = cn("bg-danger-tint text-danger-ink hover:bg-danger-tint
 const quietTintStyles = cn("bg-bg-chip text-fg-soft hover:text-fg");
 const secondaryNeutralStyles = cn(
   "bg-bg-hover text-fg hover:bg-bg-press data-popup-open:bg-bg-press",
+);
+
+const insetStyles = cn(
+  "text-fg hover:bg-bg-press data-popup-open:bg-bg-press [&_[data-slot=icon]]:text-fg-muted",
 );
 
 const marketingFocusStyles = cn(
@@ -183,6 +191,10 @@ const variantStyles: Record<`${ButtonVariant}-${ButtonColor}`, string> = {
   "inline-neutral": "",
   "inline-strong": cn("text-fg"),
   "inline-danger": cn("text-danger"),
+  "inset-primary": insetStyles,
+  "inset-neutral": insetStyles,
+  "inset-strong": insetStyles,
+  "inset-danger": insetStyles,
   "row-primary": cn("hover:bg-accent-wash"),
   "row-neutral": cn("hover:bg-bg-elevated"),
   "row-strong": cn("hover:bg-bg-hover active:bg-bg-press"),

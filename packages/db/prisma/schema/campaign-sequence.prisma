@@ -1,0 +1,25 @@
+model CampaignSequence {
+  campaignId   String         @id
+  status       SequenceStatus @default(draft)
+  version      Int            @default(1)
+  changeId     String         @unique
+  editingSince DateTime?
+  senderId     String?
+  timeZone     String?
+  startedAt    DateTime?
+
+  campaign Campaign       @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  change   SequenceChange @relation(fields: [changeId], references: [id], onDelete: Cascade)
+  sender   User?          @relation(fields: [senderId], references: [id], onDelete: SetNull)
+
+  @@index([senderId])
+  @@map("campaign_sequence")
+}
+
+enum SequenceStatus {
+  draft
+  running
+  paused
+
+  @@map("sequence_status")
+}

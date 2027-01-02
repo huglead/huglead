@@ -5,6 +5,7 @@ import {
   SendingAccountStatus,
 } from "@huglead/db";
 import { reportMessage } from "../../lib/error-reporting.js";
+import { pauseAbandoned } from "../sequences/pause-abandoned.js";
 import { isAccountGone, readAccount } from "../vendors/unipile.js";
 
 type AddedAccount = Pick<SendingAccount, "connectedAt" | "id"> & { unipileAccountId: string };
@@ -25,6 +26,7 @@ export async function lookAtAccount({
     }
 
     await repositories.sendingAccount.forgetAccount(unipileAccountId, startedAt);
+    await pauseAbandoned();
     return;
   }
 
