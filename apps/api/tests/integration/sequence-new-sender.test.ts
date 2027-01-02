@@ -528,6 +528,27 @@ describe("an answer that the old sender gets where they signed in again (integra
     expect(emailsTo(world, to)).toHaveLength(1);
   });
 
+  it("counts for the email it answers, also when it has no date", async () => {
+    const to = await bringEmailed();
+    await handOver();
+    await deliverEvent(world, byEmail(to, { date: null }));
+    const { steps } = await sequenceNow(world);
+
+    await expect(stepOf(to, idAt(steps, 0))).resolves.toMatchObject({ answer: "replied" });
+  });
+
+  it("is done with at the first try when their lead is deleted before its turn", async () => {
+    const to = await bringEmailed();
+    await handOver();
+    await unipileWebhookService.take(new TextEncoder().encode(byEmail(to).body));
+    const answers = world.clock.jobs.filter(({ type }) => type === "message.answered");
+    await prisma.lead.delete({ where: { id: to.lead.id } });
+
+    await expect(
+      Promise.all(answers.map(async (job) => world.clock.deliver(job))),
+    ).resolves.toEqual([true]);
+  });
+
   it("is none when a machine wrote it, or the old sender themselves", async () => {
     const to = await bringEmailed();
     await handOver();
