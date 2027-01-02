@@ -40,7 +40,7 @@ function noMessageNote({
 }: Pick<LeadDetailsDto, "sequence" | "status">): string | null {
   switch (status) {
     case "hidden":
-      return "This lead works at your company or a competitor, or doesn't match your targeting, so there is no message.";
+      return "This lead works at your company or a competitor, doesn't match your targeting, or has a throwaway or suspended Reddit account, so there is no message.";
     case "new":
       return "Huglead is still looking this person up.";
     default:

@@ -24,7 +24,7 @@ import { serveWriter, writes } from "../helpers/lead-writer.js";
 import { mcpTestClient } from "../helpers/mcp-client.js";
 import { oauthTestClient, type Person } from "../helpers/oauth-client.js";
 import { completion, COMPLETIONS_URL } from "../helpers/openrouter.js";
-import { redditPost, SCRAPE_URL } from "../helpers/reddit-answers.js";
+import { redditPost, redditUser, SCRAPE_URL } from "../helpers/reddit-answers.js";
 
 const { mockReportError } = vi.hoisted(() => {
   process.env.CONTEXT_DEV_API_KEY = "context-test-key";
@@ -129,7 +129,7 @@ function answerScrapes(published: readonly RedditPost[]): void {
     }
 
     if (parseParams.parser === "reddit-user") {
-      return Response.json({ parsed: { success: true, data: { user: { bio: "Owns a studio" } } } });
+      return redditUser({ bio: "Owns a studio" });
     }
 
     const phrase = z.string().parse(new URL(url).searchParams.get("q"));

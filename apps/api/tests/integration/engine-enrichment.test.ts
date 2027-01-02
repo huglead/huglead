@@ -33,7 +33,7 @@ import {
   X_URL,
 } from "../helpers/person-lookups.js";
 import { answerImage, answerPage, clearPages } from "../helpers/pinned-pages.js";
-import { SCRAPE_URL } from "../helpers/reddit-answers.js";
+import { NOTHING_PARSED, redditPage, redditUser, SCRAPE_URL } from "../helpers/reddit-answers.js";
 
 const { mockReportError, mockReportMessage } = vi.hoisted(() => ({
   mockReportError: vi.fn(),
@@ -100,7 +100,7 @@ function redditAnswer(parsed: unknown): Response {
 }
 
 function answerReddit(user: object = { avatar_url: REDDIT_PHOTO, bio: "Fixes bikes" }): Request[] {
-  return answerFetch(SCRAPE_URL, () => redditAnswer({ success: true, data: { user } }));
+  return answerFetch(SCRAPE_URL, () => redditUser(user));
 }
 
 const NETWORKS = {
@@ -284,8 +284,13 @@ describe("looking up the person behind a lead of a paying organization on D1 (in
     expect(requests).toHaveLength(1);
     await expect(requests[0]?.json()).resolves.toEqual({
       url: REDDIT_URL,
-      formats: { parse: true },
+      formats: { html: true, parse: true },
       parseParams: { type: "prebuilt", parser: "reddit-user", limit: 1 },
+      sharedParams: {
+        includeSelectors: ["[data-testid=karma-number]", "[data-testid=cake-day]"],
+      },
+      timeoutOpts: { milliseconds: time.ONE_MINUTE, behavior: "return-partial" },
+      maxAgeMs: 0,
     });
     const { person } = await stored(lead);
     expect(person).toMatchObject({
@@ -308,6 +313,104 @@ describe("looking up the person behind a lead of a paying organization on D1 (in
     ]);
     await expectReady(lead);
   });
+
+  it("stores the karma and the age of a Reddit account, and keeps them when a later answer lacks them", async () => {
+    const known = {
+      redditJoinedAt: new Date("2020-02-03T04:05:06.000Z"),
+      redditKarma: 1234,
+      redditSuspended: false,
+    };
+    answerReddit({ comment_karma: 1034, created_at: "2020-02-03T04:05:06.000Z", post_karma: 200 });
+    const lead = await seedLead("reddit", { authorProfileUrl: REDDIT_URL });
+    await enrich(lead);
+    await expect(stored(lead)).resolves.toMatchObject({ person: known });
+
+    await prisma.person.updateMany({ data: { enrichedAt: null } });
+    answerReddit({ ...NOTHING_PARSED, bio: "Fixes bikes", is_suspended: true });
+    await enrich(lead, { factsOnly: true });
+
+    await expect(stored(lead)).resolves.toMatchObject({
+      person: { ...known, headline: "Fixes bikes", redditSuspended: true },
+    });
+    expect(mockReportMessage).not.toHaveBeenCalled();
+  });
+
+  it("takes the karma and the age from the page when the profile answer lacks them", async () => {
+    const requests = answerFetch(SCRAPE_URL, () =>
+      redditUser(NOTHING_PARSED, redditPage("4.7k", "2024-03-11T00:00:00.000Z")),
+    );
+    const lead = await seedLead("reddit", { authorProfileUrl: REDDIT_URL });
+
+    await enrich(lead);
+
+    await expect(stored(lead)).resolves.toMatchObject({
+      person: { redditJoinedAt: new Date("2024-03-11T00:00:00.000Z"), redditKarma: 4700 },
+    });
+    expect(requests).toHaveLength(1);
+    expect(mockReportMessage).not.toHaveBeenCalled();
+  });
+
+  it.each<{ account: object; joinedAt: string; karma: string; what: string }>([
+    { account: NOTHING_PARSED, joinedAt: "missing", karma: "missing", what: "empty" },
+    {
+      account: {
+        comment_karma: undefined,
+        created_at: undefined,
+        is_suspended: undefined,
+        post_karma: undefined,
+        total_karma: undefined,
+      },
+      joinedAt: "missing",
+      karma: "missing",
+      what: "left out",
+    },
+    {
+      account: {
+        comment_karma: "1.2k",
+        created_at: "a while ago",
+        is_suspended: "no",
+        post_karma: "1",
+      },
+      joinedAt: "unexpected",
+      karma: "unexpected",
+      what: "other texts",
+    },
+    {
+      account: {
+        comment_karma: {},
+        created_at: 1_580_702_706,
+        is_suspended: [],
+        post_karma: 0.5,
+      },
+      joinedAt: "unexpected",
+      karma: "unexpected",
+      what: "other values",
+    },
+  ])(
+    "takes the picture and the bio of a Reddit profile whose account facts are $what, and says so without a name",
+    async ({ account, joinedAt, karma }) => {
+      answerReddit({ avatar_url: REDDIT_PHOTO, bio: "Fixes bikes", ...account });
+      const lead = await seedLead("reddit", { authorProfileUrl: REDDIT_URL });
+
+      await expect(enrich(lead)).resolves.toBe("acknowledged");
+
+      await expect(stored(lead)).resolves.toMatchObject({
+        person: {
+          avatarUrl: expect.stringContaining(`${env.CDN_URL}/people/`),
+          enrichedAt: expect.any(Date),
+          headline: "Fixes bikes",
+          redditJoinedAt: null,
+          redditKarma: null,
+        },
+      });
+      expect(mockReportError).not.toHaveBeenCalled();
+      expect(mockReportMessage.mock.calls).toEqual([
+        [expect.any(String), "warning", { extra: { joinedAt, karma, leadId: lead.id } }],
+      ]);
+      expect(JSON.stringify(mockReportMessage.mock.calls)).not.toMatch(/robin/i);
+      await expectReady(lead);
+    },
+  );
 
   it("takes the picture and the bio of an X lead from the post, at no cost", async () => {
     answerPage("https://t.co/abc123", () =>

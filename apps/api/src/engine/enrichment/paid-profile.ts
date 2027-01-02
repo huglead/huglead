@@ -12,21 +12,6 @@ function mayBeAskedAgain({ isFree, retryable }: VendorError): boolean {
   return isFree || (retryable && currentUnpaidRun() === undefined);
 }
 
-async function askNetwork(clues: ProfileClues): Promise<ProfileAnswer> {
-  try {
-    return await (isLinkedInPerson(clues.profileUrl)
-      ? lookUpLinkedInProfile(clues)
-      : lookUpRedditProfile(clues));
-  } catch (err) {
-    if (!(err instanceof VendorError) || mayBeAskedAgain(err)) {
-      throw err;
-    }
-
-    reportError(err, { extra: { phase: "profile_lookup", leadId: clues.leadId } });
-    return "no_match";
-  }
-}
-
 export async function lookUpPaidProfile(clues: ProfileClues): Promise<ProfileAnswer> {
   const { leadId, profileUrl } = clues;
 
@@ -46,12 +31,20 @@ export async function lookUpPaidProfile(clues: ProfileClues): Promise<ProfileAns
   let isFree = false;
 
   try {
-    const answer = await askNetwork(clues);
+    const answer = await (isLinkedInPerson(profileUrl)
+      ? lookUpLinkedInProfile(clues)
+      : lookUpRedditProfile(clues));
     isFree = answer === "not_asked";
     return answer;
   } catch (err) {
     isFree = err instanceof BudgetRefusedError || (err instanceof VendorError && err.isFree);
-    throw err;
+
+    if (!(err instanceof VendorError) || mayBeAskedAgain(err)) {
+      throw err;
+    }
+
+    reportError(err, { extra: { phase: "profile_lookup", leadId } });
+    return err.retryable ? "not_asked" : "no_match";
   } finally {
     if (isFree) {
       await releasePlaces(places);

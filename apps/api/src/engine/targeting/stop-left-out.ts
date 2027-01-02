@@ -2,6 +2,7 @@ import { type CampaignProduct, type LeadWithContext, repositories } from "@hugle
 import { companiesOf, judgedFactsOf } from "../enrichment/company.js";
 import { withLinkedInNames } from "./employer.js";
 import { isLeftOut } from "./mismatch.js";
+import { leadsIn } from "./place-lead.js";
 
 const LEADS_PER_CHECK = 50;
 
@@ -9,10 +10,11 @@ export async function listLeftOut(
   leads: readonly LeadWithContext[],
   product: CampaignProduct,
 ): Promise<string[]> {
-  const companies = await companiesOf(leads);
+  const here = await leadsIn(product.campaignId, leads);
+  const companies = await companiesOf(here);
   const judging = await withLinkedInNames(product);
 
-  return leads
+  return here
     .filter((lead) => isLeftOut(judgedFactsOf(lead, companies.get(lead.id)), judging))
     .map(({ id }) => id);
 }

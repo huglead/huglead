@@ -3,6 +3,7 @@ import * as z from "zod";
 import { canonicalProfileUrl, isPersonProfile } from "../person.js";
 import { publicCompetitorDomain } from "../profile/competitors.js";
 import { countryName, countryOfPlace } from "../targeting/countries.js";
+import type { RedditAccount } from "../targeting/throwaway.js";
 import { cleanUntrustedField, cleanUntrustedText, FIELD_MAX_LENGTH } from "../untrusted-text.js";
 import type { RecordUsage } from "../usage.js";
 import { contextDevClient, maxCredits } from "../vendors/context-dev.js";
@@ -15,7 +16,7 @@ export type PersonDetails = Required<
   Pick<PersonData, "company" | "email" | "location" | "name" | "role">
 >;
 
-export interface FoundPerson extends PersonDetails {
+export interface FoundPerson extends PersonDetails, RedditAccount {
   avatarUrl: string | null;
   companyDomain: string | null;
   companyLinkedinUrl: string | null;
@@ -40,6 +41,10 @@ export const NOTHING_FOUND: FoundPerson = {
   companyLogoUrl: null,
   headline: null,
   profileUrls: [],
+  redditJoinedAt: null,
+  redditKarma: null,
+  redditKarmaReadAt: null,
+  redditSuspended: null,
 };
 
 export interface EmployeeResult {
