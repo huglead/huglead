@@ -217,7 +217,7 @@ function review(
   const { problems, subject, text } = checkMessage(answer, rulesOf(draft));
   const written = {
     subject: subject?.replaceAll(/\s+/gu, " ") ?? null,
-    text: text === "" ? text : withEnding(text, draft),
+    text: withEnding(text, draft),
   };
 
   return {

@@ -160,15 +160,16 @@ describe("a text the team wrote (integration)", () => {
 }, 60_000);
 
 describe("a text by Huglead (integration)", () => {
-  it("is written once more when it can't go out like that", async () => {
+  it.each([
+    { bad: "Hi [name], see {offer}.", problem: /placeholder|gap/iu, what: "has a gap" },
+    { bad: " ", problem: /missing/u, what: "is empty" },
+  ])("is written once more when it $what", async ({ bad, problem }) => {
     const to = await bringTextLead(world);
-    world.writer.replyNext(saying({ text: "Hi [name], see {offer}." }));
+    world.writer.replyNext(saying({ text: bad }));
     await runSteps(world, emailSteps().steps);
 
     expect(world.writer.calls).toHaveLength(2);
-    expect(world.writer.calls[1]?.text.problems).toEqual([
-      expect.stringMatching(/placeholder|gap/iu),
-    ]);
+    expect(world.writer.calls[1]?.text.problems).toEqual([expect.stringMatching(problem)]);
     expect(textsTo(world, to)).toMatchObject([{ text: "Text 2 about invoices.\n\nAda" }]);
   });
 

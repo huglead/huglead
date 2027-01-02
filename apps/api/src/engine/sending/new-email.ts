@@ -422,10 +422,9 @@ export async function receivedEmailJobOf(
     ...answerSearchOf(arrived),
     unipileAccountId,
   });
-  const job =
-    receivedJobOf(arrived, await answerableIn(unipileAccountId, arrived, ours)) ??
+  const job = await (receivedJobOf(arrived, await answerableIn(unipileAccountId, arrived, ours)) ??
     answeredJobOf(unipileAccountId, arrived, ours) ??
-    (await freshJobOf(unipileAccountId, arrived));
+    freshJobOf(unipileAccountId, arrived));
 
   if (job?.type !== "message.received") {
     await saveMoved(unipileAccountId, arrived.email);
