@@ -13,6 +13,7 @@ const NOTHING: AccountAnswer = {
   total_karma: null,
 };
 const JOINED_ON = "2024-03-11T00:00:00.000Z";
+const UNEXPECTED = { state: "unexpected", value: null };
 
 describe("karmaOf", () => {
   it.each<{ answer: Partial<AccountAnswer>; expected: object; what: string }>([
@@ -43,7 +44,7 @@ describe("karmaOf", () => {
     },
     {
       answer: { comment_karma: 2_000_000_000, post_karma: 2_000_000_000 },
-      expected: { state: "unexpected", value: null },
+      expected: UNEXPECTED,
       what: "more than can be stored",
     },
   ])("reads $what", ({ answer, expected }) => {
@@ -54,6 +55,7 @@ describe("karmaOf", () => {
     ["29", 29],
     ["-20", -20],
     ["3,598", 3598],
+    ["1,203,598", 1_203_598],
     ["4.7k", 4700],
     ["109k", 109_000],
     ["1.2m", 1_200_000],
@@ -67,11 +69,21 @@ describe("karmaOf", () => {
     expect(karmaOf(answer, redditPage("4.7k", JOINED_ON))).toEqual({ state: "known", value: 4667 });
   });
 
-  it.each([
-    { expected: { state: "unexpected", value: null }, page: redditPage("a lot", JOINED_ON) },
-    { expected: { state: "missing", value: null }, page: "<h1>Log in</h1>" },
-  ])("tells a page it cannot read from one without karma", ({ expected, page }) => {
-    expect(karmaOf(NOTHING, page)).toEqual(expected);
+  it.each(["3.598", "3.5", "3,5", "3,5k", "3 598", "1,2345", "2.6kk", "a lot", ""])(
+    "does not guess what '%s' on the page means",
+    (shown) => {
+      expect(karmaOf(NOTHING, redditPage(shown, JOINED_ON))).toEqual(UNEXPECTED);
+    },
+  );
+
+  it("does not choose between two numbers on the page", () => {
+    const page = redditPage("800", JOINED_ON) + redditPage("3", JOINED_ON);
+
+    expect(karmaOf(NOTHING, page)).toEqual(UNEXPECTED);
+  });
+
+  it("finds none on a page without it", () => {
+    expect(karmaOf(NOTHING, "<h1>Log in</h1>")).toEqual({ state: "missing", value: null });
   });
 });
 
@@ -105,9 +117,15 @@ describe("joinedAtOf", () => {
     },
     {
       created: null,
-      expected: { state: "unexpected", value: null },
+      expected: UNEXPECTED,
       shown: redditPage("10", "last year"),
       what: "nothing from a page with another format",
+    },
+    {
+      created: null,
+      expected: UNEXPECTED,
+      shown: page + redditPage("10", "2026-12-01T00:00:00.000Z"),
+      what: "nothing from a page with two days",
     },
   ])("reads $what", ({ created, expected, shown }) => {
     expect(joinedAtOf({ ...NOTHING, created_at: created }, shown)).toEqual(expected);

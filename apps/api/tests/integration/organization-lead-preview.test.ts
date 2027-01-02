@@ -33,7 +33,7 @@ import {
 } from "../helpers/person-lookups.js";
 import { answerImage } from "../helpers/pinned-pages.js";
 import { costRows, endWhenStartedAgo, previewTimes, subscribePaying } from "../helpers/preview.js";
-import { redditUser, SCRAPE_URL } from "../helpers/reddit-answers.js";
+import { redditPage, redditUser, SCRAPE_URL } from "../helpers/reddit-answers.js";
 import { sessionClient, type SessionTestUser } from "../helpers/session-client.js";
 
 const { mockGetSession } = vi.hoisted(() => {
@@ -764,42 +764,86 @@ describe("the pictures of Reddit users in a preview (integration)", () => {
     { answer: () => redditUser({ icon: PHOTO }), what: "under another name" },
     { answer: () => redditUser({ avatar_url: "https://gone.example/a.png" }), what: "gone" },
     { answer: () => Response.json({ parsed: {} }, CHARGED), what: "in an unusable answer" },
+  ])("are initials when the picture is $what, and are never paid for again", async ({ answer }) => {
+    const requests = answerFetch(SCRAPE_URL, answer);
+    const product = await seedProduct({ previewEndsAt: previewTimes.searched() });
+    await seedSearch(product, new Date());
+    const lead = await seedRedditLead(product);
+    const shown = { leads: [{ id: lead.id, name: "robin", photoUrl: null }], status: "done" };
+
+    await enrichAll([lead]);
+
+    await expect(read()).resolves.toMatchObject({ ...shown, photosPending: false });
+
+    await enrichAll([lead]);
+    await subscribePaying(organization.organizationId);
+    await enrichAll([lead]);
+
+    expect(requests).toHaveLength(1);
+    await expect(costRows(product.id)).resolves.toMatchObject([{ costMicros: 2_000 }]);
+  });
+
+  it.each([
     {
       answer: () =>
-        Response.json({ parsed: { success: false, error_code: "WEBSITE_BLOCKED" } }, CHARGED),
-      what: "behind a page that is blocked",
+        Response.json(
+          {
+            html: { success: true, data: redditPage("800", "2024-03-11T00:00:00.000Z") },
+            parsed: { success: false, error_code: "INTERNAL_ERROR" },
+          },
+          CHARGED,
+        ),
+      costMicros: 2_000,
+      what: "a page that loads but is not parsed",
     },
     {
       answer: () => Response.json({ parsed: { success: false, error_code: "WEBSITE_BLOCKED" } }),
       costMicros: 4_000,
-      what: "behind a failure without a price",
+      what: "a failure without a price",
     },
     {
       answer: () => {
         throw new TypeError("connection lost");
       },
       costMicros: 4_000,
-      what: "in an answer that never came",
+      what: "an answer that never comes",
     },
   ])(
-    "are initials when the picture is $what, and are never paid for again",
-    async ({ answer, costMicros = 2_000 }) => {
+    "are initials after $what, which is paid for once and read again only after payment",
+    async ({ answer, costMicros }) => {
       const requests = answerFetch(SCRAPE_URL, answer);
       const product = await seedProduct({ previewEndsAt: previewTimes.searched() });
       await seedSearch(product, new Date());
       const lead = await seedRedditLead(product);
-      const shown = { leads: [{ id: lead.id, name: "robin", photoUrl: null }], status: "done" };
+      const personOf = async () => (await repositories.lead.findById(lead.id))?.person;
 
       await enrichAll([lead]);
 
-      await expect(read()).resolves.toMatchObject({ ...shown, photosPending: false });
+      await expect(read()).resolves.toMatchObject({
+        leads: [{ id: lead.id, name: "robin", photoUrl: null }],
+        photosPending: false,
+        status: "done",
+      });
+      await expect(personOf()).resolves.toMatchObject({ enrichedAt: null, redditKarma: null });
 
-      await enrichAll([lead]);
-      await subscribePaying(organization.organizationId);
       await enrichAll([lead]);
 
       expect(requests).toHaveLength(1);
       await expect(costRows(product.id)).resolves.toMatchObject([{ costMicros }]);
+
+      const paidRequests = answerFetch(SCRAPE_URL, () =>
+        redditUser({ avatar_url: PHOTO, bio: "Fixes bikes", comment_karma: 340, post_karma: 120 }),
+      );
+      await subscribePaying(organization.organizationId);
+      await enrichAll([lead]);
+
+      expect(paidRequests).toHaveLength(1);
+      await expect(personOf()).resolves.toMatchObject({
+        avatarUrl: expect.stringContaining(`${env.CDN_URL}/people/`),
+        enrichedAt: expect.any(Date),
+        headline: "Fixes bikes",
+        redditKarma: 460,
+      });
     },
   );
 
