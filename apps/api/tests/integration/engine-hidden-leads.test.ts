@@ -649,7 +649,8 @@ describe("hiding a throwaway or suspended Reddit account on D1 (integration)", (
   const POSTED_AT = new Date("2026-11-20T10:00:00.000Z");
   const THIRTY_DAYS_BEFORE = "2026-10-21T10:00:00.000Z";
   const OVER_THIRTY_DAYS_BEFORE = "2026-10-21T09:59:59.000Z";
-  const THROWAWAY = { created_at: THIRTY_DAYS_BEFORE, is_suspended: false, total_karma: 9 };
+  const KARMA_UNKNOWN = { comment_karma: null, post_karma: null };
+  const THROWAWAY = { ...withKarma(9), created_at: THIRTY_DAYS_BEFORE, is_suspended: false };
   const STORED_THROWAWAY = {
     enrichedAt: new Date(),
     redditJoinedAt: new Date(THIRTY_DAYS_BEFORE),
@@ -662,6 +663,10 @@ describe("hiding a throwaway or suspended Reddit account on D1 (integration)", (
     signal: { authorProfileUrl: REDDIT_URL, postedAt: POSTED_AT },
   } satisfies LeadSeed;
   const readyOnReddit = { ...onReddit, lead: { ...onReddit.lead, status: "ready" } } as const;
+
+  function withKarma(karma: number) {
+    return { comment_karma: karma - 1, post_karma: 1 };
+  }
 
   function answerAccount(account: object): Request[] {
     return answerFetch(SCRAPE_URL, () =>
@@ -720,7 +725,7 @@ describe("hiding a throwaway or suspended Reddit account on D1 (integration)", (
   it.each<{ account: object; expected: LeadStatus; lookups: number; what: string }>([
     { account: THROWAWAY, expected: "hidden", lookups: 0, what: "9 karma and 30 days" },
     {
-      account: { ...THROWAWAY, total_karma: -20 },
+      account: { ...THROWAWAY, ...withKarma(-20) },
       expected: "hidden",
       lookups: 0,
       what: "-20 karma and 30 days",
@@ -732,19 +737,19 @@ describe("hiding a throwaway or suspended Reddit account on D1 (integration)", (
       what: "9 karma and over 30 days",
     },
     {
-      account: { ...THROWAWAY, total_karma: 10 },
+      account: { ...THROWAWAY, ...withKarma(10) },
       expected: "ready",
       lookups: 1,
       what: "10 karma and 30 days",
     },
     {
-      account: { created_at: null, is_suspended: true, total_karma: null },
+      account: { ...KARMA_UNKNOWN, created_at: null, is_suspended: true },
       expected: "hidden",
       lookups: 0,
       what: "a suspension",
     },
     {
-      account: { created_at: null, total_karma: null },
+      account: { ...KARMA_UNKNOWN, created_at: null },
       expected: "ready",
       lookups: 1,
       what: "nothing Reddit says about it",
@@ -822,7 +827,7 @@ describe("hiding a throwaway or suspended Reddit account on D1 (integration)", (
   it.each<{ answer: () => Response; expected: LeadStatus; what: string }>([
     { answer: () => redditUser(THROWAWAY), expected: "hidden", what: "shows a throwaway" },
     {
-      answer: () => redditUser({ ...THROWAWAY, avatar_url: null, bio: null, total_karma: 10 }),
+      answer: () => redditUser({ ...THROWAWAY, ...withKarma(10) }),
       expected: "ready",
       what: "shows enough karma",
     },
@@ -1091,10 +1096,10 @@ describe("hiding a throwaway or suspended Reddit account on D1 (integration)", (
     }
 
     it.each<{ account: object; expected: LeadStatus; what: string }>([
-      { account: { ...THROWAWAY, total_karma: 800 }, expected: "ready", what: "800 karma" },
+      { account: { ...THROWAWAY, ...withKarma(800) }, expected: "ready", what: "800 karma" },
       { account: THROWAWAY, expected: "hidden", what: "9 karma" },
       {
-        account: { ...THROWAWAY, total_karma: null },
+        account: { ...THROWAWAY, ...KARMA_UNKNOWN },
         expected: "ready",
         what: "no karma",
       },
@@ -1144,7 +1149,7 @@ describe("hiding a throwaway or suspended Reddit account on D1 (integration)", (
     });
 
     it("reads it no more than twice a week, whoever finds it", async () => {
-      const profiles = answerAccount({ ...THROWAWAY, total_karma: null });
+      const profiles = answerAccount({ ...THROWAWAY, ...KARMA_UNKNOWN });
       const statuses: LeadStatus[] = [];
       await prisma.person.create({ data: OUTDATED });
 
@@ -1198,7 +1203,7 @@ describe("hiding a throwaway or suspended Reddit account on D1 (integration)", (
         { expected: "ready", karma: 800 },
         { expected: "hidden", karma: 9 },
       ])("is $expected when it has $karma karma by now", async ({ expected, karma }) => {
-        const profiles = answerAccount({ ...THROWAWAY, total_karma: karma });
+        const profiles = answerAccount({ ...THROWAWAY, ...withKarma(karma) });
         const id = await seedHiddenBefore();
 
         await postAgain(POSTED_AT, 72);
@@ -1266,7 +1271,7 @@ describe("hiding a throwaway or suspended Reddit account on D1 (integration)", (
 
       it.each<{ account: object; postedAt: Date; what: string }>([
         {
-          account: { ...THROWAWAY, total_karma: 800 },
+          account: { ...THROWAWAY, ...withKarma(800) },
           postedAt: POSTED_AT,
           what: "it has enough karma by now",
         },
