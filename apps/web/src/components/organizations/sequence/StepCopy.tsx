@@ -19,7 +19,7 @@ interface StepCopyProps {
 export function StepCopy({ drag, ref, steps }: Readonly<StepCopyProps>) {
   const entry = drag === null ? null : entryOf(steps, drag.held.id);
 
-  if (drag === null || drag.copy === null || entry === null) {
+  if (drag === null || drag.copy === null || entry === null || typeof document === "undefined") {
     return null;
   }
 

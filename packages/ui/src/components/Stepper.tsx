@@ -30,7 +30,7 @@ export function Stepper({ label, max, min, onValueChange, value }: Readonly<Step
         size="base"
         softDisabled={value <= min}
       >
-        <MinusIcon className="size-4" />
+        <MinusIcon className="size-4!" />
       </ButtonIcon>
       <output className="min-w-7 text-center text-sm font-medium tabular-nums">{value}</output>
       <ButtonIcon
@@ -39,7 +39,7 @@ export function Stepper({ label, max, min, onValueChange, value }: Readonly<Step
         size="base"
         softDisabled={value >= max}
       >
-        <PlusIcon className="size-4" />
+        <PlusIcon className="size-4!" />
       </ButtonIcon>
     </span>
   );

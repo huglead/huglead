@@ -19,7 +19,7 @@ export function TemplateCard({ id, name, steps }: Readonly<TemplateCardProps>) {
   return (
     <Radio.Root
       className={cn(
-        "flex cursor-pointer flex-col overflow-clip rounded-card bg-bg-control ring",
+        "@container flex cursor-pointer flex-col overflow-clip rounded-card bg-bg-control ring",
         "ring-border-strong transition-[box-shadow] duration-150 ease-quick",
         "hover:ring-control-line data-checked:ring-2 data-checked:ring-accent",
         "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
@@ -45,9 +45,18 @@ export function TemplateCard({ id, name, steps }: Readonly<TemplateCardProps>) {
           <SequenceThumbnail steps={steps} />
         )}
       </span>
-      <span className="flex min-h-11 w-full items-center gap-2 px-3.5 py-2.5 text-sm/5 font-medium">
+      <span
+        className={cn(
+          "flex min-h-11 w-full flex-wrap items-center gap-x-2 gap-y-1 px-3.5 py-2.5 text-sm/5",
+          "font-medium",
+        )}
+      >
         <span className="min-w-0 flex-1">{name}</span>
-        {id === recommendedTemplate ? <Chip color="accent">Recommended</Chip> : null}
+        {id === recommendedTemplate ? (
+          <span className="flex @max-[16.5rem]:order-last @max-[16.5rem]:w-full">
+            <Chip color="accent">Recommended</Chip>
+          </span>
+        ) : null}
         <span className="flex shrink-0 gap-1.5 text-fg-muted empty:hidden">
           {channelsOf(steps).map((channel) => (
             <span className="flex" key={channel}>

@@ -17,8 +17,6 @@ interface RunActionsProps extends CampaignOfSequence {
   status: SequenceStatus;
 }
 
-const SHORT = "max-sm:w-9 max-sm:px-0";
-
 export function RunActions({
   isOwn,
   onEdit,
@@ -67,7 +65,6 @@ export function RunActions({
     <div className="flex shrink-0 items-center gap-1 sm:gap-2">
       <Button
         aria-label="Edit steps"
-        className={SHORT}
         color="neutral"
         onClick={edit}
         ref={editRef}
@@ -75,7 +72,7 @@ export function RunActions({
         variant="outline"
       >
         <PencilSquareIcon aria-hidden="true" />
-        <span className="max-sm:hidden">Edit steps</span>
+        <span className="max-[30rem]:hidden">Edit steps</span>
       </Button>
       {status === "paused" ? (
         <Button onClick={resume} softDisabled={isPending}>
@@ -85,14 +82,13 @@ export function RunActions({
       ) : (
         <Button
           aria-label="Pause"
-          className={SHORT}
           color="neutral"
           onClick={pause}
           softDisabled={isPending}
           variant="outline"
         >
           <PauseIcon aria-hidden="true" />
-          <span className="max-sm:hidden">Pause</span>
+          <span className="max-[30rem]:hidden">Pause</span>
         </Button>
       )}
     </div>

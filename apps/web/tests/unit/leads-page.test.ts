@@ -377,6 +377,18 @@ describe("leads in a sequence", () => {
     expect(window.location.search).toBe("?status=in_sequence");
   });
 
+  it.each([
+    { isNarrowed: true, list: LIST, shown: "for the longer status where there are sequences" },
+    { isNarrowed: false, list: EVERY_LEAD, shown: "on every width where there are none" },
+  ])("drop the words before the score only $shown", async ({ isNarrowed, list }) => {
+    await openPage("", { "GET leads": async () => list });
+    const words = [...document.querySelectorAll("span")].find(
+      ({ textContent }) => textContent === "AI score",
+    );
+
+    expect(words?.className.includes("@max-[24.5rem]:hidden")).toBe(isNarrowed);
+  });
+
   it("leave the sequence when somebody picks a status for them", async () => {
     const list = vi.fn(async () => LIST);
     await openPage("", {

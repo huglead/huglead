@@ -173,6 +173,7 @@ export function LeadList({
               <LeadListPanel dimmed={updating} sorting={{ onSort: onShow, order: view }}>
                 {leads.map((lead) => (
                   <LeadRow
+                    hasSequences={list.inSequence !== undefined}
                     href={leadsHref(organizationSlug, { ...view, leadId: lead.id })}
                     key={lead.id}
                     lead={lead}

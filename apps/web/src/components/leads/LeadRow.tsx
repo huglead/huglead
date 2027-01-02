@@ -35,6 +35,7 @@ import { RejectionAnswer } from "./RejectionAnswer";
 import { SourceIcon } from "./SourceIcon";
 
 interface LeadRowProps {
+  hasSequences: boolean;
   href: string;
   lead: LeadSummaryDto;
   onChanged: (lead: LeadDetailsDto) => void;
@@ -176,6 +177,7 @@ function LeadSignal({ lead, showsCampaign }: Readonly<LeadSignalProps>) {
 }
 
 export function LeadRow({
+  hasSequences,
   href,
   lead,
   onChanged,
@@ -212,7 +214,10 @@ export function LeadRow({
       <LeadSignal lead={lead} showsCampaign={showsCampaign} />
 
       <div className={LEAD_SCORE_CLASS} role="cell">
-        <span aria-hidden="true" className="md:hidden @max-[24.5rem]:hidden">
+        <span
+          aria-hidden="true"
+          className={cn("md:hidden", hasSequences ? "@max-[24.5rem]:hidden" : "")}
+        >
           AI score
         </span>
         <Link className="relative z-10 flex" tabIndex={-1} {...openLink}>
