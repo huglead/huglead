@@ -10,6 +10,8 @@ export const metadata: Metadata = {
   robots: { follow: false, index: false },
 };
 
+export const revalidate = 3600;
+
 export default async function HomeOldPage() {
   return (
     <LandingShell starCount={await loadStarCount()}>

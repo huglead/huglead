@@ -1,35 +1,47 @@
+import type { KVNamespace } from "@cloudflare/workers-types";
 import { GITHUB_REPOSITORY, time } from "@huglead/shared/constants";
-import { unstable_cache } from "next/cache";
 import * as z from "zod";
+import { serverEnv } from "../env/server";
+import { workerEnv } from "./worker-env";
 
 const REPOSITORY_API_URL = `https://api.github.com/repos/${GITHUB_REPOSITORY}`;
-const REFRESH_SECONDS = time.ONE_HOUR / time.ONE_SECOND;
+const STORE_KEY = "github-star-count";
 
-const repositorySchema = z.object({ stargazers_count: z.int().nonnegative() });
+const starCountSchema = z.int().nonnegative();
+const repositorySchema = z.object({ stargazers_count: starCountSchema });
+const storedCountSchema = z.object({ checkedAt: z.number(), count: starCountSchema });
+
+type StoredCount = z.infer<typeof storedCountSchema>;
 
 const compactNumber = new Intl.NumberFormat("en-US", {
   notation: "compact",
   roundingMode: "trunc",
 });
 
-export class StarCountUnavailableError extends Error {
+class StarCountUnavailableError extends Error {
   public override readonly name = "StarCountUnavailableError";
 }
 
 async function requestRepository(): Promise<unknown> {
+  let response: Response;
+
   try {
-    const response = await fetch(REPOSITORY_API_URL, {
+    response = await fetch(REPOSITORY_API_URL, {
       headers: { Accept: "application/vnd.github+json", "User-Agent": "huglead-web" },
       signal: AbortSignal.timeout(time.FIVE_SECONDS),
     });
 
-    return response.ok ? await response.json() : null;
+    if (response.ok) {
+      return await response.json();
+    }
   } catch (err) {
     throw new StarCountUnavailableError("GitHub did not answer", { cause: err });
   }
+
+  throw new StarCountUnavailableError(`GitHub answered ${response.status}`);
 }
 
-export async function fetchStarCount(): Promise<number> {
+async function fetchStarCount(): Promise<number> {
   const repository = repositorySchema.safeParse(await requestRepository());
 
   if (!repository.success) {
@@ -39,20 +51,38 @@ export async function fetchStarCount(): Promise<number> {
   return repository.data.stargazers_count;
 }
 
-const cachedStarCount = unstable_cache(fetchStarCount, ["github-star-count"], {
-  revalidate: REFRESH_SECONDS,
-});
-
-export async function loadStarCount(): Promise<number | null> {
+async function refreshStarCount(
+  store: KVNamespace,
+  lastGood: number | null,
+): Promise<number | null> {
   try {
-    return await cachedStarCount();
+    const count = await fetchStarCount();
+    const stored: StoredCount = { checkedAt: Date.now(), count };
+    await store.put(STORE_KEY, JSON.stringify(stored));
+
+    return count;
   } catch (err) {
     if (err instanceof StarCountUnavailableError) {
-      return null;
+      console.warn(`The star count was not refreshed: ${err.message}`);
+      return lastGood;
     }
 
     throw err;
   }
+}
+
+export async function loadStarCount(): Promise<number | null> {
+  const store = workerEnv()?.NEXT_INC_CACHE_KV;
+
+  if (store === undefined) {
+    return serverEnv.STAR_COUNT ?? null;
+  }
+
+  const stored = storedCountSchema.safeParse(await store.get(STORE_KEY, "json")).data;
+
+  return stored !== undefined && Date.now() - stored.checkedAt < time.ONE_DAY
+    ? stored.count
+    : refreshStarCount(store, stored?.count ?? null);
 }
 
 export function formatStarCount(count: number): string {

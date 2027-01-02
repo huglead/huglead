@@ -10,6 +10,8 @@ export const metadata: Metadata = {
   ...canonicalPageMetadata(routes.home),
 };
 
+export const revalidate = 3600;
+
 export default async function HomePage() {
   return (
     <LandingShell starCount={await loadStarCount()}>
